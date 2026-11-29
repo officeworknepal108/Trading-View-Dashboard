@@ -719,7 +719,7 @@ export function runTrendlineStudy(input: TrendlineStudyInput,
       const levels = studyEntryLevels(source, entryCandle, signal, policy.rule,
         !gold && isDeepDiscountTradeSignal(zone, signal));
       if (!levels) continue;
-      if (gold && goldOpposingZoneBeforeOneR({ direction: zone.isBuy ? 'BUY' : 'SELL',
+      if (gold && goldOpposingZoneBeforeOneR({ tradeStyle: route.style, direction: zone.isBuy ? 'BUY' : 'SELL',
         entry: levels.entry, stopLoss: levels.stopLoss, signalAt: signal.time, calculatedAt: event.at },
       (['M15', 'H1', 'H4'] as const).filter(tf => allowed.has(tf))
         .flatMap(tf => prepareGoldOpposingZones(

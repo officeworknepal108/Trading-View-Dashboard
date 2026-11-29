@@ -7,7 +7,7 @@ import {
   type TradeLevels,
   type TradeTimeframe,
 } from './tradeLevels';
-import { detectEngulfingPatternAt, isZoneEligibleForEngulfingEntry,
+import { detectEngulfingPatternAt, isZoneEligibleForEngulfingEntry, goldZoneMoveLimitPips, findZoneEngulfingPattern,
   type MarketStructureResult, type StructureCandle, type StructureLine, type StructureZone } from './marketStructure';
 import { buildGoldIntradayMtfHistoryRows } from './mtf';
 import { intradayPullbackSignalError, sameIntradayPullbackSetup } from './intradayPullback';
@@ -448,6 +448,10 @@ export function bollingerM5SignalError(signal: Mt5SignalInput): string | undefin
 
 export interface Mt5SignalInput {
   id: string;
+  /** Frozen favorable zone-move limit; server-owned execution metadata. */
+  intradayZoneLimitPrice?: number;
+  intradayLegReleasedAt?: number;
+  intradayZoneReleasedAt?: number;
   setupId?: string;
   zoneId?: string;
   symbol: string;
@@ -561,9 +565,12 @@ export function opposingFibProfitZones(zones: readonly StructureZone[], timefram
 
 /** Only an already-confirmed opposing zone can block entry before one full stop distance. */
 export function goldOpposingZoneBeforeOneR(
-  signal: Pick<Mt5SignalInput, 'direction' | 'entry' | 'stopLoss' | 'signalAt'> & { calculatedAt?: number },
+  signal: Pick<Mt5SignalInput, 'direction' | 'entry' | 'stopLoss' | 'signalAt'>
+    & { calculatedAt?: number; tradeStyle?: Mt5SignalInput['tradeStyle'] },
   zones: readonly GoldOpposingZone[],
 ): { zone: GoldOpposingZone; rewardRisk: number } | undefined {
+  // These strategies enter normally and manage opposing Fib zones after the fill.
+  if (signal.tradeStyle === 'INTRADAY' || signal.tradeStyle === 'SCALP_1_1') return undefined;
   const risk = Math.abs(signal.entry - signal.stopLoss);
   if (!Number.isFinite(risk) || risk <= 0 || !Number.isFinite(signal.entry)) return undefined;
   let nearest: { zone: GoldOpposingZone; rewardRisk: number } | undefined;
@@ -594,7 +601,8 @@ export function goldAutomationOpposingZoneBlocked(
   signal: Mt5SignalInput,
   zones: readonly StructureZone[],
 ): boolean {
-  return signal.tradeStyle !== 'SCALP_1_1' && signal.tradeStyle !== 'BOLLINGER_M5' && goldOpposingZoneBeforeOneR(signal, zones) !== undefined;
+  return signal.tradeStyle !== 'INTRADAY' && signal.tradeStyle !== 'SCALP_1_1'
+    && signal.tradeStyle !== 'BOLLINGER_M5' && goldOpposingZoneBeforeOneR(signal, zones) !== undefined;
 }
 
 /** One unusually large completed minute must not consume the whole planned stop. */
@@ -684,6 +692,8 @@ export interface ZoneTradeRecord {
   mt5Managed?: boolean;
   brokerTicket?: number;
   brokerPosition?: number;
+  tradeStyle?: Mt5SignalInput['tradeStyle'];
+  intradayZoneReleasedAt?: number;
 }
 
 /** A simulated chart fill or an MT5 label alone is not proof of broker execution. */
@@ -707,13 +717,16 @@ export function tradeRecordZoneExecutionKey(record: ZoneTradeRecord): string | u
 }
 
 export function findEarlierZoneEntry(
-  candidate: { symbol: string; zoneTimeframe: string; zoneId?: string; setupId?: string; signalAt: number },
+  candidate: { symbol: string; zoneTimeframe: string; zoneId?: string; setupId?: string; signalAt: number;
+    tradeStyle?: Mt5SignalInput['tradeStyle'] },
   records: readonly ZoneTradeRecord[],
 ): ZoneTradeRecord | undefined {
   const key = tradeZoneExecutionKey(candidate);
   if (!key) return undefined;
   return records.find((record) => confirmedBrokerZoneEntry(record)
     && Number.isFinite(record.signalAt) && record.signalAt! < candidate.signalAt
+    && !(candidate.tradeStyle === 'INTRADAY' && record.tradeStyle === 'INTRADAY'
+      && record.intradayZoneReleasedAt !== undefined && record.intradayZoneReleasedAt <= candidate.signalAt)
     && tradeRecordZoneExecutionKey(record) === key);
 }
 
@@ -748,10 +761,124 @@ export function priorGoldMt5ZoneExecution<T extends Pick<Mt5SignalInput,
   return zoneKey === undefined ? undefined : signals.find((signal) => (
     consumedStatuses.has(signal.status)
     && goldMt5ZoneExecutionKey(signal) === zoneKey
+    && !(candidate.tradeStyle === 'INTRADAY' && signal.tradeStyle === 'INTRADAY'
+      && signal.intradayZoneReleasedAt !== undefined && candidate.signalAt !== undefined
+      && signal.intradayZoneReleasedAt <= candidate.signalAt
+      && !sameIntradayPullbackSetup(candidate as Mt5SignalInput, signal as Mt5SignalInput))
     && !(sameIntradayPullbackSetup(candidate as Mt5SignalInput, signal as Mt5SignalInput)
       && candidate.intradayEntry!.leg !== signal.intradayEntry!.leg
       && ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(signal.status))
   ));
+}
+
+/** Freeze the existing zone distance from the tap that qualified this setup. */
+export function intradayZoneLimitPrice(zone: StructureZone, timeframe: TradeTimeframe,
+  candles: readonly StructureCandle[]): number | undefined {
+  const limit = goldZoneMoveLimitPips(timeframe);
+  if (limit === undefined) return undefined;
+  const tap = candles.find(c => c.time === zone.tapTime);
+  const anchor = tap ? Math.max(zone.bottom, Math.min(zone.top, zone.isBuy ? tap.low : tap.high))
+    : zone.isBuy ? zone.bottom : zone.top;
+  return anchor + (zone.isBuy ? 1 : -1) * limit * .1;
+}
+
+/** Broker M1 bars must start after the fill: an earlier wick cannot release a zone. */
+export function updateIntradayZoneReleases(signals: Mt5StoredSignal[], candles: readonly StructureCandle[], now: number): void {
+  const intraday = signals.filter(s => s.symbol === 'XAUUSD' && s.tradeStyle === 'INTRADAY' && s.intradayEntry);
+  for (const signal of intraday) {
+    if (signal.intradayLegReleasedAt !== undefined || !confirmedBrokerZoneEntry(signal)
+      || !['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(signal.status)) continue;
+    const entry = signal.executionPrice ?? signal.entry, stop = signal.initialStopLoss ?? signal.stopLoss;
+    const sign = signal.direction === 'BUY' ? 1 : -1;
+    const risk = sign * (entry - stop);
+    if (!(risk > 0)) continue;
+    const zoneLimit = signal.intradayZoneLimitPrice;
+    const bar = candles.find(c => c.complete !== false && c.time >= signal.openedAt! && c.time + 60 <= now
+      && (sign * ((sign === 1 ? c.high : c.low) - entry) >= risk
+        || zoneLimit !== undefined && sign * ((sign === 1 ? c.high : c.low) - zoneLimit) >= 0));
+    if (bar) signal.intradayLegReleasedAt = bar.time + 60;
+  }
+  for (const signal of intraday) {
+    if (signal.intradayZoneReleasedAt !== undefined) continue;
+    const peers = intraday.filter(s => mt5ConnectionMatches(signal, s) && sameIntradayPullbackSetup(signal, s));
+    const filled = peers.filter(s => confirmedBrokerZoneEntry(s)
+      && ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(s.status));
+    if (!filled.length || peers.some(s => ['QUEUED', 'CLAIMED', 'PLACED'].includes(s.status))
+      || filled.some(s => s.intradayLegReleasedAt === undefined)) continue;
+    const release = Math.max(...filled.map(s => s.intradayLegReleasedAt!));
+    for (const peer of peers) peer.intradayZoneReleasedAt = release;
+  }
+}
+
+/** Start a fresh opportunity only after the most recent setup has released the zone. */
+export function resetIntradayZone(zone: StructureZone, timeframe: TradeTimeframe,
+  signals: readonly Mt5StoredSignal[], candles: StructureCandle[]): StructureZone {
+  const key = tradeZoneExecutionKey({ symbol: 'XAUUSD', zoneTimeframe: timeframe, zoneId: zone.id });
+  const previous = signals.filter(s => s.tradeStyle === 'INTRADAY' && s.intradayEntry
+    && tradeZoneExecutionKey(s) === key && (['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(s.status)
+      || s.intradayZoneReleasedAt !== undefined)).sort((a, b) => b.signalAt - a.signalAt)[0];
+  const release = previous?.intradayZoneReleasedAt;
+  if (release === undefined || !zone.active || zone.status !== 'valid') return zone;
+  const result = { ...zone, activeFromTime: Math.max(zone.activeFromTime ?? zone.startTime, release) };
+  const tap = candles.find(c => c.time >= result.activeFromTime && c.high >= zone.bottom && c.low <= zone.top);
+  result.tapTime = tap?.time; result.lastTapTime = tap?.time; result.tapCount = tap ? 1 : 0;
+  for (const prefix of ['', 'fallback', 'swing', 'day', 'h1Swing'] as const) {
+    const fields = prefix ? [`${prefix}EngulfingType`, `${prefix}EngulfingDirection`, `${prefix}EngulfingTime`, `${prefix}EngulfingCandleCount`]
+      : ['engulfingType', 'engulfingDirection', 'engulfingTime', 'engulfingCandleCount'];
+    for (const field of fields) delete (result as unknown as Record<string, unknown>)[field];
+  }
+  result.fallbackEngulfingTimeframe = undefined;
+  const pattern = findZoneEngulfingPattern(candles, result);
+  if (pattern) Object.assign(result, { engulfingType: pattern.type, engulfingDirection: pattern.direction,
+    engulfingTime: candles[pattern.endIndex].time, engulfingCandleCount: pattern.candleCount });
+  return result;
+}
+
+export function goldEntryPolicyConflict(a: Mt5StoredSignal, b: Mt5StoredSignal): boolean {
+  if (!mt5ConnectionMatches(a, b) || a.symbol !== 'XAUUSD' || b.symbol !== a.symbol || a.id === b.id) return false;
+  const crossStrategy = a.tradeStyle === 'INTRADAY' && b.tradeStyle === 'SCALP_1_1'
+    || b.tradeStyle === 'INTRADAY' && a.tradeStyle === 'SCALP_1_1';
+  if (crossStrategy) return ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(b.status)
+    && Math.round(a.entry * 100) === Math.round(b.entry * 100);
+  if (a.tradeStyle !== 'INTRADAY' || b.tradeStyle !== 'INTRADAY'
+    || !tradeZoneExecutionKey(a) || tradeZoneExecutionKey(a) !== tradeZoneExecutionKey(b)) return false;
+  if (sameIntradayPullbackSetup(a, b)) return a.intradayEntry!.leg === b.intradayEntry!.leg;
+  return !(b.intradayZoneReleasedAt !== undefined && b.intradayZoneReleasedAt <= a.signalAt);
+}
+
+function abhiScalpSetupKey(signal: Mt5SignalInput): string {
+  return JSON.stringify([signal.symbol, signal.signalTimeframe, signal.signalAt, signal.direction,
+    signal.scalpEntry?.setupKey ?? '']);
+}
+
+/** Pending orders reserve a setup slot; both pullbacks share the same slot. */
+export function abhiScalpSetupLimitReached(candidate: Mt5StoredSignal, signals: readonly Mt5StoredSignal[]): boolean {
+  if (candidate.symbol !== 'XAUUSD' || candidate.tradeStyle !== 'SCALP_1_1') return false;
+  const occupied = new Set(signals.filter(signal => signal.symbol === candidate.symbol
+    && signal.tradeStyle === 'SCALP_1_1' && mt5ConnectionMatches(candidate, signal)
+    && ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(signal.status)).map(abhiScalpSetupKey));
+  return !occupied.has(abhiScalpSetupKey(candidate)) && occupied.size >= 2;
+}
+
+/** Same-price strategy priority never suppresses the other planned Intraday leg. */
+export function enforceGoldEntryPolicy(signals: Mt5StoredSignal[], now: number): void {
+  const live = ['CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'];
+  const accepted = signals.filter(s => live.includes(s.status) || s.tradeStyle === 'INTRADAY' && ['TP', 'SL', 'RF'].includes(s.status));
+  const queued = signals.filter(s => s.status === 'QUEUED').sort((a, b) =>
+    Number(b.tradeStyle === 'INTRADAY') - Number(a.tradeStyle === 'INTRADAY') || a.createdAt - b.createdAt);
+  for (const signal of queued) {
+    if (signal.expiresAt <= now) continue;
+    const conflict = accepted.find(other => goldEntryPolicyConflict(signal, other));
+    if (abhiScalpSetupLimitReached(signal, accepted)) {
+      signal.status = 'REJECTED'; signal.updatedAt = now;
+      signal.message = 'Maximum two concurrent Abhi Scalp setups; a third setup is blocked.';
+    } else if (conflict) {
+      signal.status = 'REJECTED'; signal.updatedAt = now;
+      signal.message = conflict.tradeStyle === 'INTRADAY' && signal.tradeStyle === 'SCALP_1_1'
+        ? 'Intraday has priority at this entry price.'
+        : 'This zone is reserved by an Intraday setup until its zone limit or 1R is reached.';
+    } else accepted.push(signal);
+  }
 }
 
 export interface Mt5StoredSignal extends Mt5SignalInput {
@@ -818,7 +945,8 @@ export function selectSecondOnlyPullback(signals: Mt5StoredSignal[], id: string,
 
 /** Only a verified, unfilled opportunity can retire a zone as ENTRY MISSED. */
 export function findMissedZoneEntry(
-  candidate: Pick<Mt5SignalInput, 'symbol' | 'zoneTimeframe' | 'zoneId' | 'setupId'>,
+  candidate: Pick<Mt5SignalInput, 'symbol' | 'zoneTimeframe' | 'zoneId' | 'setupId'>
+    & Partial<Pick<Mt5SignalInput, 'tradeStyle' | 'signalAt'>>,
   signals: readonly Mt5StoredSignal[],
   connection: { account?: string; server?: string; brokerSymbol?: string },
 ): Mt5StoredSignal | undefined {
@@ -826,7 +954,10 @@ export function findMissedZoneEntry(
   return key === undefined ? undefined : signals.find(signal => signal.status === 'EXPIRED'
     && Number.isFinite(signal.entryQualifiedAt) && signal.entryQualifiedAt! > 0
     && !confirmedBrokerZoneEntry(signal)
-    && mt5ConnectionMatches(connection, signal) && tradeZoneExecutionKey(signal) === key);
+    && mt5ConnectionMatches(connection, signal) && tradeZoneExecutionKey(signal) === key
+    && !(candidate.tradeStyle === 'INTRADAY' && candidate.signalAt !== undefined
+      && signals.some(peer => sameIntradayPullbackSetup(signal, peer) && mt5ConnectionMatches(signal, peer)
+        && peer.intradayZoneReleasedAt !== undefined && peer.intradayZoneReleasedAt <= candidate.signalAt!)));
 }
 
 /** Require the exact account, broker server and resolved contract before reusing execution data. */

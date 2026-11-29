@@ -3989,6 +3989,7 @@ export const OandaProChart: React.FC<{
       }
       const opposingZoneBlock = marketSymbol === 'XAUUSD' && trade
         ? goldOpposingZoneBeforeOneR({
+          tradeStyle: 'INTRADAY',
           direction: setup.signal.direction === 'bullish' ? 'BUY' : 'SELL',
           entry: trade.entry,
           stopLoss: trade.stopLoss,
@@ -4420,6 +4421,7 @@ export const OandaProChart: React.FC<{
           }
           if (marketSymbol === 'XAUUSD' && trade) {
             opposingZoneBlock = goldOpposingZoneBeforeOneR({
+              tradeStyle: row.goldScalping ? 'SCALPING' : 'INTRADAY',
               direction: signal.direction === 'bullish' ? 'BUY' : 'SELL',
               entry: trade.entry,
               stopLoss: trade.stopLoss,
@@ -4805,7 +4807,7 @@ export const OandaProChart: React.FC<{
       if (event.data.fills) setScalpOneToOneChartFills(event.data.fills);
       setScalpOneToOneHistoryStatus(event.data.error ?? (event.data.progress !== undefined
         ? `Loading Abhi Scalp Logic chart results... ${event.data.progress}%`
-        : `Abhi Scalp Logic · M15 Fib-zone entry filter: ${event.data.fills?.length ?? 0} confirmed historical entry fills. Results and MT5 executions are tracked separately.`));
+        : `Abhi Scalp Logic: ${event.data.fills?.length ?? 0} confirmed historical entry fills. Chart SL/TP results and MT5 Fib-zone exits are tracked separately.`));
     };
     task.onerror = () => setScalpOneToOneHistoryStatus('Abhi Scalp Logic history unavailable.');
     return () => {
@@ -11459,7 +11461,7 @@ export const OandaProChart: React.FC<{
                 {mtf && <div>Entry zone: <b>{timeframeName(trade.signal.timeframe)} {zoneName(entryZone)}</b></div>}
                 {entry.style === 'BOLLINGER_M5' ? <div>Confirmation: <b>M5 Bollinger re-entry, EMA200, SuperTrend, ADX ≥15, confirmed H4 bias. One entry; fixed SL / 1.5R TP.</b></div> : <div>Confirmation: <b>{timeframeName(trade.signal.timeframe)} {bullish ? 'bullish' : 'bearish'} engulfing {trade.signal.type}</b></div>}
                 {entry.style === 'BOLLINGER_M5' ? <div>Entry method: <b>One market entry; original SL and TP fixed</b></div>
-                  : scalpOneToOne ? <div>Entry method: <b>{entry.pullbackSetup?.abhi || record?.scalpEntry?.version === 4 ? 'Abhi Scalp Logic: confirmation-close 10% / 25% body pullbacks · 40% / 60% setup risk · original SL · separate 1.25R targets · body >=30% range · skip when an opposing M15 Fib zone lies before either TP' : '10% / 25% body pullbacks · 60% / 40% setup risk · original SL/TP fixed'} · M15 volume decrease ≥ 250 units · H4 bias + EMA20/50 · H1 continuation/Far</b></div>
+                  : scalpOneToOne ? <div>Entry method: <b>{entry.pullbackSetup?.abhi || record?.scalpEntry?.version === 4 ? 'Abhi Scalp Logic: confirmation-close 10% / 25% body pullbacks · 40% / 60% setup risk · original SL · planned 1.25R targets · body >=30% range · MT5: 80% exit at opposing Fib-zone touch, remainder on confirmed engulfing; full exit if lots cannot split' : '10% / 25% body pullbacks · 60% / 40% setup risk · original SL/TP fixed'} · M15 volume decrease ≥ 250 units · H4 bias + EMA20/50 · H1 continuation/Far</b></div>
                   : entry.pullbackSetup ? <div>Entry method: <b>{entry.pullbackSetup.abhi ? 'Abhi Scalp Logic: confirmation-close 10% / 25% pullbacks · 40% / 60% risk · individual 1.25R targets' : '10% / 25% body pullbacks · 60% / 40% setup risk · original SL/TP fixed'}</b></div>
                   : !mtf && <div>Entry method: <b>Candle confirmation at the main zone</b></div>}
                 {entry.fib !== 'Not recorded' && <div>Fibonacci: <b>{entry.fib}</b></div>}

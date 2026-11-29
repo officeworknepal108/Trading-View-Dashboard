@@ -85,7 +85,7 @@ export interface AbhiScalpFibPathBlock {
   distance: number;
 }
 
-/** A valid opposing M15 Fib zone before either TP vetoes the entire two-entry setup. */
+/** Locate an opposing Fib obstacle for analysis; it no longer vetoes entry. */
 export function abhiScalpM15FibPathBlock(entries: readonly AbhiScalpFibPathEntry[], zones: readonly StructureZone[]): AbhiScalpFibPathBlock | undefined {
   for (const entry of entries) {
     const buy = entry.direction === 'BUY', reward = Math.abs(entry.takeProfit - entry.entry);
@@ -104,9 +104,10 @@ export function abhiScalpM15FibPathBlock(entries: readonly AbhiScalpFibPathEntry
   return undefined;
 }
 
+// Retain the historical diagnostic result shape for saved audit/report consumers.
 export type AbhiScalpM15FibDecision = { status: 'allowed' | 'unavailable' } | { status: 'blocked'; block: AbhiScalpFibPathBlock };
 
-/** Reconstruct both planned legs, including when a broker order uses the second-only sizing fallback. */
+/** Require confirmation-time history; opposing Fib zones are managed after entry. */
 export function abhiScalpM15FibDecision(
   signal: Pick<Mt5SignalInput, 'tradeStyle' | 'scalpEntry' | 'signalAt' | 'direction' | 'stopLoss'>,
   candles: StudyCandles,
@@ -116,13 +117,5 @@ export function abhiScalpM15FibDecision(
   if (![metadata.confirmationClose, metadata.confirmationBody, signal.stopLoss].every(Number.isFinite)) return { status: 'unavailable' };
   const zones = abhiScalpM15FibZones(candles, confirmedAt);
   if (!zones) return { status: 'unavailable' };
-  const sign = signal.direction === 'BUY' ? 1 : -1;
-  const entries: AbhiScalpFibPathEntry[] = ([10, 25] as const).map(leg => {
-    const entry = metadata.confirmationClose! - sign * metadata.confirmationBody * leg / 100;
-    const risk = sign * (entry - signal.stopLoss);
-    return { direction: signal.direction, signalAt: signal.signalAt, calculatedAt: confirmedAt,
-      leg, entry, takeProfit: entry + sign * risk * 1.25 };
-  });
-  const block = abhiScalpM15FibPathBlock(entries, zones);
-  return block ? { status: 'blocked', block } : { status: 'allowed' };
+  return { status: 'allowed' };
 }

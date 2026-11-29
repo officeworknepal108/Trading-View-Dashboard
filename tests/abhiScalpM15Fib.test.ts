@@ -18,7 +18,7 @@ const zone = (fields: Partial<StructureZone> = {}): StructureZone => ({ id: 'opp
   isBuy: true, startTime: 0, endTime: 900, active: true, status: 'valid', bottom: 91, top: 94,
   fibStatus: 'a-plus', ...fields });
 
-test('M15 Fib path veto mirrors supply/demand and blocks a whole setup when just one leg is obstructed', () => {
+test('M15 Fib obstacle analysis identifies supply/demand paths independently of entry permission', () => {
   assert.equal(abhiScalpM15FibPathBlock([sell], [zone()])?.entryLeg, 10);
   const supply = zone({ isBuy: false, name: 'DT', bottom: 106, top: 109 });
   assert.ok(abhiScalpM15FibPathBlock([buy], [supply]));
@@ -28,7 +28,7 @@ test('M15 Fib path veto mirrors supply/demand and blocks a whole setup when just
   assert.equal(abhiScalpM15FibPathBlock([entries[1]], [zone({ isBuy: false, bottom: 108, top: 109 })]), undefined);
 });
 
-test('touching entry blocks; a zone at or beyond TP, behind entry, or same-side does not block', () => {
+test('obstacle analysis includes entry overlaps and excludes zones beyond TP, behind entry or on the same side', () => {
   assert.ok(abhiScalpM15FibPathBlock([sell], [zone({ bottom: 99, top: 101 })]));
   for (const candidate of [zone({ bottom: 85, top: 87.5 }), zone({ bottom: 70, top: 80 }),
     zone({ bottom: 101, top: 105 }), zone({ isBuy: false })])
@@ -36,7 +36,7 @@ test('touching entry blocks; a zone at or beyond TP, behind entry, or same-side 
   assert.equal(abhiScalpM15FibPathBlock([buy], [zone({ isBuy: false, bottom: 112.5, top: 115 })]), undefined);
 });
 
-test('only active valid Fib zones available at confirmation can veto an entry', () => {
+test('obstacle analysis uses only active valid Fib zones available at confirmation', () => {
   for (const candidate of [zone({ active: false }), zone({ status: 'pending' }), zone({ status: 'invalidated' }),
     zone({ fibStatus: undefined }), zone({ fibDeepInvalidatedAt: 1000 }), zone({ startTime: 901 }),
     zone({ activeFromTime: 1801 }), zone({ confirmationTime: 1801 }), zone({ invalidatedAt: 1800 })])
@@ -51,16 +51,12 @@ const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/abhi-m15-fib-path
   cases: Array<{ time: string; blocked: boolean; signal: Mt5SignalInput; record: VolumeStudyRecord }>;
 };
 
-test('real Nov25 snapshots reproduce the chosen M15 Fib filter: 02:00 clear, 06:00/08:30/12:30 blocked', () => {
+test('real Nov25 setups allow both entries despite opposing Fib obstacles at 06:00/08:30/12:30', () => {
   for (const entry of fixture.cases) {
     assert.equal(abhiScalpM15FibDecision(entry.signal, fixture.candles).status,
-      entry.blocked ? 'blocked' : 'allowed', entry.time);
+      'allowed', entry.time);
     const pair = scalpOneToOnePullbackSignals(entry.record, fixture.candles, entry.record.confirmedAt, 60);
-    assert.equal(pair.length, entry.blocked ? 0 : 2, `${entry.time}: both planned entries share the veto`);
-    if (entry.blocked) {
-      const history = scalpOneToOneChartHistory(entry.record, fixture.candles, entry.record.confirmedAt + 14400);
-      assert.deepEqual(history, { records: [], fills: [] }, `${entry.time}: no replay outcomes or entry-arrow fills`);
-    }
+    assert.equal(pair.length, 2, `${entry.time}: opposing Fib zones are handled after entry`);
   }
 });
 
@@ -75,7 +71,7 @@ test('future candles and unfinished higher bars cannot change an original entry 
       ? { ...c, high: 100000, low: 1, close: 50000, volume: 999999, complete: true } : c);
   }
   const expected = abhiScalpM15FibDecision(entry.signal, truncated);
-  assert.equal(expected.status, 'blocked');
+  assert.equal(expected.status, 'allowed');
   assert.deepEqual(abhiScalpM15FibDecision(entry.signal, fixture.candles), expected);
   assert.deepEqual(abhiScalpM15FibDecision(entry.signal, poisoned), expected);
 });
@@ -89,7 +85,7 @@ test('missing history waits instead of admitting a setup, and legacy/other strat
   assert.equal(abhiScalpM15FibDecision({ ...entry.signal, scalpEntry: { ...entry.signal.scalpEntry!, version: 3 } }, {}).status, 'allowed');
 });
 
-test('blocked saved chart outcomes cannot reappear in accuracy, journal notes, arrows or replay; broker facts survive', () => {
+test('qualified chart entries survive Fib obstacles while broker executions remain separately identifiable', () => {
   const entry = fixture.cases.find(c => c.time === '12:30')!;
   const history = scalpOneToOneChartHistory(entry.record, fixture.candles, entry.record.confirmedAt + 14400);
   const stale = scalpOneToOneChartRecord({ ...entry.record, outcome: 'tp', resolvedAt: entry.record.confirmedAt + 1800 })!;
@@ -97,9 +93,10 @@ test('blocked saved chart outcomes cannot reappear in accuracy, journal notes, a
   const options = { marketSymbol: 'XAUUSD', pipSize: .1, requireLtfFib: false,
     timeframeData: {}, qualifyMtf: () => undefined };
   const canonical = buildChartEntryHistory([stale], history.records, options);
-  assert.deepEqual(canonical, []);
-  assert.deepEqual(selectAccuracyChartEntries(canonical, undefined, 'M15'), []);
-  assert.deepEqual(combineJournalTradeSetups(mergeTradeRecordAnnotations(canonical, [{ ...stale, reason: 'Old saved note' }])), []);
+  assert.deepEqual(canonical.map(record => record.id).sort(), history.records.map(record => record.id).sort());
+  assert.equal(canonical.length, 2);
+  assert.equal(selectAccuracyChartEntries(canonical, null, 'M15').length, 2);
+  assert.equal(combineJournalTradeSetups(mergeTradeRecordAnnotations(canonical, [{ ...stale, reason: 'Old saved note' }])).length, 1);
   const broker = { ...stale, id: 'MT5:actual-execution', mt5Managed: true, brokerTicket: 123 };
   assert.equal(buildCanonicalTradeRecords([broker], [], options).length, 1);
 });

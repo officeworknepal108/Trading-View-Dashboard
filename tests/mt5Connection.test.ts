@@ -355,6 +355,65 @@ test('MT5 account handshake resets old candles and queues while preserving autom
     ] }));
     assert.equal((await (await request('/api/mt5/signals/claim', second)).json()).signal, null);
     assert.equal(JSON.parse(await readFile(path.join(dataPath, 'mt5-signals.json'), 'utf8')).signals[0].status, 'REJECTED');
+
+    // Both Intraday pullbacks win over same-price scalp orders, even when the
+    // scalp orders were queued first. No live terminal participates in this test.
+    await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: [...layers, ...intradayOrders] }));
+    const priorityFirst = await (await request('/api/mt5/signals/claim', second)).json();
+    const prioritySecond = await (await request('/api/mt5/signals/claim', second)).json();
+    assert.equal(priorityFirst.signal?.tradeStyle, 'INTRADAY');
+    assert.equal(priorityFirst.signal?.intradayEntry.leg, 10);
+    assert.equal(prioritySecond.signal?.tradeStyle, 'INTRADAY');
+    assert.equal(prioritySecond.signal?.intradayEntry.leg, 25);
+    const priorityStored = JSON.parse(await readFile(path.join(dataPath, 'mt5-signals.json'), 'utf8')).signals;
+    assert.ok(priorityStored.filter((s: any) => s.tradeStyle === 'SCALP_1_1').every((s: any) => s.status === 'REJECTED'));
+
+    // Count Abhi setups, not individual pullback tickets. A third queued setup
+    // must never be claimed, and a newly qualified setup can use a freed slot.
+    const scalpSlots = [0, 1, 2].flatMap(setup => layers.map(layer => ({ ...layer,
+      id: `abhi-slot-${setup}-P${layer.scalpEntry.leg}`, setupId: `abhi-slot-${setup}:P${layer.scalpEntry.leg}`,
+      zoneId: `abhi-slot-${setup}-P${layer.scalpEntry.leg}`, signalAt: now - 900 - setup,
+      calculatedAt: now - setup, expiresAt: now - setup + 900,
+    })));
+    await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: scalpSlots }));
+    const slotClaims = [];
+    for (let index = 0; index < 4; index++)
+      slotClaims.push((await (await request('/api/mt5/signals/claim', second)).json()).signal);
+    assert.deepEqual(slotClaims.map(s => s?.id), scalpSlots.slice(0, 4).map(s => s.id));
+    assert.equal((await (await request('/api/mt5/signals/claim', second)).json()).signal, null);
+    const limitedScalp = JSON.parse(await readFile(path.join(dataPath, 'mt5-signals.json'), 'utf8')).signals;
+    assert.ok(limitedScalp.slice(4).every((s: any) => s.status === 'REJECTED' && /Maximum two/.test(s.message)));
+    const nextScalp = { ...scalpSlots[4], id: 'abhi-new-slot', setupId: 'abhi-new-slot:P10',
+      zoneId: 'abhi-new-slot-P10', signalAt: now - 903, calculatedAt: now - 3, expiresAt: now + 897 };
+    limitedScalp[0].status = 'TP'; limitedScalp[1].status = 'TP';
+    await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: [...limitedScalp, nextScalp] }));
+    assert.equal((await (await request('/api/mt5/signals/claim', second)).json()).signal?.id, nextScalp.id);
+
+    // A fresh setup in the same zone is withheld until completed post-fill
+    // broker candles reach the frozen zone limit (here, before either 1R).
+    const reservationBars = Array.from({ length: 41 }, (_, index) => ({
+      time: now - (40 - index) * 60, open: 4000, high: 4002, low: 3998, close: 4001,
+      volume: 10, complete: index < 40,
+    }));
+    await request('/api/mt5/market-data', { ...snapshot, ...second, symbol: second.brokerSymbol, candles: reservationBars });
+    const oldReservation = intradayOrders.map((s, index) => ({ ...s, id: `old-reservation-${index}`,
+      status: 'ACTIVE', signalAt: now - 3600, calculatedAt: now - 2700, expiresAt: now + 1800,
+      openedAt: now - 2100, brokerTicket: 50000 + index, brokerPosition: 50000 + index,
+      executionPrice: s.entry, intradayZoneLimitPrice: 4003,
+      intradayEntry: { ...s.intradayEntry!, setupKey: 'old-reservation' },
+    }));
+    await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: [...oldReservation, ...intradayOrders] }));
+    assert.equal((await (await request('/api/mt5/signals/claim', second)).json()).signal, null);
+    const reserved = JSON.parse(await readFile(path.join(dataPath, 'mt5-signals.json'), 'utf8')).signals;
+    assert.ok(reserved.filter((s: any) => s.status === 'ACTIVE').every((s: any) => s.intradayZoneReleasedAt === undefined));
+    reservationBars.find(c => c.time === now - 1500)!.high = 4003;
+    await request('/api/mt5/market-data', { ...snapshot, ...second, symbol: second.brokerSymbol, candles: reservationBars });
+    await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: [...oldReservation, ...intradayOrders] }));
+    assert.equal((await (await request('/api/mt5/signals/claim', second)).json()).signal?.intradayEntry.leg, 10);
+    assert.equal((await (await request('/api/mt5/signals/claim', second)).json()).signal?.intradayEntry.leg, 25);
+    const released = JSON.parse(await readFile(path.join(dataPath, 'mt5-signals.json'), 'utf8')).signals;
+    assert.ok(released.filter((s: any) => s.status === 'ACTIVE').every((s: any) => s.intradayZoneReleasedAt === now - 1440));
+    await request('/api/mt5/market-data', { ...snapshot, ...second, symbol: second.brokerSymbol });
     await writeFile(configFile, JSON.stringify(beforeLayers));
 
     // A qualified, unfilled order becomes a durable missed opportunity, not a reusable zone.

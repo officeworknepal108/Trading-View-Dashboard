@@ -27,7 +27,7 @@ export function scalpOneToOneChartRecord(r: VolumeStudyRecord): JournalTradeReco
   };
 }
 
-/** Live adapter with the same confirmation-time M15 Fib path veto as chart history. */
+/** Live adapter shares confirmation-time history requirements with chart history. */
 export function buildScalpOneToOneSignals(candles: StudyCandles, now: number,
   pendingExpiryMinutes: number, maximumAgeSeconds = 120): Mt5SignalInput[] {
   if (!candles.M15?.length || !candles.H1?.length || !candles.H4?.length) return [];
@@ -70,7 +70,7 @@ export function scalpOneToOnePullbackSignals(r: VolumeStudyRecord, candles: Stud
         nextOpen: confirmation.close, confirmationClose: confirmation.close, confirmationRange: range,
         confirmationBody: body, setupKey: `ABHI_SCALP:${r.signal.time}:${r.signal.direction}` },
       journalContext: { ...base.journalContext!, autoReason: `${base.journalContext!.autoReason.replace('fixed 1:1 target.', 'original pattern SL.')} `
-        + `Abhi Scalp Logic: ${leg}% confirmation-body pullback from its close; ${Math.round(riskShare * 100)}% of setup risk. Body >=30% of range. Original SL; this entry's fixed 1.25R TP; 60-minute expiry. M15 opposing Fib-zone path clear at confirmation.` },
+        + `Abhi Scalp Logic: ${leg}% confirmation-body pullback from its close; ${Math.round(riskShare * 100)}% of setup risk. Body >=30% of range. Original SL; planned 1.25R TP; 60-minute expiry. MT5 closes 80% at an opposing Fib-zone touch and the remainder on confirmed engulfing; unsplittable lots close fully.` },
     };
   });
   return abhiScalpM15FibDecision(signals[0], candles).status === 'allowed' ? signals : [];

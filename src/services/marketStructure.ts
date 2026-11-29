@@ -708,6 +708,10 @@ const GOLD_ZONE_MOVE_PIPS: Partial<Record<string, number>> = {
   H4: 1000,
 };
 
+export function goldZoneMoveLimitPips(timeframe: string): number | undefined {
+  return GOLD_ZONE_MOVE_PIPS[timeframe];
+}
+
 function recordedGoldZoneTapIndices(candles: StructureCandle[], zone: StructureZone): number[] {
   if (zone.tapTime === undefined) return [];
   const firstTapIndex = candles.findIndex((candle) => candle.time === zone.tapTime);
@@ -968,15 +972,18 @@ export function detectEngulfingPatternAt(
   if (first && second && first.complete !== false && second.complete !== false) {
     // Type 2 BUY: red first candle, green second candle whose lower wick
     // sweeps the first low, then a third green body closes above the FIRST
-    // candle's high. SELL is the exact inverse.
+    // candle's high. The second candle's upper wick must be contained in the
+    // third candle's full range. SELL mirrors this with the lower wick.
     const bullishType2Geometry = candleIsBearish(first) && candleIsBullish(second)
       && second.low <= first.low && candleIsBullish(current) && current.close > first.high;
     if (bullishType2Geometry) return hasDirectionalBodyStrength
+      && second.close >= current.low && second.high <= current.high
       ? { type: 'T2', direction: 'bullish', candleCount: 3, startIndex: endIndex - 2, endIndex }
       : undefined;
     const bearishType2Geometry = candleIsBullish(first) && candleIsBearish(second)
       && second.high >= first.high && candleIsBearish(current) && current.close < first.low;
     if (bearishType2Geometry) return hasDirectionalBodyStrength
+      && second.low >= current.low && second.close <= current.high
       ? { type: 'T2', direction: 'bearish', candleCount: 3, startIndex: endIndex - 2, endIndex }
       : undefined;
 

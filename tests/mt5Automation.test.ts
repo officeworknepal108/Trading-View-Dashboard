@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  enforceGoldEntryPolicy,
+  abhiScalpSetupLimitReached,
+  goldEntryPolicyConflict,
+  intradayZoneLimitPrice,
+  updateIntradayZoneReleases,
+  resetIntradayZone,
   MT5_DEFAULT_ENABLED_TIMEFRAMES,
   MT5_ENTRY_TIMEFRAME_OPTIONS,
   MT5_RISK_PERCENT_OPTIONS,
@@ -49,6 +55,156 @@ import {
   shouldRemoveOpenMt5JournalRecord,
   tradeToMt5Signal,
 } from '../src/services/mt5Automation';
+
+function intradayPolicyFixture(id: string, leg: 10 | 25 = 10): Mt5StoredSignal {
+  return { id, symbol: 'XAUUSD', tradeStyle: 'INTRADAY', direction: 'BUY', zoneId: 'zone-1792708200-100',
+    zoneTimeframe: 'M15', signalTimeframe: 'M15', signalAt: 900, calculatedAt: 1800,
+    entry: leg === 10 ? 110 : 108, stopLoss: 100,
+    intradayEntry: { version: 3, leg, riskShare: leg === 10 ? .6 : .4, setupKey: 'first-setup' },
+    account: '123', server: 'Broker', brokerSymbol: 'XAUUSDm',
+    status: 'QUEUED', createdAt: 1800, updatedAt: 1800, expiresAt: 6000 } as Mt5StoredSignal;
+}
+
+function abhiLimitFixture(setup: number, leg: 10 | 25): Mt5StoredSignal {
+  const base = intradayPolicyFixture(`abhi-${setup}-${leg}`, leg);
+  return { ...base, tradeStyle: 'SCALP_1_1', intradayEntry: undefined, signalAt: setup * 900,
+    scalpEntry: { version: 4, leg, riskShare: leg === 10 ? .4 : .6, setupKey: `ABHI:${setup}` },
+  } as Mt5StoredSignal;
+}
+
+test('Abhi Scalp allows both legs of two setups and rejects both legs of a third', () => {
+  const setups = [1, 2, 3].flatMap(setup => ([10, 25] as const).map(leg => abhiLimitFixture(setup, leg)));
+  enforceGoldEntryPolicy(setups, 3000);
+  assert.deepEqual(setups.map(s => s.status), ['QUEUED', 'QUEUED', 'QUEUED', 'QUEUED', 'REJECTED', 'REJECTED']);
+  assert.match(setups[4].message!, /Maximum two concurrent Abhi Scalp setups/);
+});
+
+test('two broker tickets from one Abhi setup reserve one slot; its second leg remains allowed', () => {
+  for (const status of ['CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'] as const) {
+    const first = ([10, 25] as const).map(leg => ({ ...abhiLimitFixture(1, leg), status }));
+    const second = ([10, 25] as const).map(leg => abhiLimitFixture(2, leg));
+    assert.equal(abhiScalpSetupLimitReached(second[0], first), false);
+    enforceGoldEntryPolicy([...first, ...second], 3000);
+    assert.deepEqual(second.map(s => s.status), ['QUEUED', 'QUEUED']);
+    assert.equal(abhiScalpSetupLimitReached(abhiLimitFixture(3, 10), [...first, ...second]), true);
+    assert.equal(abhiScalpSetupLimitReached({ ...second[1], status: 'QUEUED' }, [...first, second[0]]), false);
+  }
+});
+
+test('an Abhi setup frees its slot only after all its active and pending legs finish', () => {
+  const first = ([10, 25] as const).map(leg => ({ ...abhiLimitFixture(1, leg), status: 'ACTIVE' as const }));
+  const second = ([10, 25] as const).map(leg => ({ ...abhiLimitFixture(2, leg), status: 'PLACED' as const }));
+  const third = abhiLimitFixture(3, 10);
+  const partial = [{ ...first[0], status: 'TP' as const }, first[1], ...second];
+  assert.equal(abhiScalpSetupLimitReached(third, partial), true);
+  const finished = [{ ...first[0], status: 'TP' as const }, { ...first[1], status: 'SL' as const }, ...second];
+  assert.equal(abhiScalpSetupLimitReached(third, finished), false);
+  enforceGoldEntryPolicy([...finished, third], 3000);
+  assert.equal(third.status, 'QUEUED');
+});
+
+test('Abhi setup limits are isolated by account and contract and do not count Intraday', () => {
+  const candidate = abhiLimitFixture(3, 10);
+  const occupied = [abhiLimitFixture(1, 10), abhiLimitFixture(2, 10)];
+  for (const change of [{ account: 'other' }, { server: 'other' }, { brokerSymbol: 'other' },
+    { tradeStyle: 'INTRADAY' as const }, { status: 'TP' as const }, { status: 'CANCELLED' as const },
+    { status: 'EXPIRED' as const }, { status: 'REJECTED' as const }]) {
+    assert.equal(abhiScalpSetupLimitReached(candidate, occupied.map(s => ({ ...s, ...change }))), false, JSON.stringify(change));
+  }
+  assert.equal(abhiScalpSetupLimitReached({ ...candidate, tradeStyle: 'INTRADAY' }, occupied), false);
+});
+
+test('same-price Intraday priority retains both pullbacks and does not exclude different-price scalp entries', () => {
+  for (const reverse of [true, false]) {
+    const first = intradayPolicyFixture('intra10'), second = intradayPolicyFixture('intra25', 25);
+    const scalp = { ...first, id: 'scalp10', tradeStyle: 'SCALP_1_1' as const, intradayEntry: undefined };
+    const differentPrice = { ...scalp, id: 'scalp25', entry: 107 };
+    const signals = [scalp, differentPrice, second, first];
+    enforceGoldEntryPolicy(reverse ? signals.reverse() : signals, 1900);
+    assert.deepEqual([first.status, second.status, scalp.status, differentPrice.status],
+      ['QUEUED', 'QUEUED', 'REJECTED', 'QUEUED']);
+    assert.match(scalp.message!, /Intraday has priority/);
+  }
+});
+
+test('a new Intraday setup cannot reuse a reserved zone; released setups and different accounts do not block it', () => {
+  const first = intradayPolicyFixture('old');
+  const next = { ...first, id: 'new', signalAt: 2700,
+    intradayEntry: { ...first.intradayEntry!, setupKey: 'new-setup' } };
+  assert.ok(goldEntryPolicyConflict(next, first));
+  enforceGoldEntryPolicy([first, next], 2800);
+  assert.equal(next.status, 'REJECTED');
+  first.status = 'ACTIVE'; first.intradayZoneReleasedAt = 2600;
+  next.status = 'QUEUED';
+  enforceGoldEntryPolicy([first, next], 2800);
+  assert.equal(next.status, 'QUEUED');
+  assert.equal(priorGoldMt5ZoneExecution(next, [first], new Set(['ACTIVE'])), undefined);
+  assert.ok(priorGoldMt5ZoneExecution({ ...next, signalAt: 2500 }, [first], new Set(['ACTIVE'])));
+  assert.equal(goldEntryPolicyConflict({ ...next, account: 'other' }, { ...first, intradayZoneReleasedAt: undefined }), false);
+});
+
+test('BUY and SELL zones release only after every filled leg reaches its own 1R', () => {
+  for (const sell of [false, true]) {
+    const first = intradayPolicyFixture('first'), second = intradayPolicyFixture('second', 25);
+    for (const [index, signal] of [first, second].entries()) Object.assign(signal, {
+      status: 'ACTIVE', brokerTicket: 100 + index, openedAt: 1800,
+      direction: sell ? 'SELL' : 'BUY', entry: sell ? 220 - signal.entry : signal.entry, stopLoss: sell ? 120 : 100,
+    });
+    const partial = { time: 1800, open: 110, high: sell ? 114 : 119, low: sell ? 101 : 106, close: 110, complete: true };
+    updateIntradayZoneReleases([first, second], [partial], 1860);
+    assert.equal(first.intradayZoneReleasedAt, undefined);
+    assert.equal(second.intradayLegReleasedAt, 1860);
+    updateIntradayZoneReleases([first, second], [partial,
+      { ...partial, time: 1860, high: sell ? 114 : 120, low: sell ? 100 : 106 }], 1920);
+    assert.equal(first.intradayZoneReleasedAt, 1920);
+    assert.equal(second.intradayZoneReleasedAt, 1920);
+    const restored = JSON.parse(JSON.stringify([first, second]));
+    updateIntradayZoneReleases(restored, [], 9000);
+    assert.equal(restored[0].intradayZoneReleasedAt, 1920, 'release evidence survives restart and candle eviction');
+  }
+});
+
+test('zone limit can release before 1R; pending siblings and pre-fill/forming/future wicks cannot release', () => {
+  const first = intradayPolicyFixture('first'), second = intradayPolicyFixture('second', 25);
+  Object.assign(first, { status: 'ACTIVE', brokerTicket: 101, openedAt: 1801, intradayZoneLimitPrice: 115 });
+  const beforeFill = { time: 1800, open: 110, low: 105, high: 150, close: 110, complete: true };
+  updateIntradayZoneReleases([first, second], [beforeFill], 1860);
+  assert.equal(first.intradayLegReleasedAt, undefined);
+  const after = { ...beforeFill, time: 1860, high: 115 };
+  updateIntradayZoneReleases([first, second], [{ ...after, complete: false }], 1920);
+  updateIntradayZoneReleases([first, second], [after], 1919);
+  assert.equal(first.intradayLegReleasedAt, undefined);
+  updateIntradayZoneReleases([first, second], [after], 1920);
+  assert.equal(first.intradayLegReleasedAt, 1920);
+  assert.equal(first.intradayZoneReleasedAt, undefined, 'the other planned leg still reserves this setup');
+  second.status = 'CANCELLED';
+  updateIntradayZoneReleases([first, second], [], 2000);
+  assert.equal(first.intradayZoneReleasedAt, 1920);
+});
+
+test('zone limits use the existing timeframe distance and actual tap anchor', () => {
+  const zone = { isBuy: true, bottom: 100, top: 105, tapTime: 900 } as StructureZone;
+  const bars = [{ time: 900, open: 104, low: 102, high: 108, close: 106 }];
+  assert.equal(intradayZoneLimitPrice(zone, 'M15', bars), 132);
+  assert.equal(intradayZoneLimitPrice({ ...zone, isBuy: false }, 'M15', bars), 75);
+});
+
+test('released zones require a fresh tap and discard the previous engulfing without changing structural identity', () => {
+  const previous = { ...intradayPolicyFixture('old'), status: 'ACTIVE' as const, intradayZoneReleasedAt: 2100 };
+  const zone = { id: previous.zoneId!, name: 'DB', category: 'mg', isBuy: true, bottom: 100, top: 105,
+    startTime: 0, activeFromTime: 60, active: true, status: 'valid', tapTime: 60,
+    engulfingTime: 900, engulfingType: 'T1', engulfingDirection: 'bullish', engulfingCandleCount: 2 } as StructureZone;
+  const bars = [
+    { time: 2100, open: 140, high: 142, low: 139, close: 141, complete: true },
+    { time: 2160, open: 104, high: 105, low: 102, close: 103, complete: true },
+  ];
+  const fresh = resetIntradayZone(zone, 'M15', [previous], bars);
+  assert.equal(fresh.id, zone.id);
+  assert.equal(fresh.activeFromTime, 2100);
+  assert.equal(fresh.tapTime, 2160);
+  assert.equal(fresh.engulfingTime, undefined);
+  assert.equal(zone.engulfingTime, 900, 'the structural/chart snapshot is not mutated');
+});
 
 function scalpRiskFixture() {
   const connection = { account: '123', server: 'Broker', brokerSymbol: 'XAUUSDm', equity: 10000,
@@ -156,7 +312,7 @@ test('opposing profit zones require current explicit Fibonacci alignment', () =>
   assert.equal(opposingFibProfitZones([{ ...zone, fibStatus: undefined, name: 'DT' }], 'M15', 1000).length, 0,
     'a bare DT label is not proof of Fib alignment');
 });
-import type { Mt5SignalInput, Mt5StoredSignal } from '../src/services/mt5Automation';
+import type { Mt5SignalInput, Mt5StoredSignal, GoldOpposingZone } from '../src/services/mt5Automation';
 import type { StructureLine, StructureZone } from '../src/services/marketStructure';
 import type { TradeLevels } from '../src/services/tradeLevels';
 
@@ -619,6 +775,20 @@ test('gold entry guards block bearish one-minute buys, opposing zones before 1R,
   const confirmedChoch = [{ type: 'choch', direction: 'bullish', toTime: 800 }] as StructureLine[];
   assert.equal(goldAutomationRepeatAreaBlocked(candidate, previous, confirmedChoch), false);
   assert.equal(goldAutomationRepeatAreaBlocked({ ...candidate, entry: 110, stopLoss: 107 }, previous, []), false);
+});
+
+test('Intraday and Abhi Scalp permit entry inside 1R of a confirmed opposing Fib zone', () => {
+  const signal = { symbol: 'XAUUSD', direction: 'BUY', entry: 100, stopLoss: 90,
+    signalAt: 1000, calculatedAt: 1900 } as Mt5SignalInput;
+  const zone = { id: 'opposing', isBuy: false, bottom: 108, top: 109,
+    active: true, status: 'valid', startTime: 0, fibStatus: 'a-plus', fibBand: '0.5-0.618',
+    opposingEngulfingConfirmedAt: 900 } as GoldOpposingZone;
+  assert.ok(goldOpposingZoneBeforeOneR(signal, [zone]), 'the obstacle is geometrically inside 1R');
+  for (const tradeStyle of ['INTRADAY', 'SCALP_1_1'] as const) {
+    assert.equal(goldAutomationOpposingZoneBlocked({ ...signal, tradeStyle }, [zone]), false);
+    assert.equal(goldOpposingZoneBeforeOneR({ ...signal, tradeStyle }, [zone]), undefined);
+  }
+  assert.equal(goldAutomationOpposingZoneBlocked({ ...signal, tradeStyle: 'SCALPING' }, [zone]), true);
 });
 
 test('opposing QML blocks only after its own completed, direction-matching engulfing', () => {

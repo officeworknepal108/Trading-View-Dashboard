@@ -1204,8 +1204,8 @@ def close_half_position(position: Any, record: dict[str, Any]) -> dict[str, Any]
     }
 
 
-def fib_profit_close_volume(volume: float, symbol_info: Any) -> float:
-    """Floor 80% to the broker step, leaving a valid remainder; close an unsplittable minimum lot."""
+def fib_profit_close_volume(volume: float, symbol_info: Any, require_exact: bool = False) -> float:
+    """Size an 80% exit; strict strategy exits close fully when that split is invalid."""
     current, step, minimum = map(lambda v: Decimal(str(v)), (volume, symbol_info.volume_step, symbol_info.volume_min))
     if not all(value.is_finite() and value > 0 for value in (current, step, minimum)):
         raise RuntimeError("Invalid broker volume limits for Fib profit taking.")
@@ -1214,6 +1214,12 @@ def fib_profit_close_volume(volume: float, symbol_info: Any) -> float:
         raise RuntimeError("Position volume does not match the broker lot step.")
     units = int(units.to_integral_value())
     minimum_units = int((minimum / step).to_integral_value(rounding=ROUND_UP))
+    if require_exact:
+        close_units = Decimal(units) * Decimal('0.8')
+        if (close_units != close_units.to_integral_value() or close_units < minimum_units
+                or Decimal(units) - close_units < minimum_units):
+            return float(current)
+        return float(close_units * step)
     if units < 2 * minimum_units:
         return float(current)
     close_units = min(int((Decimal(units) * Decimal('0.8')).to_integral_value(rounding=ROUND_DOWN)), units - minimum_units)
@@ -1320,6 +1326,15 @@ def manual_trade_timeframe_key(position: Any) -> str | None:
     return json.dumps([*ACTIVE_ACCOUNT, str(position.symbol), ticket, identifier, opened], separators=(',', ':'), ensure_ascii=False)
 
 
+def position_fib_exit_records(position: Any, status_payload: dict[str, Any],
+                              state: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    identifiers = {int(position.ticket), int(getattr(position, 'identifier', 0) or position.ticket)}
+    return [record for record in [*state.values(), *status_payload.get('recentSignals', [])]
+            if (record.get('account'), record.get('server')) == ACTIVE_ACCOUNT
+            and record.get('brokerSymbol') == position.symbol
+            and any(int(record.get(field) or 0) in identifiers for field in ('brokerPosition', 'brokerTicket'))]
+
+
 def position_fib_exit_timeframe(position: Any, status_payload: dict[str, Any],
                                 state: dict[str, dict[str, Any]]) -> str | None:
     if position.magic == 0:
@@ -1327,12 +1342,8 @@ def position_fib_exit_timeframe(position: Any, status_payload: dict[str, Any],
         assignments = (status_payload.get('config') or {}).get('manualTradeTimeframes') or {}
         value = assignments.get(key) if key and isinstance(assignments, dict) else None
         return value if isinstance(value, str) and value in FIB_EXIT_TIMEFRAME_SECONDS else None
-    identifiers = {int(position.ticket), int(getattr(position, 'identifier', 0) or position.ticket)}
-    matches = [record for record in [*state.values(), *status_payload.get('recentSignals', [])]
-               if (record.get('account'), record.get('server')) == ACTIVE_ACCOUNT
-               and record.get('brokerSymbol') == position.symbol
-               and any(int(record.get(field) or 0) in identifiers for field in ('brokerPosition', 'brokerTicket'))]
-    if any(record.get('tradeStyle') in ('SCALP_1_1', 'BOLLINGER_M5') for record in matches):
+    matches = position_fib_exit_records(position, status_payload, state)
+    if any(record.get('tradeStyle') == 'BOLLINGER_M5' for record in matches):
         return None  # Fixed SL/TP only; no opposing-Fib partial or full exit.
     timeframes = {record.get('zoneTimeframe') for record in matches}
     value = next(iter(timeframes)) if len(timeframes) == 1 else None
@@ -1387,6 +1398,9 @@ def manage_opposing_fib_profit(status_payload: dict[str, Any], state: dict[str, 
         trade_timeframe = position_fib_exit_timeframe(position, status_payload, state)
         if trade_timeframe is None:
             continue  # Never infer a manual trade's analysis timeframe from the current chart.
+        strict_eighty = position.magic == MAGIC_NUMBER and any(
+            record.get('tradeStyle') in ('INTRADAY', 'SCALP_1_1')
+            for record in position_fib_exit_records(position, status_payload, state))
         key = json.dumps([*ACTIVE_ACCOUNT, symbol, int(getattr(position, 'identifier', 0) or position.ticket),
                           int(getattr(position, 'time_msc', getattr(position, 'time', 0))), int(position.type)])
         prior = saved.get(key)
@@ -1448,7 +1462,9 @@ def manage_opposing_fib_profit(status_payload: dict[str, Any], state: dict[str, 
             if not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in (bottom, top)) or top <= bottom:
                 continue
             edge = bottom if buy else top
-            if not (entry < edge < target if buy else target < edge < entry):
+            in_path = (top > entry and bottom < target if buy else bottom < entry and top > target) if strict_eighty else (
+                entry < edge < target if buy else target < edge < entry)
+            if not in_path:
                 continue
             touched = bottom <= quote <= top or (previous_quote < bottom <= quote if buy else previous_quote > top >= quote)
             same_saved_zone = bool(prior and zone.get('id') == prior.get('zoneId')
@@ -1472,8 +1488,9 @@ def manage_opposing_fib_profit(status_payload: dict[str, Any], state: dict[str, 
         if prior and prior.get('phase') == 'engulfing' and not full_exit:
             continue  # A legacy H4 engulfing-only plan cannot authorize a new remainder close.
         closing_remainder = has_fib_progress and full_exit
-        if not closing_remainder and (float(position.profit) + float(position.swap) <= 0
-                                     or not (entry < quote < target if buy else target < quote < entry)):
+        if not closing_remainder and ((not strict_eighty and (float(position.profit) + float(position.swap) <= 0
+                                      or not (entry < quote < target if buy else target < quote < entry)))
+                                     or strict_eighty and not (quote < target if buy else quote > target)):
             continue
         upgrading = bool(prior and full_exit and prior.get('phase') != 'engulfing')
         if prior and prior.get('progressConfirmed') and int(prior.get('attempts', 0)) >= 3 and not upgrading:
@@ -1489,12 +1506,12 @@ def manage_opposing_fib_profit(status_payload: dict[str, Any], state: dict[str, 
         position = live[0]
         if position_fib_exit_timeframe(position, status_payload, state) != trade_timeframe:
             continue
-        if (not closing_remainder and float(position.profit) + float(position.swap) <= 0) or float(position.tp) != target:
+        if (not closing_remainder and not strict_eighty and float(position.profit) + float(position.swap) <= 0) or float(position.tp) != target:
             continue
         volume = float(position.volume)
         close_volume = (volume if full_exit else
                         round(volume - float(prior['targetRemaining']), 8) if prior and prior.get('progressConfirmed')
-                        else fib_profit_close_volume(volume, info))
+                        else fib_profit_close_volume(volume, info, require_exact=strict_eighty))
         if close_volume < float(info.volume_min) - 1e-8:
             if prior:
                 prior.update(status='done', remainingVolume=volume)

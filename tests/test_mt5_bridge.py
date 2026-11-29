@@ -469,11 +469,13 @@ class ScalpOneToOneTests(BridgeTestCase):
             self.assertEqual(update.call_args.args[:2], ("pending", "CANCELLED"))
             self.assertEqual(state, {})
 
-    def test_fixed_target_positions_are_excluded_from_opposing_fib_exits(self):
+    def test_abhi_scalp_uses_opposing_fib_exits_while_bollinger_stays_excluded(self):
         position = SimpleNamespace(ticket=77, identifier=77, magic=123, symbol="XAUUSD")
         record = {"brokerTicket": 77, "account": "test-account", "server": "test-server",
                   "brokerSymbol": "XAUUSD", "zoneTimeframe": "M15", "tradeStyle": "SCALP_1_1"}
-        self.assertIsNone(bridge.position_fib_exit_timeframe(position, {"recentSignals": [record]}, {}))
+        self.assertEqual(bridge.position_fib_exit_timeframe(position, {"recentSignals": [record]}, {}), 'M15')
+        self.assertEqual(bridge.position_fib_exit_timeframe(position, {}, {"trade": record}), 'M15')
+        record['tradeStyle'] = 'BOLLINGER_M5'
         self.assertIsNone(bridge.position_fib_exit_timeframe(position, {}, {"trade": record}))
 
 
@@ -1363,6 +1365,115 @@ class OpposingFibProfitTests(BridgeTestCase):
         bridge.manage_opposing_fib_profit(self.payload, {})
         self.send.assert_not_called()
         self.assertEqual(self.position.volume, 0.05)
+
+    def automated_record(self, style):
+        self.position.magic = bridge.MAGIC_NUMBER
+        return {'account': 'test-account', 'server': 'test-server', 'brokerSymbol': 'XAUUSD',
+                'brokerPosition': 77, 'zoneTimeframe': 'M15', 'tradeStyle': style}
+
+    def test_intraday_and_abhi_buy_and_sell_take_80_at_sub_1r_touch_then_close_remainder(self):
+        for style in ['INTRADAY', 'SCALP_1_1']:
+            for buy in [True, False]:
+                with self.subTest(style=style, buy=buy):
+                    self.file.unlink(missing_ok=True); bridge.FIB_PROFIT_PREVIOUS_QUOTES.clear(); self.send.reset_mock()
+                    self.position.volume = .05
+                    self.position.type = bridge.mt5.POSITION_TYPE_BUY if buy else bridge.mt5.POSITION_TYPE_SELL
+                    self.position.sl, self.position.tp = (90, 120) if buy else (110, 80)
+                    self.position.profit = 20
+                    self.zone.update(isBuy=not buy, bottom=108 if buy else 91, top=109 if buy else 92)
+                    self.zone.pop('engulfingConfirmedAt', None)
+                    record = self.automated_record(style)
+                    self.tick.bid, self.tick.ask = (107, 107.1) if buy else (92.9, 93)
+                    bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                    self.send.assert_not_called()
+                    self.tick.bid, self.tick.ask = (108, 108.1) if buy else (91.9, 92)
+                    bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                    self.assertEqual(self.position.volume, .01)
+                    self.assertEqual(self.send.call_args.args[0]['volume'], .04)
+                    self.assertEqual((self.position.sl, self.position.tp), (90, 120) if buy else (110, 80))
+                    bridge.FIB_PROFIT_PREVIOUS_QUOTES.clear()  # Restart must not repeat the 80% exit.
+                    self.zone['engulfingConfirmedAt'] = self.now + 1
+                    bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                    self.send.assert_called_once()
+                    self.zone['engulfingConfirmedAt'] = self.now
+                    self.tick.bid, self.tick.ask = (99, 99.1) if buy else (100.9, 101)
+                    self.position.profit = -1  # Confirmed reversal closes the remainder after retracement.
+                    bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                    self.assertEqual(self.position.volume, 0)
+                    self.assertEqual([call.args[0]['volume'] for call in self.send.call_args_list], [.04, .01])
+                    bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                    self.assertEqual(self.send.call_count, 2)
+
+    def test_intraday_and_abhi_unsplittable_lots_close_fully_at_touch(self):
+        for style in ['INTRADAY', 'SCALP_1_1']:
+            for volume in [.01, .02, .03, .04, .06]:
+                with self.subTest(style=style, volume=volume):
+                    self.file.unlink(missing_ok=True); bridge.FIB_PROFIT_PREVIOUS_QUOTES.clear(); self.send.reset_mock()
+                    self.position.volume = volume
+                    record = self.automated_record(style)
+                    bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                    self.assertEqual(self.send.call_args.args[0]['volume'], volume)
+                    self.assertEqual(self.position.volume, 0)
+
+    def test_both_abhi_pullback_tickets_keep_independent_80_percent_and_remainder_plans(self):
+        first = self.position
+        second = SimpleNamespace(**vars(first))
+        second.ticket = second.identifier = 78; second.volume = .10; second.price_open = 101
+        first.magic = second.magic = bridge.MAGIC_NUMBER
+        self.zone.update(bottom=108, top=109)
+        self.tick.bid = 108
+        positions = [first, second]
+        records = {str(position.ticket): {'account': 'test-account', 'server': 'test-server',
+            'brokerSymbol': 'XAUUSD', 'brokerPosition': position.ticket, 'tradeStyle': 'SCALP_1_1',
+            'zoneTimeframe': 'M15'} for position in positions}
+        def get_positions(**kwargs):
+            return [p for p in positions if p.volume > 1e-8 and ('ticket' not in kwargs or p.ticket == kwargs['ticket'])]
+        def execute(request):
+            position = next(p for p in positions if p.ticket == request['position'])
+            position.volume = round(position.volume - request['volume'], 8)
+            return SimpleNamespace(retcode=bridge.mt5.TRADE_RETCODE_DONE, deal=42, order=0)
+        with patch.object(bridge.mt5, 'positions_get', side_effect=get_positions):
+            self.send.side_effect = execute
+            bridge.manage_opposing_fib_profit(self.payload, records)
+            self.assertEqual([p.volume for p in positions], [.01, .02])
+            self.assertEqual([(c.args[0]['position'], c.args[0]['volume']) for c in self.send.call_args_list], [(77, .04), (78, .08)])
+            self.zone['engulfingConfirmedAt'] = self.now
+            bridge.manage_opposing_fib_profit(self.payload, records)
+            self.assertEqual([p.volume for p in positions], [0, 0])
+            self.assertEqual([(c.args[0]['position'], c.args[0]['volume']) for c in self.send.call_args_list[2:]], [(77, .01), (78, .02)])
+
+    def test_strategy_zone_touch_is_not_prevented_by_fees_or_overlap_with_entry(self):
+        for style in ['INTRADAY', 'SCALP_1_1']:
+            with self.subTest(style=style):
+                self.file.unlink(missing_ok=True); bridge.FIB_PROFIT_PREVIOUS_QUOTES.clear(); self.send.reset_mock()
+                self.position.volume = .05; self.position.profit = -1
+                self.zone.update(bottom=99, top=101)
+                self.tick.bid = 100.1
+                record = self.automated_record(style)
+                bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                self.assertEqual(self.send.call_args.args[0]['volume'], .04)
+                self.assertEqual(self.position.volume, .01)
+
+    def test_exact_80_split_requires_valid_close_and_remainder_for_broker_step_and_minimum(self):
+        for volume, expected in [(.01, .01), (.02, .02), (.03, .03), (.05, .04), (.10, .08)]:
+            self.assertAlmostEqual(bridge.fib_profit_close_volume(volume, self.info, require_exact=True), expected)
+        self.assertEqual(bridge.fib_profit_close_volume(.3, SimpleNamespace(volume_min=.1, volume_step=.1), require_exact=True), .3)
+        self.assertEqual(bridge.fib_profit_close_volume(.1, SimpleNamespace(volume_min=.03, volume_step=.01), require_exact=True), .1)
+
+    def test_intraday_and_abhi_already_confirmed_zone_still_wait_for_touch_then_close_all(self):
+        for style in ['INTRADAY', 'SCALP_1_1']:
+            with self.subTest(style=style):
+                self.file.unlink(missing_ok=True); bridge.FIB_PROFIT_PREVIOUS_QUOTES.clear(); self.send.reset_mock()
+                self.position.volume = .05
+                record = self.automated_record(style)
+                self.zone['engulfingConfirmedAt'] = self.now - 60
+                self.tick.bid = 109
+                bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                self.send.assert_not_called()
+                self.tick.bid = 110
+                bridge.manage_opposing_fib_profit(self.payload, {'trade': record})
+                self.assertEqual(self.position.volume, 0)
+                self.assertEqual(self.send.call_args.args[0]['volume'], .05)
 
     def test_manual_timeframe_binding_is_exact_and_does_not_follow_chart_or_saved_exit_zone(self):
         self.assertEqual(bridge.manual_trade_timeframe_key(self.position),

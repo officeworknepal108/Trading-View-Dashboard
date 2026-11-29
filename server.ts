@@ -43,6 +43,11 @@ import {
   applySignalOppositePositionTarget,
   canMt5SignalExpireBeforeExecution,
   priorGoldMt5ZoneExecution,
+  enforceGoldEntryPolicy,
+  updateIntradayZoneReleases,
+  resetIntradayZone,
+  intradayZoneLimitPrice,
+  tradeZoneExecutionKey,
   findMissedZoneEntry,
   mt5SignalDisabledReason,
   scalpPullbackSignalError,
@@ -418,15 +423,26 @@ async function syncCapital(snapshot: CapitalSnapshot, connection: Mt5BridgeHeart
   });
 }
 
-async function readMt5Signals(): Promise<Mt5StoredSignal[]> {
+async function readMt5Signals(refreshReleases = true): Promise<Mt5StoredSignal[]> {
   try {
     const content = await readFile(terminalFile(MT5_SIGNALS_FILE), 'utf8');
     const parsed = JSON.parse(content);
-    return Array.isArray(parsed?.signals) ? parsed.signals : [];
+    const signals: Mt5StoredSignal[] = Array.isArray(parsed?.signals) ? parsed.signals : [];
+    if (refreshReleases) updateIntradayZoneReleases(signals, mt5Context().automationCandleCache.M1 ?? [], Math.floor(Date.now() / 1000));
+    return signals;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
+}
+
+function zoneJournalWithReleases(records: StoredJournalTrade[], signals: Mt5StoredSignal[]) {
+  return records.map(record => {
+    const signal = signals.find(s => s.id === record.mt5SignalId
+      || Number(record.brokerTicket) > 0 && s.brokerTicket === record.brokerTicket
+      || Number(record.brokerPosition) > 0 && s.brokerPosition === record.brokerPosition);
+    return signal ? { ...record, tradeStyle: signal.tradeStyle, intradayZoneReleasedAt: signal.intradayZoneReleasedAt } : record;
+  });
 }
 
 async function writeMt5Signals(signals: Mt5StoredSignal[]): Promise<void> {
@@ -648,6 +664,9 @@ async function enqueueMt5Signal(
   const executionConnection = mt5Context().mt5BridgeHeartbeat ? { ...mt5Context().mt5BridgeHeartbeat } : undefined;
   const error = validateMt5Signal(candidate);
   if (error) throw new Error(error);
+  // Release evidence comes exclusively from broker bars, never browser submissions.
+  candidate = { ...candidate, intradayLegReleasedAt: undefined, intradayZoneReleasedAt: undefined,
+    intradayZoneLimitPrice: scannerQualified ? candidate.intradayZoneLimitPrice : undefined };
   if ((candidate.tradeStyle === 'BOLLINGER_M5' || candidate.source === 'BOLLINGER') && !scannerQualified) {
     throw new Error('Bollinger M5 signals must be qualified by the server strategy scanner.');
   }
@@ -678,7 +697,7 @@ async function enqueueMt5Signal(
       throw new Error('Daily risk allowance is exhausted or unavailable; new automated trades are paused.');
     }
     const signals = await readMt5Signals();
-    // A zone is single-use across entry routes, including after a full SL.
+    // Intraday siblings share one reservation; a fresh setup needs a released zone.
     const consumedSetupStatuses = new Set<Mt5SignalStatus>([
       'QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF',
     ]);
@@ -733,11 +752,14 @@ async function enqueueMt5Signal(
     }
     const priorSetupAttempts = candidate.setupId === undefined ? [] : signals.filter((signal) => (
       signal.setupId === candidate.setupId && consumedSetupStatuses.has(signal.status)
+      && !(candidate.tradeStyle === 'INTRADAY' && signal.tradeStyle === 'INTRADAY'
+        && signal.intradayZoneReleasedAt !== undefined && signal.intradayZoneReleasedAt <= candidate.signalAt
+        && !sameIntradayPullbackSetup(candidate, signal))
     ));
     const priorZoneAttempt = priorGoldMt5ZoneExecution(candidate, signals, consumedSetupStatuses);
     const missed = findMissedZoneEntry(candidate, signals, executionConnection ?? {});
     const existing = missed ?? exactExisting ?? priorZoneAttempt ?? priorSetupAttempts[0];
-    if (!existing && findEarlierZoneEntry(candidate, await readJournalTrades())) {
+    if (!existing && findEarlierZoneEntry(candidate, zoneJournalWithReleases(await readJournalTrades(), signals))) {
       throw new Error('This zone already had an entry; a second entry is blocked.');
     }
     if (existing) {
@@ -751,7 +773,8 @@ async function enqueueMt5Signal(
     if (candidate.tradeStyle === 'BOLLINGER_M5' && signals.some(s => s.tradeStyle === 'BOLLINGER_M5'
       && ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(s.status)
       && mt5ConnectionMatches(executionConnection, s))) throw new Error('A Bollinger M5 position or order is already open.');
-    if (candidate.symbol === 'XAUUSD' && candidate.tradeStyle !== 'SCALP_1_1' && candidate.tradeStyle !== 'BOLLINGER_M5') {
+    if (candidate.symbol === 'XAUUSD' && candidate.tradeStyle !== 'INTRADAY'
+      && candidate.tradeStyle !== 'SCALP_1_1' && candidate.tradeStyle !== 'BOLLINGER_M5') {
       const zones = opposingZones ?? await loadGoldOpposingZones();
       if (!zones) throw new Error('Unable to verify opposing Gold zones; new entry is paused.');
       if (goldAutomationOpposingZoneBlocked(candidate, zones)) {
@@ -785,8 +808,9 @@ async function enqueueMt5Signal(
       updatedAt: now,
     };
     signals.push(signal);
+    enforceGoldEntryPolicy(signals, now);
     await writeMt5Signals(signals.slice(-5_000));
-    return { signal, duplicate: false };
+    return { signal, duplicate: signal.status === 'REJECTED' };
   });
 }
 
@@ -1125,6 +1149,39 @@ async function scanMt5AutomationSignals(): Promise<number> {
   );
   const candidates: Mt5SignalInput[] = [];
   const now = Math.floor(Date.now() / 1000);
+  const previousSignals = await serializeMt5Mutation(async () => {
+    const signals = await readMt5Signals(false);
+    const before = JSON.stringify(signals);
+    for (const signal of signals) {
+      if (signal.tradeStyle !== 'INTRADAY' || signal.intradayZoneLimitPrice !== undefined
+        || !mt5ConnectionMatches(scanConnection, signal)) continue;
+      const zone = structures[signal.zoneTimeframe]?.zones.find(zone => tradeZoneExecutionKey(signal)
+        === tradeZoneExecutionKey({ symbol: signal.symbol, zoneTimeframe: signal.zoneTimeframe, zoneId: zone.id }));
+      if (zone) signal.intradayZoneLimitPrice = intradayZoneLimitPrice(zone, signal.zoneTimeframe, candles[signal.zoneTimeframe]);
+    }
+    updateIntradayZoneReleases(signals, mt5Context().automationCandleCache.M1 ?? [], now);
+    if (JSON.stringify(signals) !== before) await writeMt5Signals(signals);
+    return signals;
+  });
+  const prepareIntradayZone = (zone: StructureZone, timeframe: TradeTimeframe): StructureZone => {
+    let fresh = resetIntradayZone(zone, timeframe,
+      previousSignals.filter(signal => mt5ConnectionMatches(scanConnection, signal)), candles[timeframe]);
+    if (fresh === zone) return zone;
+    fresh = applySwingFibConfluence(candles[timeframe], [fresh],
+      isDaySwingFibEntryTimeframe(timeframe) ? swingFibMoves : undefined).zones[0];
+    if (isDaySwingFibEntryTimeframe(timeframe) && ['M15', 'M30'].includes(timeframe)) {
+      const day = buildDayFibs(candles[timeframe]);
+      fresh = applyDayFibConfluence(candles[timeframe], [fresh], selectDayFibForTime(day, now), 10, now).zones[0];
+    }
+    if (timeframe === 'M15') fresh = applyPostChochH1SwingFibConfluence(
+      candles.M15, [fresh], structures.M15?.lines ?? [], h1SwingFibMoves)[0];
+    for (const fallback of AUTOMATION_FALLBACKS[timeframe] ?? []) {
+      const cutoff = timeframeWindowCutoff(candles[timeframe].at(-1)?.time ?? now, AUTOMATION_SECONDS[timeframe]);
+      fresh = applyTradeableZoneEngulfingFallback(candles[fallback].filter(c => c.complete !== false
+        && c.time + AUTOMATION_SECONDS[fallback] <= cutoff), [fresh], fallback, timeframe === 'H1')[0];
+    }
+    return fresh;
+  };
 
   if (config.bollingerM5Enabled) {
     try { candidates.push(...buildBollingerM5Signals(candles.M5, candles.H4, now, config.signalMaxAgeSeconds)); }
@@ -1179,7 +1236,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
     if (zoneTimeframe === 'M1') {
       zones = applyOneMinuteGenesisQml(zones, sourceCandles, candles.D);
     }
-    for (const zone of zones) {
+    for (let zone of zones) {
       const scalpTimeframe = goldScalpingCandleTimeframe(
         zoneTimeframe, goldScalpingZoneWidthPips(zone),
       );
@@ -1227,6 +1284,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
           }
         }
       }
+      zone = prepareIntradayZone(zone, zoneTimeframe);
       if (!isZoneEligibleForEngulfingEntry(zone)) continue;
       const signal = resolveZoneEngulfingSignal(zone, zoneTimeframe);
       if (!signal || !isGoldIntradayCandleRoute(zoneTimeframe, signal.timeframe)
@@ -1276,6 +1334,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
       });
       baseSignal.tradeStyle = 'INTRADAY';
       baseSignal.zoneId = zone.id;
+      baseSignal.intradayZoneLimitPrice = intradayZoneLimitPrice(zone, zoneTimeframe, sourceCandles);
       baseSignal.journalContext = {
         biasAtEntry: journalBiasAt(candles, signalClose),
         autoReason: buildJournalAutoReason({
@@ -1316,12 +1375,16 @@ async function scanMt5AutomationSignals(): Promise<number> {
       } };
     }
   }
-  const mtfRows = new Map(buildGoldIntradayMtfRows(mtfData, config.mtfLtfFibRequired)
+  const intradayMtfData = Object.fromEntries(Object.entries(mtfData).map(([timeframe, data]) => [timeframe,
+    { ...data, structure: { ...data!.structure, zones: data!.structure.zones.map(zone =>
+      prepareIntradayZone(zone, timeframe as TradeTimeframe)) } },
+  ])) as typeof mtfData;
+  const mtfRows = new Map(buildGoldIntradayMtfRows(intradayMtfData, config.mtfLtfFibRequired)
     .map((row) => [row.id, row]));
   for (const row of buildGoldScalpingMtfRows(mtfData, config.mtfLtfFibRequired)) mtfRows.set(row.id, row);
   for (const row of mtfRows.values()) {
     if (!row.engulfingType || row.engulfingTime === undefined) continue;
-    const higherZone = structures[row.higherTimeframe]?.zones.find((zone) => (
+    const higherZone = (row.goldScalping ? mtfData : intradayMtfData)[row.higherTimeframe]?.structure.zones.find((zone) => (
       zone.id === row.higherTimeframeZoneId
     ));
     if (higherZone && isGoldZoneEntryBlocked(
@@ -1362,6 +1425,8 @@ async function scanMt5AutomationSignals(): Promise<number> {
     baseSignal.tradeStyle = row.goldScalping ? 'SCALPING' : 'INTRADAY';
     baseSignal.mtfLtfFibRequiredAtSignal = config.mtfLtfFibRequired;
     baseSignal.zoneId = row.higherTimeframeZoneId;
+    if (!row.goldScalping && higherZone) baseSignal.intradayZoneLimitPrice = intradayZoneLimitPrice(
+      higherZone, row.higherTimeframe, candles[row.higherTimeframe]);
     const fibBand = row.engulfingFibBand;
     baseSignal.journalContext = {
       mtfContext: row,
@@ -1391,8 +1456,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
   const opposingZones = (['M15', 'H1', 'H4'] as const)
     .flatMap((timeframe) => prepareGoldOpposingZones(structures[timeframe]?.zones ?? [], timeframe, candles,
       { m15Structure: mtfData.M15?.structure, requireLtfFib: config.mtfLtfFibRequired }));
-  const previousSignals = await readMt5Signals();
-  const previousZoneEntries = await readJournalTrades();
+  const previousZoneEntries = zoneJournalWithReleases(await readJournalTrades(), previousSignals);
   const m15Lines = structures.M15?.lines ?? [];
   const entryChecks: ReturnType<typeof mt5Context>['entryChecks'] = [];
   const explainCandidate = (candidate: Mt5SignalInput, mode: 'WAIT' | 'BLOCKED' | 'DISABLED', reasons: string[]) => {
@@ -1436,7 +1500,9 @@ async function scanMt5AutomationSignals(): Promise<number> {
   }
   mt5Context().entryChecks = entryChecks.slice(-100);
   let queued = 0;
-  for (const candidate of grouped.values()) {
+  const orderedCandidates = [...grouped.values()].sort((a, b) =>
+    Number(b.tradeStyle === 'INTRADAY') - Number(a.tradeStyle === 'INTRADAY'));
+  for (const candidate of orderedCandidates) {
     if (!mt5ConnectionMatches(scanConnection, mt5Context().mt5BridgeHeartbeat ?? {}) || !mt5ExecutionFeedIsFresh()) break;
     let result: Awaited<ReturnType<typeof enqueueMt5Signal>>;
     try { result = await enqueueMt5Signal(candidate, config, opposingZones, true); }
@@ -2314,10 +2380,6 @@ async function startServer() {
           if (item.status === 'QUEUED' && item.tradeStyle === 'SCALP_1_1' && item.scalpEntry?.version === 4) {
             const decision = abhiScalpM15FibDecision(item, mt5Context().automationCandleCache);
             if (decision.status === 'unavailable') awaitingScalpFibHistory.add(item.id);
-            if (decision.status === 'blocked') {
-              item.status = 'REJECTED'; item.updatedAt = now;
-              item.message = `Abhi Scalp entry blocked: opposing M15 ${decision.block.zone.name} Fib zone lies before planned TP.`;
-            }
           }
           if (item.status === 'QUEUED') {
             Object.assign(item, applySignalOppositePositionTarget(
@@ -2326,6 +2388,7 @@ async function startServer() {
             ));
           }
         }
+        enforceGoldEntryPolicy(signals, now);
         const next = signals.find((item) => (
           item.status === 'QUEUED'
           && !awaitingScalpFibHistory.has(item.id)

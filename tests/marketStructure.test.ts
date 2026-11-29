@@ -873,6 +873,43 @@ test('Type 2 uses an opposite-color sweep candle and closes beyond the first can
   assert.notEqual(detectEngulfingPatternAt(bullish, 2)?.type, 'T2');
 });
 
+test('Type 2 contains the second directional wick within the third full range, regardless of wick lengths', () => {
+  const sell: StructureCandle[] = [
+    { time: 1, open: 10, high: 13, low: 9, close: 12, complete: true },
+    { time: 2, open: 12, high: 14, low: 9.5, close: 11, complete: true },
+    { time: 3, open: 11, high: 11.2, low: 8, close: 8.5, complete: true },
+  ];
+  const mirror = (candles: StructureCandle[]): StructureCandle[] => candles.map(c => ({ ...c,
+    open: 22 - c.open, close: 22 - c.close, high: 22 - c.low, low: 22 - c.high }));
+  for (const candles of [sell, mirror(sell)]) {
+    assert.equal(detectEngulfingPatternAt(candles, 2)?.type, 'T2',
+      'a longer second wick is valid when contained inside the third body/range');
+    const badTip = sell.map(c => ({ ...c }));
+    badTip[1].low = 7.5;
+    const invalid = candles === sell ? badTip : mirror(badTip);
+    assert.equal(detectEngulfingPatternAt(invalid, 2), undefined,
+      'a second wick extending beyond the third range rejects the setup without a T1/T3 fallback');
+    const badBase = sell.map(c => ({ ...c }));
+    badBase[2].open = 10.8; badBase[2].high = 10.9;
+    assert.equal(detectEngulfingPatternAt(candles === sell ? badBase : mirror(badBase), 2), undefined,
+      'the whole wick segment must fit; a gap leaving its base outside the third range is invalid');
+  }
+});
+
+test('Type 2 wick containment includes equal boundaries and still requires a closed strong confirmation', () => {
+  const sell: StructureCandle[] = [
+    { time: 1, open: 10, high: 13, low: 9, close: 12, complete: true },
+    { time: 2, open: 12, high: 14, low: 8, close: 11, complete: true },
+    { time: 3, open: 10.8, high: 11, low: 8, close: 8.5, complete: true },
+  ];
+  const buy = sell.map(c => ({ ...c, open: 22 - c.open, close: 22 - c.close,
+    high: 22 - c.low, low: 22 - c.high }));
+  for (const candles of [sell, buy]) {
+    assert.equal(detectEngulfingPatternAt(candles, 2)?.type, 'T2');
+    assert.equal(detectEngulfingPatternAt([...candles.slice(0, 2), { ...candles[2], complete: false }], 2), undefined);
+  }
+});
+
 test('Type 3 uses a mixed middle candle that sweeps the first candle', () => {
   const bullish: StructureCandle[] = [
     { time: 1, open: 12, high: 13, low: 9, close: 10, complete: true },
