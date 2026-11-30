@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MultiTimeframeEntryTable, mtfTableHitExpired, isSlTpTradeDisplayFinished,
   tradeDisplayExpired, tradeDrawingExpired, tradeDrawingFromRecord, resolveArrowTradeZones,
   completedTradeLabel, CompletedTradeRow, resolveRetainedTrade, zoneTableTradeExpired, internalSbrTableSourceVisible,
-  resolveZoneTableTrade, zoneTableCompletedStatus, TradeDetailsRow, ZoneTableEntryPrice,
+  resolveZoneTableTrade, zoneTableCompletedStatus, TradeDetailsRow, ZoneTableEntryPrice, ZoneFibExitDetails, PullbackSetupRows,
   zoneTableMtfStatus, reconcileSavedMtfTrade, validateRecordedMtfTrade, ZoneTableEngulfingConfirmations,
   ZoneSourceTimeframeLabel, resolveZoneTableSourceTimeframe,
   selectChochStatusTableZones, ChochStatusTableRow, explainZoneEntry, ZoneEntryReadinessText, ZoneEntryReasonDetails,
@@ -20,7 +20,108 @@ import { tradeExitDisplayPrice, sanitizeTradeExitMetadata, tradeExitLabel } from
 
 const bar = (time: number, complete = true) => ({ time, open: 100, high: 102, low: 99, close: 101, volume: 1, complete });
 
-test('Fib closure labels use the actual exit price and respect replay time and five-bar retention', () => {
+const intradayFibExit: Mt5StoredSignal = {
+  id: 'intraday:P25', setupId: 'intraday:P25', symbol: 'XAUUSD', source: 'ENGULFING', tradeStyle: 'INTRADAY',
+  direction: 'BUY', orderType: 'LIMIT', zoneName: 'QML A+', zoneTimeframe: 'M15', signalTimeframe: 'M15',
+  signalAt: 1796013000, calculatedAt: 1796013900, engulfingType: 'T1',
+  entry: 3673.4225, executionPrice: 3673.4, stopLoss: 3661.775, takeProfit: 3702.965,
+  riskFree: 3685.07, riskPips: 116.475, rewardRisk: 2, expiresAt: 1796017500,
+  status: 'CLOSED', createdAt: 1796013900, updatedAt: 1796014273,
+  openedAt: 1796014266, closedAt: 1796014273, brokerTicket: 107340263,
+  exitReason: 'FIB_TOUCH', exitOutcome: 'profit', closePrice: 3673.73, realizedProfit: .33,
+  intradayEntry: { version: 3, leg: 25, riskShare: .4, referenceEntry: 3675.505,
+    nextOpen: 3675.505, confirmationBody: 8.33, setupKey: 'intraday' },
+  exitZone: { id: 'TJL2-1795442400-3689.865', timeframe: 'H4', name: 'TJL2', bottom: 3654.3746, top: 3689.865,
+    fibQualifications: [{ source: 'structure', band: '0.5-0.618', level50: 3658.94 }] },
+};
+
+test('zone table explains the reported Intraday Fib closure from its exit snapshot', () => {
+  const render = (trade = intradayFibExit, asOf = 1796014273) =>
+    renderToStaticMarkup(React.createElement(ZoneFibExitDetails, { trade, asOf }));
+  const html = render();
+  const visible = html.replace(/<[^>]*>/g, '');
+  assert.match(visible, /FIB CLOSED · PROFIT \+0.33/);
+  assert.match(visible, /4H TJL2 · Structure Fib 0.5–0.618/);
+  assert.doesNotMatch(visible, /Reason:|Exit zone:|entry price inside/);
+  assert.match(html, /text-\[8px\] font-medium/);
+  assert.match(html, /Exit zone: H4 TJL2/);
+  assert.match(html, /Structure Fib 0.5-0.618/);
+  assert.match(html, /Opposing Fib zone touched · entry price inside zone/);
+  assert.equal(render(intradayFibExit, 1796014272), '', 'future exits stay hidden in replay');
+  assert.equal(render({ ...intradayFibExit, status: 'ACTIVE' }), '', 'partial/open trades are not labelled closed');
+  assert.equal(render({ ...intradayFibExit, exitReason: 'SL' }), '');
+  assert.match(render({ ...intradayFibExit, exitZone: undefined }), /Exit-time Fib details not recorded/);
+  const engulfing = render({ ...intradayFibExit, exitReason: 'FIB_ENGULFING',
+    exitZone: { ...intradayFibExit.exitZone!, fibQualifications: [
+      { source: 'day', band: '0.71-0.79' }, { source: 'h1Swing', band: '0.5-0.618' },
+    ] } });
+  assert.match(engulfing, /Day Fib 0.71-0.79 · 1H Swing Fib 0.5-0.618/);
+  assert.match(engulfing, /Opposing Fib zone engulfing confirmed/);
+  assert.doesNotMatch(engulfing, /zone touched/);
+});
+
+test('intraday pullback zone rows visibly include Fib exit evidence for the closed leg', () => {
+  const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals: [intradayFibExit], style: 'INTRADAY', asOf: 1796014273, entryCandles: {}, timeZone: 'UTC',
+  }));
+  assert.match(html, /FIB CLOSED/);
+  assert.match(html, /Exit zone: H4 TJL2/);
+  assert.match(html, /Structure Fib 0.5-0.618/);
+  assert.match(html, /entry price inside zone/);
+});
+
+test('Fib-closed rows expire at the second completed candle even with a skipped/rejected sibling', () => {
+  const closed = { ...intradayFibExit, pullbackFallback: 'SECOND_ONLY' as const };
+  const skipped: Mt5StoredSignal = { ...closed, id: 'intraday:P10', setupId: 'intraday:P10',
+    status: 'CANCELLED', openedAt: undefined, closedAt: undefined, exitReason: undefined,
+    brokerTicket: undefined, intradayEntry: { ...closed.intradayEntry!, leg: 10, riskShare: .6 } };
+  const candles = [1796014800, 1796015700].map(time => bar(time));
+  const before = JSON.stringify([skipped, closed]);
+  const render = (asOf: number) => renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals: [skipped, closed], style: 'INTRADAY', asOf, entryCandles: { M15: candles }, timeZone: 'UTC',
+  }));
+  assert.match(render(1796016599), /FIB CLOSED/);
+  assert.equal(render(1796016600), '');
+  assert.equal(tradeDrawingExpired(closed, candles, closed.closedAt! - 1), false);
+  assert.equal(tradeDrawingExpired(closed, candles, closed.closedAt!), true);
+  assert.equal(JSON.stringify([skipped, closed]), before, 'history is preserved');
+});
+
+test('compact Fib result replaces a conflicting simulated SL and preserves ordinary results', () => {
+  const render = (mt5Signal: Mt5StoredSignal, asOf = 1796014273) => renderToStaticMarkup(
+    React.createElement(ZoneFibExitDetails, {
+      trade: { status: 'sl-hit', result: 'sl' }, mt5Signal, asOf, children: 'SL HIT',
+    }));
+  const html = render(intradayFibExit);
+  assert.match(html, /FIB CLOSED · PROFIT \+0.33/);
+  assert.doesNotMatch(html, /SL HIT/);
+  assert.equal(render({ ...intradayFibExit, exitReason: 'SL', status: 'SL' }), 'SL HIT');
+  assert.equal(render(intradayFibExit, 1796014272), 'SL HIT');
+  assert.match(render({ ...intradayFibExit, realizedProfit: -.52, exitOutcome: 'loss' }), /FIB CLOSED · LOSS -0.52/);
+  const legacy = render({ ...intradayFibExit, realizedProfit: 0, exitOutcome: 'breakeven',
+    exitZone: { id: 'qml', name: 'QML A+', timeframe: 'M15' } });
+  assert.match(legacy, /FIB CLOSED · BREAKEVEN/);
+  assert.match(legacy, /15M QML A\+ · Fib details unavailable/);
+});
+
+test('compact Fib rows keep a live sibling but omit the skipped-leg clutter after full closure', () => {
+  const render = (signals: Mt5StoredSignal[]) => renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals, style: 'INTRADAY', asOf: 1796014273, entryCandles: {}, timeZone: 'UTC',
+  }));
+  const sibling: Mt5StoredSignal = { ...intradayFibExit, id: 'intraday:P10', setupId: 'intraday:P10',
+    status: 'ACTIVE', brokerTicket: 22, closedAt: undefined, exitReason: undefined,
+    intradayEntry: { ...intradayFibExit.intradayEntry!, leg: 10, riskShare: .6 } };
+  const partial = render([sibling, intradayFibExit]);
+  assert.match(partial, /2nd: FIB CLOSED/);
+  assert.match(partial, />1st: /);
+  const full = render([{ ...sibling, status: 'REJECTED', pullbackFallback: 'SECOND_ONLY' },
+    { ...intradayFibExit, pullbackFallback: 'SECOND_ONLY' }]);
+  const visible = full.replace(/<[^>]*>/g, '');
+  assert.match(visible, /FIB CLOSED · PROFIT \+0.33/);
+  assert.doesNotMatch(visible, /Skipped|SKIPPED|1st ENTRY|split lot/);
+});
+
+test('Fib closure labels use the actual exit price and respect replay time', () => {
   const record: JournalTradeRecord = { id: 'MT5:107335803', zoneName: 'Abhi Scalp Logic',
     zoneTimeframe: 'M15', signalTimeframe: 'M15', source: 'ENGULFING', tradeStyle: 'SCALP_1_1',
     direction: 'bearish', engulfingType: 'T3', result: 'closed', completedAt: 1000,
@@ -737,14 +838,14 @@ test('zone status uses broker SL/TP without bars-ago text or changing active sta
   assert.equal(zoneTableCompletedStatus({ status: 'active' }), undefined);
 });
 
-test('Gold completed zone rows outlive drawings and expire beyond 20 candles from the first tap', () => {
+test('closed zone results expire after two candles while drawings disappear immediately', () => {
   const candles = Array.from({ length: 52 }, (_, i) => bar(1000 + i * 900));
   for (const result of ['sl', 'tp'] as const) {
     const trade = { result, resolvedAt: 1000,
       signal: { timeframe: 'M15' as const, direction: 'bullish' as const } };
     const before = JSON.stringify(trade);
-    for (const tapAge of [5, 6, 19, 20]) {
-      const asOf = 1000 + (tapAge + 1) * 900;
+    for (const tapAge of [0, 5, 20, 30]) {
+      const asOf = 3699;
       assert.equal(tradeDrawingExpired(trade, candles, asOf), true);
       assert.equal(zoneTableTradeExpired(trade, tapAge, candles, asOf), false);
       const html = renderToStaticMarkup(React.createElement(CompletedTradeRow, {
@@ -753,9 +854,10 @@ test('Gold completed zone rows outlive drawings and expire beyond 20 candles fro
       assert.ok(html.includes(`${result.toUpperCase()} HIT`));
       assert.ok(!html.includes('CHART ACTIVE') && !html.includes('ENTRY'));
     }
-    assert.equal(zoneTableTradeExpired(trade, 21, candles, 47800), true);
-    assert.equal(zoneTableTradeExpired(trade, 2, candles, 47800), false,
-      'a fresh first tap retains its own 20-candle window without restarting drawing expiry');
+    assert.equal(zoneTableTradeExpired(trade, 0, candles, 3700), true,
+      'a fresh tap cannot restart the completed trade window');
+    assert.equal(tradeDrawingExpired(trade, candles, 999), false);
+    assert.equal(tradeDrawingExpired(trade, candles, 1000), true);
     assert.equal(JSON.stringify(trade), before);
   }
   assert.equal(zoneTableTradeExpired({ status: 'active' }, 21, candles, 47800), true,
@@ -849,24 +951,25 @@ test('arrow details reconstruct modern and legacy MTF setup IDs and reject ambig
     () => { throw new Error('saved names do not require reconstruction'); }).mainZone, 'TJL1');
 });
 
-test('MTF display expires after five complete entry-timeframe bars, excluding the hit candle', () => {
+test('MTF display expires after two complete entry-timeframe bars, excluding the hit candle', () => {
   const candles = [1000, 1060, 1120, 1180, 1240, 1300].map(time => bar(time));
-  assert.equal(mtfTableHitExpired(1000, candles, 1300, 'M1'), false);
-  assert.equal(mtfTableHitExpired(1000, candles, 1360, 'M1'), true);
-  assert.equal(mtfTableHitExpired(1000, [...candles.slice(0, -1), bar(1300, false)], 1360, 'M1'), false);
+  assert.equal(mtfTableHitExpired(1000, candles, 1179, 'M1'), false);
+  assert.equal(mtfTableHitExpired(1000, candles, 1180, 'M1'), true);
+  assert.equal(mtfTableHitExpired(1000, [bar(1000), bar(1060), bar(1120, false)], 1180, 'M1'), false);
+  assert.equal(mtfTableHitExpired(1000, [bar(1060), bar(1060)], 9999, 'M1'), false, 'duplicates count once');
   assert.equal(mtfTableHitExpired(undefined, candles, 99999, 'M1'), false, 'open trades stay visible');
   const gaps = [1300, 1600, 1900, 10000, 10300].map(time => bar(time));
-  assert.equal(mtfTableHitExpired(1000, gaps, 10300, 'M5'), false, 'market gaps are not candles');
-  assert.equal(mtfTableHitExpired(1000, gaps, 10600, 'M5'), true);
+  assert.equal(mtfTableHitExpired(1000, gaps, 1899, 'M5'), false, 'market gaps are not candles');
+  assert.equal(mtfTableHitExpired(1000, gaps, 1900, 'M5'), true);
 });
 
-test('SL, TP and risk-free stay five candles without resurrecting an expired setup', () => {
-  for (const result of ['sl', 'tp', 'rf', 'risk-free'] as const) {
+test('final SL/TP/risk-free results keep two candles without deleting historical records', () => {
+  for (const result of ['sl', 'tp', 'rf'] as const) {
     const record: JournalTradeRecord = {
       id: 'MT5:expiry', setupId: 'MTF:original', source: 'MTF',
       zoneName: 'QML', zoneTimeframe: 'M15', signalTimeframe: 'M1',
       direction: 'bullish', engulfingType: 'T1', signalAt: 800, openedAt: 900,
-      completedAt: result === 'risk-free' ? 900 : 1000, partialClosedAt: result === 'rf' || result === 'risk-free' ? 1000 : undefined,
+      completedAt: 1000, partialClosedAt: result === 'rf' ? 900 : undefined,
       result, entry: 100, stopLoss: 99, takeProfit: 103, rewardRisk: 3, riskPips: 10,
     };
     const props: React.ComponentProps<typeof MultiTimeframeEntryTable> = {
@@ -878,23 +981,25 @@ test('SL, TP and risk-free stay five candles without resurrecting an expired set
       entryCandles: { M1: [1060, 1120, 1180, 1240, 1300].map(time => bar(time)) }, asOf: 1300,
     };
     const before = JSON.stringify(record);
+    const retainedAt = 1179;
+    const expiredAt = 1180;
     const immediate = renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, { ...props, asOf: 1000, entryCandles: {} }));
     assert.equal(immediate.includes('MTF table minimized'), false, result);
-    assert.equal(renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, props)).includes('MTF table minimized'),
+    assert.equal(renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, { ...props, asOf: retainedAt })).includes('MTF table minimized'),
       false, result);
-    const expired = renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, { ...props, asOf: 1360 }));
+    const expired = renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, { ...props, asOf: expiredAt }));
     assert.ok(expired.includes('MTF table minimized'), result);
     assert.ok(!expired.includes('MTF-1'), 'expired execution must not reappear as a setup');
     assert.equal(JSON.stringify(record), before, 'display filtering must leave journal history intact');
     const drawing = tradeDrawingFromRecord(record);
-    assert.equal(tradeDisplayExpired(record, props.entryCandles.M1!, 1300), false);
-    assert.equal(tradeDisplayExpired(drawing, props.entryCandles.M1!, 1300), false, 'chart matches table during retention');
-    assert.equal(tradeDisplayExpired(drawing, props.entryCandles.M1!, 1360), true, 'chart expires with table');
-    assert.equal(tradeDisplayExpired(drawing, props.entryCandles.M1!, 1300), false, 'replay rewind restores the same window');
+    assert.equal(tradeDisplayExpired(record, props.entryCandles.M1!, retainedAt), false);
+    assert.equal(tradeDisplayExpired(drawing, props.entryCandles.M1!, retainedAt), false);
+    assert.equal(tradeDisplayExpired(drawing, props.entryCandles.M1!, expiredAt), true);
+    assert.equal(tradeDisplayExpired(drawing, props.entryCandles.M1!, retainedAt), false, 'replay rewind restores the same window');
   }
 });
 
-test('a live risk-free position hides after five bars while an ordinary open position remains visible', () => {
+test('a live risk-free position remains visible while its remaining volume is open', () => {
   const props: React.ComponentProps<typeof MultiTimeframeEntryTable> = {
     rows: [], records: [], timeZone: 'UTC', asOf: 1360,
     entryCandles: { M1: [1000, 1060, 1120, 1180, 1240, 1300].map(time => bar(time)) },
@@ -908,9 +1013,9 @@ test('a live risk-free position hides after five bars while an ordinary open pos
     }],
   };
   const render = () => renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, props));
-  assert.ok(render().includes('MTF table minimized'));
+  assert.ok(!render().includes('MTF table minimized'));
   props.asOf = 1300;
-  assert.ok(!render().includes('MTF table minimized'), 'risk-free stays visible through four completed candles');
+  assert.ok(!render().includes('MTF table minimized'), 'a partial exit has no completed-trade expiry');
   props.asOf = 1360;
   props.liveTrades[0].position.signalStatus = 'ACTIVE';
   assert.ok(!render().includes('MTF table minimized'), 'an active trade without an RF event has no expiry');
@@ -945,18 +1050,19 @@ test('RF followed by SL or TP starts drawing expiry at the final hit, not the pa
       entry: 100, stopLoss: 99, takeProfit: 103, rewardRisk: 3, riskPips: 10,
     };
     const drawing = tradeDrawingFromRecord(record);
-    assert.equal(tradeDrawingExpired(record, candles, 1900), false, `${result}: four completed bars`);
-    assert.equal(tradeDrawingExpired(drawing, candles, 1900), false);
+    assert.equal(tradeDrawingExpired(record, candles, 1599), false, `${result}: before final exit`);
+    assert.equal(tradeDrawingExpired(drawing, candles, 1599), false);
+    assert.equal(tradeDrawingExpired(record, candles, 1600), true, `${result}: immediate removal`);
     assert.equal(tradeDrawingExpired(record, candles, 1960), true, `${result}: fifth completed bar`);
     assert.equal(tradeDrawingExpired(drawing, candles, 1960), true);
-    assert.equal(tradeDrawingExpired(drawing, [...candles.slice(0, -1), bar(1900, false)], 1960), false);
-    assert.equal(tradeDrawingExpired(drawing, candles, 1900), false, 'rewinding restores the retention window');
+    assert.equal(tradeDrawingExpired(drawing, [...candles.slice(0, -1), bar(1900, false)], 1960), true);
+    assert.equal(tradeDrawingExpired(drawing, candles, 1599), false, 'rewinding restores the open drawing');
   }
   const brokerRf = { status: 'RF', signalTimeframe: 'M1' as const, partialClosedAt: 1000, updatedAt: 1600 };
-  assert.equal(tradeDrawingExpired(brokerRf, candles, 1900), false);
+  assert.equal(tradeDrawingExpired(brokerRf, candles, 1599), false);
   assert.equal(tradeDrawingExpired(brokerRf, candles, 1960), true);
-  assert.equal(tradeDrawingExpired({ status: 'sl-hit', signalTimeframe: 'M1' }, candles, 9999), false,
-    'an unknown final hit time cannot start a countdown');
+  assert.equal(tradeDrawingExpired({ status: 'sl-hit', signalTimeframe: 'M1' }, candles, 9999), true,
+    'a confirmed closed trade cannot retain its price drawings');
 });
 
 test('an unresolved MTF execution retains its source and prices without an active setup', () => {
@@ -1031,16 +1137,16 @@ test('reload with delayed entry candles never flashes old SL, TP or RF records',
   }
 });
 
-test('loaded recent results retain exactly five completed candles and ignore other timeframes', () => {
+test('loaded recent results retain two completed candles and ignore other timeframes', () => {
   const props = { ...reloadMtfProps(), records: [reloadMtfRecord()] };
   assert.ok(renderReloadTable({ ...props, entryCandles: { M15: [bar(1000)] } }).includes('Loading MTF data'));
   const candles = [1060,1120,1180,1240,1300].map(time => bar(time));
-  const retained = renderReloadTable({ ...props, asOf: 1300, entryCandles: { M1: candles } });
+  const retained = renderReloadTable({ ...props, asOf: 1179, entryCandles: { M1: candles } });
   assert.ok(retained.includes('TP HIT'));
-  assert.ok(retained.includes('TP HIT · 5 bars ago'));
+  assert.ok(retained.includes('TP HIT · 2 bars ago'));
   assert.ok(!retained.includes('ENTRY 100.000'));
   assert.ok(!retained.includes('Loading MTF data'));
-  assert.ok(renderReloadTable({ ...props, asOf: 1360, entryCandles: { M1: candles } }).includes('MTF table minimized'));
+  assert.ok(renderReloadTable({ ...props, asOf: 1180, entryCandles: { M1: candles } }).includes('MTF table minimized'));
 });
 
 test('initial MTF loading and failed feeds show status with retry instead of a false empty table', () => {

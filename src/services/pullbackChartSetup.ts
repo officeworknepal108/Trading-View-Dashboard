@@ -11,6 +11,7 @@ import type { ScalpOneToOneChartFill } from './scalpOneToOne';
 import { chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, groupPullbackTableSignals, type PullbackTableSignal } from './pullbackEntryDisplay';
 
 export interface PullbackChartLeg {
+  brokerRunning?: boolean;
   leg: 10 | 25; entry: number; riskPips: number;
   takeProfit?: number; riskShare?: number;
   filled: boolean; filledAt?: number; uncertain: boolean; executed: boolean;
@@ -33,14 +34,15 @@ export interface PullbackChartSetup {
   memberIds: string[];
 }
 
-/** Presentation only: retire broker-closed legs without changing chart research/history. */
+/** Drawing-only projection. Independent entry arrows and saved history use the original setup. */
 export function retireFibExitedPullbackSetups(setups: readonly PullbackChartSetup[], gate: FibExitDisplayGate): PullbackChartSetup[] {
   return setups.flatMap(setup => {
     const identity: FibExitDisplayIdentity = { id: setup.id, setupId: setup.setupId, zoneId: setup.zoneId,
       symbol: setup.symbol, tradeStyle: setup.style, signalAt: setup.trade.signal.time,
       signalTimeframe: setup.trade.signal.timeframe, direction: setup.trade.signal.direction };
     if (gate.blocks(identity)) return [];
-    const legs = setup.legs.filter(leg => !gate.blocks({ ...identity, leg: leg.leg }));
+    const legs = setup.legs.filter(leg => !gate.blocks({ ...identity, leg: leg.leg })
+      && (leg.brokerRunning || leg.outcome !== 'tp' && leg.outcome !== 'sl'));
     if (!legs.length) return [];
     if (legs.length === setup.legs.length) return [setup];
     const first = legs.find(leg => leg.filled) ?? legs[0];
@@ -82,6 +84,43 @@ export function chartSignalFromHistoryFill(fill: ScalpOneToOneChartFill): Pullba
     chartEvidence: { observedAt: fill.trade.filledAt + seconds, outcome: fill.outcome,
       resolvedAt: fill.trade.resolvedAt,
       outcomeObservedAt: fill.trade.resolvedAt === undefined ? undefined : fill.trade.resolvedAt + seconds } };
+}
+
+/** Live rows retain chart fills after the entry preview expires, without claiming MT5 execution. */
+export function buildLiveScalpTableSignals(options: {
+  brokerSignals: readonly Mt5StoredSignal[];
+  records: readonly JournalTradeRecord[];
+  fills: readonly ScalpOneToOneChartFill[];
+  previews: readonly Mt5SignalInput[];
+  asOf: number;
+}): PullbackTableSignal[] {
+  const { asOf } = options;
+  const key = (signal: PullbackTableSignal) => JSON.stringify([signal.symbol, signal.tradeStyle,
+    signal.signalTimeframe, signal.signalAt, signal.direction, signal.scalpEntry?.leg ?? 0]);
+  const eligible = (signal: PullbackTableSignal) => signal.tradeStyle === 'SCALP_1_1'
+    && signal.calculatedAt <= asOf;
+  const rows = new Map<string, PullbackTableSignal>();
+  for (const record of options.records) {
+    if (record.mt5Managed || record.brokerTicket !== undefined || record.mt5SignalId
+      || record.id.startsWith('MT5:') || record.realizedProfit !== undefined) continue;
+    const signal = chartSignalFromRecord(record);
+    if (signal && eligible(signal) && signal.openedAt !== undefined
+      && (signal.chartEvidence?.observedAt ?? Infinity) <= asOf)
+      rows.set(key(signal), { ...signal, status: 'SIMULATED' });
+  }
+  for (const fill of options.fills) {
+    const signal = chartSignalFromHistoryFill(fill);
+    if (signal && eligible(signal) && (signal.chartEvidence?.observedAt ?? Infinity) <= asOf)
+      rows.set(key(signal), signal);
+  }
+  // Broker facts own a matching event/leg even when the actual price differs.
+  for (const signal of options.brokerSignals) if (eligible(signal)) rows.set(key(signal), signal);
+  for (const preview of options.previews) {
+    const signal: PullbackTableSignal = { ...preview, status: 'SIMULATED', preview: true,
+      createdAt: preview.calculatedAt, updatedAt: preview.calculatedAt };
+    if (eligible(signal) && signal.expiresAt > asOf && !rows.has(key(signal))) rows.set(key(signal), signal);
+  }
+  return [...rows.values()];
 }
 
 /** Presentation only: a single fixed-exit drawing and marker, with independent leg facts. */

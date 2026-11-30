@@ -12,8 +12,10 @@ export type FibExitDisplaySignal = FibExitDisplayIdentity & {
 };
 
 /** A fill/price revision must not resurrect a fully Fib-exited setup. */
-function fibExitDisplayKey(entry: FibExitDisplayIdentity): string | undefined {
+function fibExitDisplayKey(entry: FibExitDisplayIdentity, sourceZone = false): string | undefined {
   if (entry.signalAt === undefined || !entry.signalTimeframe || !entry.tradeStyle) return undefined;
+  // Zone-free strategies must continue to identify each separate signal.
+  if (sourceZone && (entry.tradeStyle === 'SCALP_1_1' || entry.tradeStyle === 'BOLLINGER_M5')) return undefined;
   const direction = entry.direction === 'BUY' || entry.direction === 'bullish' ? 'BUY'
     : entry.direction === 'SELL' || entry.direction === 'bearish' ? 'SELL' : undefined;
   if (!direction) return undefined;
@@ -25,7 +27,8 @@ function fibExitDisplayKey(entry: FibExitDisplayIdentity): string | undefined {
     if (!zoneId) return undefined; // Never hide an unrelated zone on the same candle.
     zone = tradeOverlayZoneOriginKey(zoneId);
   }
-  return JSON.stringify([entry.symbol ?? 'XAUUSD', entry.tradeStyle, entry.signalTimeframe, entry.signalAt, direction, zone]);
+  return JSON.stringify([entry.symbol ?? 'XAUUSD', entry.tradeStyle, entry.signalTimeframe,
+    sourceZone ? null : entry.signalAt, direction, zone]);
 }
 
 export interface FibExitDisplayGate { blocks(entry: FibExitDisplayIdentity): boolean }
@@ -49,22 +52,38 @@ export function createFibExitDisplayGate(options: {
   }
   const openTickets = new Set(positions.map(position => position.ticket));
   const closures = new Map<string, { full: boolean; legs: Set<number> }>();
+  const closedSourceZones = new Map<string, number>();
+  const liveEvents = new Set<string>();
   const pendingOrOpen = new Set(['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE']);
   for (const [key, group] of grouped) {
     const live = (signal: FibExitDisplaySignal) => openTickets.has(signal.brokerPosition ?? signal.brokerTicket ?? 0)
       || pendingOrOpen.has(signal.status) || (signal.closedAt !== undefined && signal.closedAt > asOf);
+    const hasLiveLeg = group.some(live);
+    if (hasLiveLeg) liveEvents.add(key);
     const closed = group.filter(signal => signal.status === 'CLOSED'
       && (signal.exitReason === 'FIB_TOUCH' || signal.exitReason === 'FIB_ENGULFING')
       && (signal.brokerPosition ?? signal.brokerTicket ?? 0) > 0
       && signal.openedAt !== undefined && signal.closedAt !== undefined
       && signal.openedAt <= signal.closedAt && signal.closedAt <= asOf && !live(signal));
     if (!closed.length) continue;
-    closures.set(key, { full: !group.some(live),
+    closures.set(key, { full: !hasLiveLeg,
       legs: new Set(closed.map(signal => signal.scalpEntry?.leg ?? signal.intradayEntry?.leg ?? 0)) });
+    if (!hasLiveLeg) for (const signal of closed) {
+      const sourceKey = fibExitDisplayKey(signal, true);
+      if (sourceKey) closedSourceZones.set(sourceKey,
+        Math.min(closedSourceZones.get(sourceKey) ?? Infinity, signal.signalAt!));
+    }
   }
   return { blocks(entry) {
     const key = fibExitDisplayKey(entry), closure = key && closures.get(key);
-    return !!closure && (closure.full || entry.leg !== undefined && closure.legs.has(entry.leg));
+    if (closure) return closure.full || entry.leg !== undefined && closure.legs.has(entry.leg);
+    // Later chart scans can regenerate a fresh signal/price plan from the same
+    // already-used zone. A confirmed full Fib exit retires those drawings too.
+    // A genuinely live/pending broker event still owns its own display.
+    if (!key || liveEvents.has(key)) return false;
+    const sourceKey = fibExitDisplayKey(entry, true);
+    const retiredSince = sourceKey ? closedSourceZones.get(sourceKey) : undefined;
+    return retiredSince !== undefined && entry.signalAt! >= retiredSince;
   } };
 }
 

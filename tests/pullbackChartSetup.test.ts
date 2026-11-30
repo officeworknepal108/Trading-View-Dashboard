@@ -1,16 +1,17 @@
 import { buildChartPullbackSetups, chartArrowRecordLinks } from '../src/services/chartEntryData';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPullbackChartSetups, belongsToPullbackSetup, chartSignalFromRecord, chartSignalFromHistoryFill } from '../src/services/pullbackChartSetup';
+import { buildPullbackChartSetups, buildLiveScalpTableSignals, belongsToPullbackSetup, chartSignalFromRecord, chartSignalFromHistoryFill } from '../src/services/pullbackChartSetup';
 import type { ScalpOneToOneChartFill } from '../src/services/scalpOneToOne';
 import type { PullbackTableSignal } from '../src/services/pullbackEntryDisplay';
 import type { StructureCandle } from '../src/services/marketStructure';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { EngulfingAccuracyTable } from '../src/components/OandaProChart';
+import { EngulfingAccuracyTable, PullbackSetupRows } from '../src/components/OandaProChart';
 import type { JournalTradeRecord } from '../src/components/TradeJournal';
 import { retireFibExitedPullbackSetups } from '../src/services/pullbackChartSetup';
 import { createFibExitDisplayGate } from '../src/services/tradeOverlayIdentity';
+import { scalpHistoryFillDisplays } from '../src/services/scalpChartDisplay';
 
 const first: PullbackTableSignal = { id: 'setup:P10', setupId: 'setup:P10', symbol: 'XAUUSD',
   source: 'ENGULFING', tradeStyle: 'INTRADAY', direction: 'BUY', orderType: 'LIMIT', zoneName: 'TJL1',
@@ -27,7 +28,57 @@ const candle = (time: number, low: number, high = 3012, open = 3010): StructureC
 const build = (signals: PullbackTableSignal[], bars: StructureCandle[], asOf = 3600) =>
   buildPullbackChartSetups({ signals, candles: { M15: bars }, asOf });
 
-test('Fib closure removes reconstructed boxes and grouped arrows without rewriting chart history', () => {
+test('live Abhi rows retain both proven chart fills after previews expire, without broker execution', () => {
+  const signals = [first, second].map(signal => ({ ...signal, tradeStyle: 'SCALP_1_1' as const,
+    intradayEntry: undefined, scalpEntry: signal.intradayEntry }));
+  const [setup] = build(signals, [candle(1800, 3007), candle(2700, 3008)]);
+  const fills: ScalpOneToOneChartFill[] = signals.map(signal => ({
+    id: signal.id, setupId: signal.setupId, signal, leg: signal.scalpEntry!.leg, outcome: 'active',
+    trade: { ...setup.trade, entry: signal.entry, filledAt: 1800 },
+  }));
+  const options = { brokerSignals: [], records: [], fills, previews: [], asOf: 5400 };
+  const rows = buildLiveScalpTableSignals(options);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(row => row.preview && row.simulatedFill && row.expiresAt < options.asOf));
+  const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals: rows, style: 'SCALP_1_1', asOf: options.asOf, entryCandles: {}, timeZone: 'UTC',
+  }));
+  assert.match(html, /SCALP 1:1/);
+  assert.match(html, /CHART: Filled · MT5: Not executed/);
+  assert.equal((html.match(/<tr /g) ?? []).length, 2, 'one setup row and its entry details');
+  assert.equal(buildLiveScalpTableSignals({ ...options, asOf: 2699 }).length, 0,
+    'a forming fill candle cannot create a row');
+  const broker = { ...signals[0], status: 'ACTIVE' as const, openedAt: 1900, brokerTicket: 88, entry: 3009.1 };
+  const merged = buildLiveScalpTableSignals({ ...options, brokerSignals: [broker], previews: signals });
+  assert.equal(merged.length, 2);
+  assert.equal(merged.find(row => row.scalpEntry?.leg === 10)?.brokerTicket, 88);
+  assert.equal(merged.find(row => row.scalpEntry?.leg === 25)?.preview, true);
+  const expired = buildLiveScalpTableSignals({ ...options, fills: [], previews: signals });
+  assert.equal(expired.length, 0, 'expired unfilled previews stay absent');
+});
+
+test('live chart results retain two-bar expiry without future outcomes or private records', () => {
+  const signal = { ...first, tradeStyle: 'SCALP_1_1' as const,
+    intradayEntry: undefined, scalpEntry: first.intradayEntry };
+  const record: JournalTradeRecord = { id: 'chart-result', symbol: 'XAUUSD', tradeStyle: 'SCALP_1_1',
+    source: 'ENGULFING', zoneName: 'Abhi Scalp Logic', zoneTimeframe: 'M15', signalTimeframe: 'M15',
+    signalAt: 900, openedAt: 1800, completedAt: 2700, result: 'tp', direction: 'bullish',
+    engulfingType: 'T1', entry: signal.entry, stopLoss: signal.stopLoss, takeProfit: signal.takeProfit,
+    rewardRisk: signal.rewardRisk, riskPips: signal.riskPips, scalpEntry: signal.scalpEntry };
+  const records = [record, { ...record, id: 'MT5:9', brokerTicket: 9 }];
+  const options = { brokerSignals: [], records, fills: [], previews: [], asOf: 3600 };
+  assert.equal(buildLiveScalpTableSignals(options).length, 1);
+  const render = (asOf: number) => renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals: buildLiveScalpTableSignals({ ...options, asOf }), style: 'SCALP_1_1', asOf,
+    entryCandles: { M15: [1800, 2700, 3600, 4500, 5400, 6300, 7200].map(t => candle(t, 3008)) }, timeZone: 'UTC',
+  }));
+  assert.doesNotMatch(render(2700), /TP HIT/);
+  assert.match(render(3600), /CHART: TP HIT · MT5: Not executed/);
+  assert.match(render(5399), /TP HIT/);
+  assert.equal(render(5400), '', 'completed chart results leave after two completed bars following the hit');
+});
+
+test('Fib closure removes trade boxes while the independent entry-arrow source stays intact', () => {
   const connection = { account: 'a', server: 's', brokerSymbol: 'XAUUSD' };
   const signals = [first, second].map(s => ({ ...s, ...connection, zoneId: 'TJL1-1795757400-3000' }));
   const setups = build(signals, [candle(1800, 3007), candle(2700, 3008)]);
@@ -37,6 +88,7 @@ test('Fib closure removes reconstructed boxes and grouped arrows without rewriti
     status: 'CLOSED', exitReason: 'FIB_TOUCH' };
   const gate = createFibExitDisplayGate({ connection, signals: [closed], positions: [], asOf: 3600 });
   assert.deepEqual(retireFibExitedPullbackSetups(setups, gate), []);
+  assert.equal(setups[0].markerTime, 1800, 'closure cannot delete the independent entry arrow');
   assert.equal(JSON.stringify(setups), snapshot);
   const partial = createFibExitDisplayGate({ connection, signals: [closed,
     { ...signals[1], brokerTicket: 78, status: 'ACTIVE' }], positions: [{ ticket: 78 }], asOf: 3600 });
@@ -44,6 +96,68 @@ test('Fib closure removes reconstructed boxes and grouped arrows without rewriti
   assert.deepEqual(remaining.legs.map(l => l.leg), [25]);
   assert.equal(remaining.trade.entry, second.entry);
   assert.equal(remaining.markerTime, 1800);
+});
+
+test('a later chart-only setup from a Fib-closed zone loses its boxes but keeps independent arrows', () => {
+  const connection = { account: 'a', server: 's', brokerSymbol: 'XAUUSD' };
+  const zoneId = 'TJL1-1795757400-3000';
+  const closed = { ...first, ...connection, zoneId, brokerTicket: 77,
+    openedAt: 1800, closedAt: 2800, status: 'CLOSED', exitReason: 'FIB_TOUCH' };
+  const laterSignals = [first, second].map(signal => ({ ...signal, zoneId, signalAt: 3600,
+    calculatedAt: 4500, expiresAt: 5400, createdAt: 4500, updatedAt: 4500 }));
+  const later = build(laterSignals, [candle(4500, 3007)], 5400);
+  assert.equal(later.length, 1);
+  assert.equal(later[0].drawing, true);
+  assert.equal(later[0].markerTime, 4500);
+  const gate = createFibExitDisplayGate({ connection, signals: [closed], positions: [], asOf: 5400 });
+  assert.deepEqual(retireFibExitedPullbackSetups(later, gate), []);
+  assert.equal(later[0].drawing, true, 'saved research history remains unchanged');
+  assert.equal(later[0].markerTime, 4500, 'the original chart setup still supplies its arrow');
+});
+
+test('SL/TP closure retires only completed drawing legs, preserving the remaining position and arrow', () => {
+  const [setup] = build([first, second], [candle(1800, 3007), candle(2700, 3008)]);
+  const gate = createFibExitDisplayGate({ signals: [], positions: [], connection: {}, asOf: 3600 });
+  for (const outcome of ['tp', 'sl'] as const) {
+    const partial = { ...setup, legs: setup.legs.map(leg => leg.leg === 10 ? { ...leg, outcome } : leg) };
+    const [drawing] = retireFibExitedPullbackSetups([partial], gate);
+    assert.deepEqual(drawing.legs.map(leg => leg.leg), [25]);
+    assert.equal(drawing.trade.entry, second.entry);
+    assert.equal(partial.markerTime, 1800);
+    const closed = { ...setup, legs: setup.legs.map(leg => ({ ...leg, outcome })) };
+    assert.deepEqual(retireFibExitedPullbackSetups([closed], gate), []);
+    const stillOpen = { ...closed, legs: closed.legs.map(leg => ({ ...leg, brokerRunning: true })) };
+    assert.equal(retireFibExitedPullbackSetups([stillOpen], gate)[0].legs.length, 2,
+      'chart prices cannot hide confirmed open broker positions');
+  }
+});
+
+test('an old uncertain chart fill cannot remain an active table row, but its entry arrow remains', () => {
+  const signal = { ...first, tradeStyle: 'SCALP_1_1' as const,
+    intradayEntry: undefined, scalpEntry: first.intradayEntry };
+  const [setup] = build([signal], [candle(1800, 3007), candle(2700, 3008)]);
+  const fill: ScalpOneToOneChartFill = { id: 'uncertain', signal, setupId: signal.setupId,
+    leg: 10, outcome: 'uncertain', trade: { ...setup.trade, filledAt: 1800 } };
+  const signals = buildLiveScalpTableSignals({ brokerSignals: [], records: [], fills: [fill], previews: [], asOf: 5400 });
+  const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals, style: 'SCALP_1_1', asOf: 5400, entryCandles: {}, timeZone: 'UTC',
+  }));
+  assert.equal(html, '');
+  assert.equal(fill.trade.filledAt, 1800, 'saved fill evidence is preserved');
+  assert.equal(scalpHistoryFillDisplays([fill], 5400).length, 1, 'the independent arrow still appears');
+});
+
+test('completed SL/TP entry arrows remain long after trade drawings and table results expire', () => {
+  for (const outcome of ['sl', 'tp'] as const) {
+    const [setup] = build([first, second], [candle(1800, 3007), candle(2700, 3008)]);
+    const fill: ScalpOneToOneChartFill = { id: `arrow-${outcome}`, leg: 10, outcome,
+      trade: { ...setup.trade, result: outcome, status: outcome === 'tp' ? 'tp-hit' : 'sl-hit',
+        filledAt: 1800, resolvedAt: 2700 } };
+    const arrows = scalpHistoryFillDisplays([fill], 27000);
+    assert.equal(arrows.length, 1);
+    assert.equal(arrows[0].markerTime, 1800);
+    assert.match(arrows[0].markerText, new RegExp(outcome.toUpperCase()));
+  }
 });
 
 test('accuracy links both pullback legs to one rendered chart arrow and excludes broker history', () => {

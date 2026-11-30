@@ -12,11 +12,18 @@ export interface ScalpDisplayOutcome {
   noFill: boolean;
 }
 
+/** Count completed entry-timeframe candles after the exit, excluding its own candle. */
+export function closedTradeTableExpired(hitAt: number | undefined, candles: readonly StructureCandle[],
+  timeframe: TradeTimeframe, asOf: number, retentionBars = 2): boolean {
+  if (hitAt === undefined || hitAt > asOf) return false;
+  const seconds = timeframe === 'D' ? 86400 : Number(timeframe.slice(1)) * (timeframe.startsWith('H') ? 3600 : 60);
+  return new Set(candles.filter(candle => candle.time > hitAt && candle.complete !== false
+    && candle.time + seconds <= asOf).map(candle => candle.time)).size >= retentionBars;
+}
+
 export function scalpOutcomeExpired(outcome: ScalpDisplayOutcome, candles: readonly StructureCandle[],
   timeframe: TradeTimeframe, asOf: number): boolean {
-  const seconds = timeframe === 'D' ? 86400 : Number(timeframe.slice(1)) * (timeframe.startsWith('H') ? 3600 : 60);
-  return new Set(candles.filter(candle => candle.time > outcome.at && candle.complete !== false
-    && candle.time + seconds <= asOf).map(candle => candle.time)).size >= 5;
+  return closedTradeTableExpired(outcome.at, candles, timeframe, asOf, outcome.noFill ? 5 : 2);
 }
 
 /** Chart touches retire unfilled references; only the broker proves a position closed. */

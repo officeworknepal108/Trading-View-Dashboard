@@ -234,13 +234,13 @@ test('completed grouped setup retains five columns and hides entry details until
   const signals = buildIntradayPullbackSignals({ ...base, tradeStyle: 'INTRADAY' }, candles)
     .map(entry => ({ ...entry, status: 'TP' as const, openedAt: 1900, closedAt: 2700, createdAt: 1800, updatedAt: 2700 }));
   const bars = [3600, 4500, 5400, 6300, 7200].map(time => ({ ...candles[0], time }));
-  const props = { signals, style: 'INTRADAY' as const, asOf: 8099, entryCandles: { M15: bars }, timeZone: 'Asia/Kathmandu' as const };
+  const props = { signals, style: 'INTRADAY' as const, asOf: 5399, entryCandles: { M15: bars }, timeZone: 'Asia/Kathmandu' as const };
   const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, props));
   assert.equal((html.match(/<tr /g) ?? []).length, 1);
   assert.equal((html.match(/<td /g) ?? []).length, 5);
   assert.match(text(html), /SELL/); assert.match(text(html), /3,888\.385/); assert.match(text(html), /T1/);
   assert.match(text(html), /TP HIT/); assert.doesNotMatch(text(html), /1st ENTRY|2nd ENTRY|PIPS/);
-  assert.equal(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, asOf: 8100 })), '');
+  assert.equal(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, asOf: 5400 })), '');
 });
 
 test('the saved rejected setup visibly shows the updated 10/25 plan, correct pips and no fill ticks', () => {
@@ -281,7 +281,7 @@ test('chart-filled Scalp entries tick despite MT5 rejection and status uses 10px
   assert.match(html, /text-\[10px\] font-bold/);
 });
 
-test('old single-entry Scalp shows its chart result, then disappears after five completed candles', () => {
+test('old single-entry Scalp shows its chart result, then disappears after two completed candles', () => {
   const signal = { ...tradeToMt5Signal({ source: 'ENGULFING', zoneName: 'Scalp 1:1', zoneTimeframe: 'M15',
     trade, now: 1800, pendingExpiryMinutes: 240 }), tradeStyle: 'SCALP_1_1' as const,
     direction: 'SELL' as const, orderType: 'MARKET' as const, status: 'REJECTED' as const,
@@ -291,11 +291,11 @@ test('old single-entry Scalp shows its chart result, then disappears after five 
     { time: 2700, open: 3872, high: 3875, low: 3858, close: 3860, volume: 1000, complete: true },
     ...[3600, 4500, 5400, 6300, 7200].map(time => ({ time, open: 3860, high: 3861, low: 3859, close: 3860, volume: 1000, complete: true })),
   ];
-  const props = { signals: [signal], style: 'SCALP_1_1' as const, asOf: 8099,
+  const props = { signals: [signal], style: 'SCALP_1_1' as const, asOf: 5399,
     entryCandles: { M15: bars }, timeZone: 'Asia/Kathmandu' as const };
   const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, props));
   assert.equal((html.match(/<tr /g) ?? []).length, 1);
   assert.match(text(html), /CHART: TP HIT · MT5: Not executed/);
   assert.doesNotMatch(text(html), /ENTRY|Waiting for candle data/);
-  assert.equal(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, asOf: 8100 })), '');
+  assert.equal(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, asOf: 5400 })), '');
 });

@@ -73,6 +73,36 @@ test('zone strategies keep distinct zones on the same engulfing candle', () => {
   assert.equal(gate.blocks({ ...fibIdentity, tradeStyle: 'INTRADAY' }), false);
 });
 
+test('reported Fib-closed QML zone cannot regenerate the later 11:30 entry box', () => {
+  const closed = { ...fibClosed, tradeStyle: 'INTRADAY', direction: 'BUY',
+    signalAt: 1796013000, calculatedAt: 1796013900, openedAt: 1796014266, closedAt: 1796014273,
+    zoneId: 'TJL1-1795757400-3666.68', setupId: 'DIRECT:M15:TJL1-1795757400-3666.68:P25',
+    brokerTicket: 107340263 };
+  const later = { id: 'DIRECT:TJL1-1795757400-3666.68:1796017500:3662.9:INTRA:P25',
+    setupId: closed.setupId, zoneId: closed.zoneId, symbol: 'XAUUSD', tradeStyle: 'INTRADAY',
+    direction: 'bullish', signalTimeframe: 'M15', signalAt: 1796017500 };
+  const gate = createFibExitDisplayGate({ signals: [closed], connection: fibConnection,
+    positions: [], asOf: 1796022000 });
+  assert.equal(gate.blocks(later), true);
+  assert.equal(gate.blocks({ ...later, leg: 10 }), true);
+  assert.equal(gate.blocks({ ...later, leg: 25, zoneId: 'TJL1-1795757400-3666.69' }), true);
+  for (const change of [{ signalAt: 1796012100 }, { zoneId: 'TJL1-1795758300-3666.68' },
+    { direction: 'bearish' }, { signalTimeframe: 'M5' }, { tradeStyle: 'SCALPING' }]) {
+    assert.equal(gate.blocks({ ...later, ...change }), false);
+  }
+  const beforeExit = createFibExitDisplayGate({ signals: [closed], connection: fibConnection,
+    positions: [], asOf: closed.closedAt - 1 });
+  assert.equal(beforeExit.blocks(later), false);
+  const partial = createFibExitDisplayGate({ signals: [closed,
+    { ...closed, id: 'open:P10', brokerTicket: 22, status: 'ACTIVE', scalpEntry: { leg: 10 } }],
+    connection: fibConnection, positions: [{ ticket: 22 }], asOf: 1796022000 });
+  assert.equal(partial.blocks(later), false, 'partial exits do not retire a whole source zone');
+  const genuineNewPosition = createFibExitDisplayGate({ signals: [closed,
+    { ...closed, signalAt: later.signalAt, id: 'open-new', brokerTicket: 23, status: 'ACTIVE' }],
+    connection: fibConnection, positions: [{ ticket: 23 }], asOf: 1796022000 });
+  assert.equal(genuineNewPosition.blocks(later), false);
+});
+
 test('matches a slipped MT5 direct fill to its chart setup', () => {
   const zoneId = 'TJL2-1792156500-4160.171200000001';
   const chartKey = resolveTradeOverlaySetupKey(
