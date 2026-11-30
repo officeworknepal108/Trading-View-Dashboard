@@ -1,5 +1,73 @@
 const DASHBOARD_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D']);
 
+export interface FibExitDisplayIdentity {
+  id?: string; setupId?: string; zoneId?: string; symbol?: string; tradeStyle?: string;
+  signalAt?: number; signalTimeframe?: string; direction?: string; leg?: 10 | 25;
+}
+
+export type FibExitDisplaySignal = FibExitDisplayIdentity & {
+  status: string; exitReason?: string; account?: string; server?: string; brokerSymbol?: string;
+  brokerTicket?: number; brokerPosition?: number; openedAt?: number; closedAt?: number;
+  calculatedAt?: number; scalpEntry?: { leg: 10 | 25 }; intradayEntry?: { leg: 10 | 25 };
+};
+
+/** A fill/price revision must not resurrect a fully Fib-exited setup. */
+function fibExitDisplayKey(entry: FibExitDisplayIdentity): string | undefined {
+  if (entry.signalAt === undefined || !entry.signalTimeframe || !entry.tradeStyle) return undefined;
+  const direction = entry.direction === 'BUY' || entry.direction === 'bullish' ? 'BUY'
+    : entry.direction === 'SELL' || entry.direction === 'bearish' ? 'SELL' : undefined;
+  if (!direction) return undefined;
+  let zone = '';
+  if (entry.tradeStyle !== 'SCALP_1_1' && entry.tradeStyle !== 'BOLLINGER_M5') {
+    const setup = entry.id || entry.setupId ? resolveTradeOverlaySetupKey(entry.id ?? '', entry.setupId)
+      .replace(/:P(?:10|25)$/, '') : '';
+    const zoneId = entry.zoneId ?? (setup.startsWith('DIRECT:') ? setup.slice(7) : undefined);
+    if (!zoneId) return undefined; // Never hide an unrelated zone on the same candle.
+    zone = tradeOverlayZoneOriginKey(zoneId);
+  }
+  return JSON.stringify([entry.symbol ?? 'XAUUSD', entry.tradeStyle, entry.signalTimeframe, entry.signalAt, direction, zone]);
+}
+
+export interface FibExitDisplayGate { blocks(entry: FibExitDisplayIdentity): boolean }
+
+export function createFibExitDisplayGate(options: {
+  signals: readonly FibExitDisplaySignal[];
+  positions: readonly { ticket: number }[];
+  connection: { account?: string; server?: string; brokerSymbol?: string };
+  asOf: number;
+}): FibExitDisplayGate {
+  const { signals, positions, connection, asOf } = options;
+  const grouped = new Map<string, FibExitDisplaySignal[]>();
+  // A missing/foreign connection is not authority to hide chart entries.
+  if (connection.account && connection.server && connection.brokerSymbol) for (const signal of signals) {
+    if (signal.account !== connection.account || signal.server !== connection.server
+      || signal.brokerSymbol !== connection.brokerSymbol || (signal.calculatedAt ?? Infinity) > asOf) continue;
+    const key = fibExitDisplayKey(signal);
+    if (!key) continue;
+    const group = grouped.get(key) ?? [];
+    group.push(signal); grouped.set(key, group);
+  }
+  const openTickets = new Set(positions.map(position => position.ticket));
+  const closures = new Map<string, { full: boolean; legs: Set<number> }>();
+  const pendingOrOpen = new Set(['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE']);
+  for (const [key, group] of grouped) {
+    const live = (signal: FibExitDisplaySignal) => openTickets.has(signal.brokerPosition ?? signal.brokerTicket ?? 0)
+      || pendingOrOpen.has(signal.status) || (signal.closedAt !== undefined && signal.closedAt > asOf);
+    const closed = group.filter(signal => signal.status === 'CLOSED'
+      && (signal.exitReason === 'FIB_TOUCH' || signal.exitReason === 'FIB_ENGULFING')
+      && (signal.brokerPosition ?? signal.brokerTicket ?? 0) > 0
+      && signal.openedAt !== undefined && signal.closedAt !== undefined
+      && signal.openedAt <= signal.closedAt && signal.closedAt <= asOf && !live(signal));
+    if (!closed.length) continue;
+    closures.set(key, { full: !group.some(live),
+      legs: new Set(closed.map(signal => signal.scalpEntry?.leg ?? signal.intradayEntry?.leg ?? 0)) });
+  }
+  return { blocks(entry) {
+    const key = fibExitDisplayKey(entry), closure = key && closures.get(key);
+    return !!closure && (closure.full || entry.leg !== undefined && closure.legs.has(entry.leg));
+  } };
+}
+
 /**
  * MT5 stores direct setup IDs as DIRECT:<timeframe>:<zone-id>, while chart
  * overlays use DIRECT:<zone-id>:<signal-time>:<entry>. Normalize both forms

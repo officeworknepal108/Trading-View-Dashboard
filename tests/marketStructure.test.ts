@@ -12,6 +12,7 @@ import {
   classifyDoubleChoch,
   classifyFibOverlap,
   detectEngulfingPatternAt,
+  createEngulfingPatternDetector,
   deduplicateStructureZones,
   doesInvalidateZone,
   findDeepFibInvalidationTime,
@@ -850,6 +851,70 @@ test('tradeable-zone fallback uses 30m engulfing only when the chart timeframe h
     'T1',
     'designated Major Liquidity remains exempt from structure FIB alignment',
   );
+});
+
+test('unbroken candle 1 blocks nested T1-T4 in both directions', () => {
+  const bar = (time: number, open: number, high: number, low: number, close: number): StructureCandle =>
+    ({ time, open, high, low, close, complete: true });
+  const patterns: Array<{ type: string; candles: StructureCandle[] }> = [
+    { type: 'T1', candles: [bar(2, 12, 13, 9, 10), bar(3, 10, 14, 8.5, 13.5)] },
+    { type: 'T2', candles: [bar(2, 12, 13, 9, 10), bar(3, 10, 12, 8, 11), bar(4, 9, 14, 8.5, 13.5)] },
+    { type: 'T3', candles: [bar(2, 12, 13, 9, 10), bar(3, 10, 12, 8, 11), bar(4, 11, 13, 10, 12.5)] },
+    { type: 'T4', candles: [bar(2, 12, 13, 8, 9), bar(3, 9, 12, 9, 11), bar(4, 11, 14.5, 10, 14)] },
+  ];
+  for (const { type, candles } of patterns) {
+    for (const isBuy of [true, false]) {
+      const mirror = (c: StructureCandle): StructureCandle => isBuy ? c
+        : { ...c, open: -c.open, high: -c.low, low: -c.high, close: -c.close };
+      const nested = candles.map(mirror);
+      const outer = mirror(bar(1, 15, 20, 0, 5));
+      const source = [outer, ...nested];
+      const candidate = zone({ isBuy, startTime: 0, activeFromTime: 0,
+        bottom: isBuy ? 8 : -12, top: isBuy ? 12 : -8 });
+      assert.equal(detectEngulfingPatternAt(nested, nested.length - 1)?.type, type);
+      assert.equal(detectEngulfingPatternAt(source, source.length - 1), undefined, `${type}: preserve outer candle 1`);
+      assert.equal(createEngulfingPatternDetector(source, { zone: candidate })(source.length - 1), undefined);
+      assert.equal(findZoneEngulfingPattern(source, { ...candidate, name: isBuy ? 'DB' : 'DT' }), undefined);
+    }
+  }
+});
+
+test('reference resets require a strict completed break touching the active zone, in both directions', () => {
+  const sell: StructureCandle[] = [
+    { time: 1, open: 10, high: 20, low: 0, close: 15, complete: true },
+    { time: 2, open: 12, high: 21, low: 9, close: 15, complete: true },
+    { time: 3, open: 15, high: 15.2, low: 8, close: 8.5, complete: true },
+  ];
+  for (const isBuy of [false, true]) {
+    const mirror = (source: StructureCandle[]) => !isBuy ? source : source.map(c => ({ ...c,
+      open: -c.open, high: -c.low, low: -c.high, close: -c.close }));
+    const candidate = zone({ isBuy, startTime: 0, activeFromTime: 0,
+      bottom: isBuy ? -20 : 18, top: isBuy ? -18 : 20 });
+    const run = (source: StructureCandle[]) => createEngulfingPatternDetector(mirror(source), { zone: candidate })(2);
+    assert.equal(run(sell)?.type, 'T1', 'wick break touching the zone permits a new candle 1');
+    assert.equal(run(sell)?.startIndex, 1);
+    assert.equal(run([sell[0], { ...sell[1], high: 20 }, sell[2]]), undefined, 'equal high/low is not a break');
+    assert.equal(run([sell[0], { ...sell[1], complete: false }, sell[2]]), undefined, 'unfinished break cannot reset');
+    const outside = [sell[0], { ...sell[1], high: 17, low: -1 },
+      { ...sell[2], close: -2, low: -2.2 }];
+    assert.equal(detectEngulfingPatternAt(mirror(outside.slice(1)), 1)?.type, 'T1');
+    assert.equal(run(outside), undefined, 'a break entirely outside the zone cannot reset');
+    const detector = createEngulfingPatternDetector(mirror([...sell,
+      { ...sell[0], time: 4, high: 100, low: -100 }]), { zone: candidate });
+    assert.deepEqual(detector(2), run(sell), 'future bars cannot rewrite eligibility');
+  }
+});
+
+test('Type 2 requires a strict sweep of the selected first candle, mirrored for buys', () => {
+  const sell: StructureCandle[] = [
+    { time: 1, open: 10, high: 13, low: 9, close: 12, complete: true },
+    { time: 2, open: 12, high: 13, low: 10, close: 11, complete: true },
+    { time: 3, open: 13, high: 13.5, low: 8, close: 8.5, complete: true },
+  ];
+  for (const source of [sell, sell.map(c => ({ ...c,
+    open: -c.open, high: -c.low, low: -c.high, close: -c.close }))]) {
+    assert.notEqual(detectEngulfingPatternAt(source, 2)?.type, 'T2');
+  }
 });
 
 test('Type 2 uses an opposite-color sweep candle and closes beyond the first candle', () => {

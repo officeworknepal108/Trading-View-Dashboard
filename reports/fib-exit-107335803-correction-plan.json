@@ -1,0 +1,47 @@
+{
+  "verifiedUTC": "2026-11-30T04:28:34.924706+00:00",
+  "ticket": 107335803,
+  "signalId": "SCALP_1_1:M15:1796009400:SELL:3663.600:3680.810:3646.390:P25",
+  "journalId": "MT5:SCALP_1_1:M15:1796009400:SELL:3663.600:3680.810:3646.390:P25",
+  "metadata": {
+    "exitReason": "FIB_TOUCH",
+    "exitOutcome": "breakeven",
+    "brokerExitReason": 3,
+    "exitComment": "KB Fib80 profit",
+    "exitAveragePrice": 3664.94,
+    "realizedReturnR": 0.0,
+    "closePrice": 3664.94,
+    "realizedProfit": 0.0,
+    "exitZone": {
+      "id": "TJL1-1795757400-3666.68",
+      "name": "QML A+",
+      "timeframe": "M15"
+    }
+  },
+  "originalSignalStatus": "SL",
+  "originalJournalResult": "sl",
+  "openedAt": 1796010320,
+  "closedAt": 1796010324,
+  "dealEvidence": [
+    {
+      "ticket": 95178907,
+      "entry": 0,
+      "reason": 3,
+      "price": 3664.94,
+      "profit": 0.0,
+      "volume": 0.02,
+      "time": 1796017520,
+      "comment": "KB-11f2b7fac3"
+    },
+    {
+      "ticket": 95178908,
+      "entry": 1,
+      "reason": 3,
+      "price": 3664.94,
+      "profit": 0.0,
+      "volume": 0.02,
+      "time": 1796017524,
+      "comment": "KB Fib80 profit"
+    }
+  ]
+}

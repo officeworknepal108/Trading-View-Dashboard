@@ -926,6 +926,61 @@ function confirmationCandleHasDirectionalBodyStrength(candle: StructureCandle): 
   return false;
 }
 
+export interface EngulfingReferenceContext {
+  zone?: Pick<StructureZone, 'bottom' | 'top' | 'startTime' | 'activeFromTime' | 'confirmationTime'>;
+  validFrom?: number;
+}
+
+/**
+ * Candle 1 cannot move to an inside candle. A completed strict high/low break
+ * releases the reference only when the breaking candle also touches the zone.
+ * Record eligibility at each candle, so a T2/T3 sweep does not erase the
+ * original first candle while its third confirmation candle is pending.
+ */
+function engulfingReferenceStarts(
+  candles: readonly StructureCandle[],
+  context: EngulfingReferenceContext,
+): boolean[] {
+  const { zone } = context;
+  const validFrom = Math.max(context.validFrom ?? Number.NEGATIVE_INFINITY,
+    zone?.startTime ?? Number.NEGATIVE_INFINITY,
+    zone?.activeFromTime ?? Number.NEGATIVE_INFINITY,
+    zone?.confirmationTime ?? Number.NEGATIVE_INFINITY);
+  let reference: StructureCandle | undefined;
+  return candles.map(candle => {
+    if (candle.complete === false) return false;
+    // Preserve the existing ability for a pattern's first candle to precede
+    // its first active-zone contact. It cannot replace a reference after contact.
+    if (candle.time < validFrom || (zone && candle.time <= zone.startTime)) return !reference;
+    const touchesZone = !zone || candle.high >= zone.bottom && candle.low <= zone.top;
+    if (!reference) {
+      if (touchesZone) reference = candle;
+      return true;
+    }
+    if (touchesZone && (candle.high > reference.high || candle.low < reference.low)) {
+      reference = candle;
+      return true;
+    }
+    return false;
+  });
+}
+
+/** Prepare reference history once per scan; no cross-run cache or future-bar dependency. */
+export function createEngulfingPatternDetector(
+  candles: StructureCandle[],
+  context: EngulfingReferenceContext = {},
+  type4MaxCandles = 10,
+): (endIndex: number) => EngulfingPattern | undefined {
+  const referenceStarts = engulfingReferenceStarts(candles, context);
+  return endIndex => detectEngulfingPatternAt(candles, endIndex, type4MaxCandles, referenceStarts);
+}
+
+/** Cheap study prefilter only. A true result is not a qualified entry signal. */
+export function hasEngulfingGeometryAt(candles: StructureCandle[], endIndex: number): boolean {
+  const local = candles.slice(Math.max(0, endIndex - 9), endIndex + 1);
+  return detectEngulfingPatternAt(local, local.length - 1, 10, local.map(() => true)) !== undefined;
+}
+
 /**
  * Detect the strongest confirmed engulfing pattern ending at one candle.
  * T4 is checked first because its 3–10 candle containment can also satisfy a
@@ -935,6 +990,7 @@ export function detectEngulfingPatternAt(
   candles: StructureCandle[],
   endIndex: number,
   type4MaxCandles = 10,
+  referenceStarts = engulfingReferenceStarts(candles, {}),
 ): EngulfingPattern | undefined {
   const current = candles[endIndex];
   if (!current || current.complete === false) return undefined;
@@ -946,7 +1002,7 @@ export function detectEngulfingPatternAt(
   // when its final candles also form a shorter nested Type 4.
   for (let candleCount = maximumType4Count; candleCount >= 3; candleCount -= 1) {
     const startIndex = endIndex - candleCount + 1;
-    if (startIndex < 0) continue;
+    if (startIndex < 0 || !referenceStarts[startIndex]) continue;
     const first = candles[startIndex];
     const patternCandles = candles.slice(startIndex, endIndex + 1);
     if (patternCandles.some((candle) => candle.complete === false)) continue;
@@ -975,14 +1031,14 @@ export function detectEngulfingPatternAt(
     // candle's high. The second candle's upper wick must be contained in the
     // third candle's full range. SELL mirrors this with the lower wick.
     const bullishType2Geometry = candleIsBearish(first) && candleIsBullish(second)
-      && second.low <= first.low && candleIsBullish(current) && current.close > first.high;
-    if (bullishType2Geometry) return hasDirectionalBodyStrength
+      && second.low < first.low && candleIsBullish(current) && current.close > first.high;
+    if (bullishType2Geometry) return referenceStarts[endIndex - 2] && hasDirectionalBodyStrength
       && second.close >= current.low && second.high <= current.high
       ? { type: 'T2', direction: 'bullish', candleCount: 3, startIndex: endIndex - 2, endIndex }
       : undefined;
     const bearishType2Geometry = candleIsBullish(first) && candleIsBearish(second)
-      && second.high >= first.high && candleIsBearish(current) && current.close < first.low;
-    if (bearishType2Geometry) return hasDirectionalBodyStrength
+      && second.high > first.high && candleIsBearish(current) && current.close < first.low;
+    if (bearishType2Geometry) return referenceStarts[endIndex - 2] && hasDirectionalBodyStrength
       && second.low >= current.low && second.close <= current.high
       ? { type: 'T2', direction: 'bearish', candleCount: 3, startIndex: endIndex - 2, endIndex }
       : undefined;
@@ -991,18 +1047,18 @@ export function detectEngulfingPatternAt(
     // candle closes through only the MIDDLE candle's extreme. Its body must
     // pass the same directional-wick check as every other type. Type 2 is
     // checked first so a strong close through the first candle is not mislabeled.
-    if (candleIsBearish(first) && candleIsBullish(second)
+    if (referenceStarts[endIndex - 2] && candleIsBearish(first) && candleIsBullish(second)
       && second.low < first.low && candleIsBullish(current) && current.close > second.high) {
       return { type: 'T3', direction: 'bullish', candleCount: 3, startIndex: endIndex - 2, endIndex };
     }
-    if (candleIsBullish(first) && candleIsBearish(second)
+    if (referenceStarts[endIndex - 2] && candleIsBullish(first) && candleIsBearish(second)
       && second.high > first.high && candleIsBearish(current) && current.close < second.low) {
       return { type: 'T3', direction: 'bearish', candleCount: 3, startIndex: endIndex - 2, endIndex };
     }
   }
 
   if (!hasDirectionalBodyStrength) return undefined;
-  if (!second || second.complete === false) return undefined;
+  if (!second || second.complete === false || !referenceStarts[endIndex - 1]) return undefined;
   // Type 1 BUY: a green confirmation candle closes above the preceding red
   // candle's high. A lower-wick liquidity sweep improves the setup but is not
   // required. SELL is the exact inverse: a red candle closes below the
@@ -1029,7 +1085,7 @@ export function findZoneEngulfingPattern(
   candles: StructureCandle[],
   zone: StructureZone,
   type4MaxCandles = 10,
-  patternAt = (endIndex: number) => detectEngulfingPatternAt(candles, endIndex, type4MaxCandles),
+  patternAt = createEngulfingPatternDetector(candles, { zone }, type4MaxCandles),
 ): EngulfingPattern | undefined {
   if (zone.m15H1ChochClosePending) return undefined;
   const fibIndependentMajorLiquidity = usesMajorLiquidityTradingRules(zone);
@@ -1154,11 +1210,6 @@ function applyEngulfingConfluence(
 ): SeriesMarker<UTCTimestamp>[] {
   const markerKeys = new Set<string>();
   const markers: SeriesMarker<UTCTimestamp>[] = [];
-  const patterns = new Map<number, EngulfingPattern | undefined>();
-  const patternAt = (endIndex: number) => {
-    if (!patterns.has(endIndex)) patterns.set(endIndex, detectEngulfingPatternAt(candles, endIndex));
-    return patterns.get(endIndex);
-  };
   for (const zone of zones) {
     const majorLiquidity = usesMajorLiquidityTradingRules(zone);
     // A Major Liquidity tap is only an opportunity. It becomes a direct trade
@@ -1168,7 +1219,7 @@ function applyEngulfingConfluence(
     zone.engulfingDirection = undefined;
     zone.engulfingTime = undefined;
     zone.engulfingCandleCount = undefined;
-    const pattern = findZoneEngulfingPattern(candles, zone, 10, patternAt);
+    const pattern = findZoneEngulfingPattern(candles, zone);
     if (!pattern) continue;
     const finalCandle = candles[pattern.endIndex];
     zone.engulfingType = pattern.type;

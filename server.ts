@@ -1,4 +1,5 @@
 import { buildBollingerM5Signals } from './src/services/bollingerM5';
+import { sanitizeTradeExitMetadata } from './src/services/tradeLevels';
 import 'dotenv/config';
 import { buildScalpOneToOneSignals } from './src/services/scalpOneToOne';
 import { abhiScalpM15FibDecision } from './src/services/abhiScalpM15Fib';
@@ -723,7 +724,7 @@ async function enqueueMt5Signal(
     }
     if (candidate.scalpEntry && signals.some(signal => signal.tradeStyle === 'SCALP_1_1'
       && signal.signalAt === candidate.signalAt && signal.direction === candidate.direction
-      && (candidate.scalpEntry?.version === 4 ? signal.status === 'SL' : ['TP', 'SL', 'RF'].includes(signal.status))
+      && (candidate.scalpEntry?.version === 4 ? signal.status === 'SL' : ['TP', 'SL', 'RF', 'CLOSED'].includes(signal.status))
       && mt5ConnectionMatches(executionConnection, signal))) {
       throw new Error('Original Scalp 1:1 SL/TP has already been reached; remaining entries are cancelled.');
     }
@@ -742,7 +743,7 @@ async function enqueueMt5Signal(
       throw new Error('Intraday setup prices changed after its first order; the second entry is paused.');
     }
     if (candidate.intradayEntry && signals.some(signal => sameIntradayPullbackSetup(candidate, signal)
-      && ['TP', 'SL', 'RF'].includes(signal.status) && mt5ConnectionMatches(executionConnection, signal))) {
+      && ['TP', 'SL', 'RF', 'CLOSED'].includes(signal.status) && mt5ConnectionMatches(executionConnection, signal))) {
       throw new Error('Intraday setup already closed; remaining entries are cancelled.');
     }
     const intradaySetupRiskBudget = candidate.intradayEntry ? intradaySibling?.intradaySetupRiskBudget
@@ -1582,8 +1583,8 @@ async function updateMt5JournalRecord(
       return;
     }
     if (status !== 'ACTIVE' && status !== 'RISK_FREE'
-      && !['TP', 'SL', 'RF'].includes(status) && !existing) return;
-    const confirmedFastPullbackClose = (signal.scalpEntry || signal.intradayEntry || signal.tradeStyle === 'BOLLINGER_M5') && ['TP', 'SL', 'RF'].includes(status)
+      && !['TP', 'SL', 'RF', 'CLOSED'].includes(status) && !existing) return;
+    const confirmedFastPullbackClose = (signal.scalpEntry || signal.intradayEntry || signal.tradeStyle === 'BOLLINGER_M5') && ['TP', 'SL', 'RF', 'CLOSED'].includes(status)
       && (signal.brokerTicket ?? 0) > 0 && (signal.closedAt ?? 0) > 0
       && (signal.closePrice ?? 0) > 0;
     if (!existing && status !== 'ACTIVE' && !confirmedFastPullbackClose) return;
@@ -1593,7 +1594,7 @@ async function updateMt5JournalRecord(
     const executionPrice = Number(signal.executionPrice) || signal.entry;
     const stopLoss = Number((details as any).initialStopLoss) || signal.stopLoss;
     const riskPips = Number(signal.riskPips) || Math.abs(executionPrice - stopLoss) * 10;
-    const result = status === 'TP' ? 'tp' : status === 'SL' ? 'sl' : status === 'RF' ? 'rf'
+    const result = status === 'CLOSED' ? 'closed' : status === 'TP' ? 'tp' : status === 'SL' ? 'sl' : status === 'RF' ? 'rf'
       : status === 'RISK_FREE' ? 'risk-free' : 'open';
     const eventDetails: Record<string, unknown> = {};
     for (const key of [
@@ -1610,7 +1611,7 @@ async function updateMt5JournalRecord(
     const lifecycleEvents = duplicateEvent
       ? priorEvents
       : [...priorEvents, lifecycleEvent(status, updatedAt, eventDetails)];
-    const final = ['TP', 'SL', 'RF'].includes(status);
+    const final = ['TP', 'SL', 'RF', 'CLOSED'].includes(status);
     const exitCandles = final
       ? journalExitSnapshotCandles(
         mt5Context().automationCandleCache[signal.signalTimeframe] ?? [], Number(signal.closedAt) || updatedAt,
@@ -1661,6 +1662,7 @@ async function updateMt5JournalRecord(
       partialClosedAt: signal.partialClosedAt,
       closePrice: signal.closePrice,
       realizedProfit: signal.realizedProfit,
+      ...sanitizeTradeExitMetadata(signal),
       biasAtEntry,
       autoReason: context?.autoReason,
       mtfContext: context?.mtfContext,
@@ -1689,7 +1691,7 @@ function validTelegramTradeAlert(value: any): value is TelegramTradeAlert {
   return value && typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 300
     && (value.tradeKey === undefined || typeof value.tradeKey === 'string'
       && value.tradeKey.length > 0 && value.tradeKey.length <= 300)
-    && ['pending', 'cancelled', 'entry', 'entry2', 'leg-result', 'rf', 'tp', 'sl'].includes(value.kind)
+    && ['pending', 'cancelled', 'entry', 'entry2', 'leg-result', 'rf', 'tp', 'sl', 'closed'].includes(value.kind)
     && (value.kind !== 'leg-result' || validAbhiLegResult(value))
     && (value.chartSetup === undefined || value.chartSetup === true && value.tradeKey?.startsWith('CHART_SETUP:')
       && ['SCALP_1_1', 'INTRADAY'].includes(value.tradeStyle) && value.pullback
@@ -1823,7 +1825,7 @@ async function deliverTelegramAlerts(
       if (alert.kind === 'entry2' && (!state.entry || state.result)) {
         acknowledged.push(telegramAlertEventKey(alert)); continue;
       }
-      if ((alert.kind === 'tp' || alert.kind === 'sl')
+      if ((alert.kind === 'tp' || alert.kind === 'sl' || alert.kind === 'closed')
         && ((!state.entry && !allowResultWithoutEntry) || state.result)) {
         acknowledged.push(telegramAlertEventKey(alert));
         continue;
@@ -1838,11 +1840,11 @@ async function deliverTelegramAlerts(
         : alert.kind === 'entry' ? { ...numberedState, entry: true }
         : alert.kind === 'entry2' ? { ...numberedState, entry2: true }
         : alert.kind === 'leg-result' ? { ...numberedState, legResults: { ...numberedState.legResults, [alert.legResult!.leg]: alert.legResult!.outcome } }
-        : { ...numberedState, result: alert.kind as 'tp' | 'sl' };
+        : { ...numberedState, result: alert.kind as 'tp' | 'sl' | 'closed' };
       Object.assign(sent[alert.id], { tradeStyle: alert.tradeStyle ?? (['M1', 'M5'].includes(alert.zoneTimeframe) ? 'SCALPING' : 'INTRADAY'),
         openedAt: numberedState.openedAt ?? alert.openedAt,
         ...(alert.kind === 'rf' ? { rfAt: alert.rfAt } : {}),
-        ...((alert.kind === 'tp' || alert.kind === 'sl') ? { closedAt: alert.closedAt, entry: true,
+        ...((alert.kind === 'tp' || alert.kind === 'sl' || alert.kind === 'closed') ? { closedAt: alert.closedAt, entry: true,
           ...(Number.isFinite(alert.pullback?.netReturnR ?? alert.returnR)
             ? { returnR: alert.pullback?.netReturnR ?? alert.returnR } : {}) } : {}) });
       for (const alias of aliases) sent[alias] = sent[alert.id];
@@ -2097,6 +2099,20 @@ async function startServer() {
             .sort((a, b) => a - b)[0],
         },
         recentSignals: signals.slice(-25).reverse(),
+        // Keep closure authority after an execution leaves the recent-25 list.
+        // Include live siblings so a partial exit never hides the remaining leg.
+        fibExitDisplaySignals: signals.filter(signal =>
+          signal.exitReason === 'FIB_TOUCH' || signal.exitReason === 'FIB_ENGULFING'
+          || ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(signal.status))
+          .map(signal => ({ id: signal.id, setupId: signal.setupId, zoneId: signal.zoneId,
+            symbol: signal.symbol, tradeStyle: signal.tradeStyle, signalAt: signal.signalAt,
+            signalTimeframe: signal.signalTimeframe, direction: signal.direction,
+            status: signal.status, exitReason: signal.exitReason, account: signal.account,
+            server: signal.server, brokerSymbol: signal.brokerSymbol, brokerTicket: signal.brokerTicket,
+            brokerPosition: signal.brokerPosition, calculatedAt: signal.calculatedAt,
+            openedAt: signal.openedAt, closedAt: signal.closedAt,
+            scalpEntry: signal.scalpEntry ? { leg: signal.scalpEntry.leg } : undefined,
+            intradayEntry: signal.intradayEntry ? { leg: signal.intradayEntry.leg } : undefined })),
         missedEntries: signals.filter(signal => findMissedZoneEntry(signal, [signal], mt5Context().mt5BridgeHeartbeat ?? {})),
       });
     } catch (error) {
@@ -2349,14 +2365,14 @@ async function startServer() {
         for (const item of signals) {
           if (item.intradayEntry && ['QUEUED', 'CLAIMED', 'PLACED'].includes(item.status)
             && signals.some(sibling => sibling.id !== item.id && sameIntradayPullbackSetup(item, sibling)
-              && ['TP', 'SL', 'RF'].includes(sibling.status) && mt5ConnectionMatches(item, sibling))) {
+              && ['TP', 'SL', 'RF', 'CLOSED'].includes(sibling.status) && mt5ConnectionMatches(item, sibling))) {
             item.status = 'CANCELLED'; item.updatedAt = now;
             item.message = 'Original Intraday setup closed; unfilled pullback order cancelled.';
           }
           if (item.scalpEntry && ['QUEUED', 'CLAIMED', 'PLACED'].includes(item.status)
             && signals.some(sibling => sibling.id !== item.id && sibling.tradeStyle === 'SCALP_1_1'
               && sibling.signalAt === item.signalAt && sibling.direction === item.direction
-              && ['TP', 'SL', 'RF'].includes(sibling.status) && mt5ConnectionMatches(item, sibling))) {
+              && ['TP', 'SL', 'RF', 'CLOSED'].includes(sibling.status) && mt5ConnectionMatches(item, sibling))) {
             item.status = 'CANCELLED';
             item.updatedAt = now;
             item.message = 'Original setup SL/TP reached; remaining pullback order cancelled.';
@@ -2429,7 +2445,7 @@ async function startServer() {
   app.post('/api/mt5/signals/:id/status', async (req, res) => {
     if (!mt5BridgeAuthorized(req)) return res.status(401).json({ ok: false, error: 'Bridge authorization failed.' });
     const allowed = new Set<Mt5SignalStatus>([
-      'QUEUED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CANCELLED', 'REJECTED', 'SIMULATED',
+      'QUEUED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED', 'CANCELLED', 'REJECTED', 'SIMULATED',
     ]);
     const status = req.body?.status as Mt5SignalStatus;
     if (!allowed.has(status)) return res.status(400).json({ ok: false, error: 'Invalid MT5 signal status.' });
@@ -2453,6 +2469,7 @@ async function startServer() {
           const value = Number(req.body?.[field]);
           if (Number.isFinite(value)) signal[field] = value;
         }
+        Object.assign(signal, sanitizeTradeExitMetadata(req.body));
         if (typeof req.body?.message === 'string') signal.message = req.body.message.slice(0, 500);
         await writeMt5Signals(signals);
         return signal;
@@ -2470,19 +2487,19 @@ async function startServer() {
           && (updated.partialClosedAt ?? 0) > 0
           && (updated.partialClosedVolume ?? 0) > 0
           && (updated.remainingVolume ?? 0) > 0;
-        const confirmedResult = (status === 'TP' || status === 'SL' || status === 'RF')
+        const confirmedResult = (status === 'TP' || status === 'SL' || status === 'RF' || status === 'CLOSED')
           && (updated.closedAt ?? 0) > 0 && (updated.closePrice ?? 0) > 0;
         const filledEntry = updated.executionPrice ?? updated.entry;
         const initialStopLoss = updated.initialStopLoss ?? updated.stopLoss;
-        const returnR = confirmedResult ? mt5ClosedReturnR({
+        const returnR = confirmedResult ? (updated.realizedReturnR ?? mt5ClosedReturnR({
           direction: updated.direction,
           entry: filledEntry,
           stopLoss: initialStopLoss,
-          closePrice: updated.closePrice!,
+          closePrice: updated.exitAveragePrice ?? updated.closePrice!,
           initialVolume: updated.initialVolume ?? updated.volume,
-          partialClosedVolume: updated.partialClosedVolume,
-          partialClosePrice: updated.partialClosePrice,
-        }) : 0;
+          partialClosedVolume: updated.exitAveragePrice === undefined ? updated.partialClosedVolume : undefined,
+          partialClosePrice: updated.exitAveragePrice === undefined ? updated.partialClosePrice : undefined,
+        })) : 0;
         if (!(updated.scalpEntry || updated.intradayEntry) && (status === 'PLACED' || status === 'ACTIVE' || cancelledBeyondOneAndHalfR
           || confirmedRf || confirmedResult)
           && (await readMt5Config()).telegramMessagesEnabled) {
@@ -2499,7 +2516,7 @@ async function startServer() {
             ].join(':'),
             kind: cancelledBeyondOneAndHalfR ? 'cancelled'
               : confirmedRf ? 'rf' : status === 'PLACED' ? 'pending'
-                : status === 'TP' ? 'tp' : status === 'SL' || status === 'RF' ? 'sl' : 'entry',
+                : status === 'CLOSED' ? 'closed' : status === 'TP' ? 'tp' : status === 'SL' || status === 'RF' ? 'sl' : 'entry',
             symbol: updated.symbol,
             source: updated.source,
             higherZoneName: updated.journalContext?.mtfContext?.higherTimeframeZone
@@ -2527,6 +2544,7 @@ async function startServer() {
               remainingVolume: updated.remainingVolume,
             } : {}),
             ...(confirmedResult ? {
+              ...sanitizeTradeExitMetadata(updated),
               closedAt: updated.closedAt,
               exitPrice: updated.closePrice,
               returnR: Math.round(returnR * 100) / 100,

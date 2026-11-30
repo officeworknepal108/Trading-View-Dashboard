@@ -1,5 +1,5 @@
 import { detectAutoTrendlines, type AutoTrendline } from './autoTrendlines';
-import { analyzeMarketStructure, detectEngulfingPatternAt, isZoneEligibleForEngulfingEntry,
+import { analyzeMarketStructure, createEngulfingPatternDetector, hasEngulfingGeometryAt, isZoneEligibleForEngulfingEntry,
   isGoldZoneEntryBlocked, type StructureCandle, type StructureZone } from './marketStructure';
 import { calculateTradeLevels, getDirectTradeRule, isDeepDiscountTradeSignal,
   resolveDirectEntryPolicy, type EngulfingTradeSignal, type TradeLevels,
@@ -121,7 +121,7 @@ export function runEntryArrowStudy(input: EntryArrowStudyInput,
     ));
     const fibSources = entry.fib && !/^(not recorded|no fib|none)$/i.test(entry.fib.trim()) ? [entry.fib] : [];
     // RF status can describe a still-open position. Only a final result closes it.
-    const outcome: StudyOutcome = trade.result ?? (trade.status === 'tp-hit' ? 'tp'
+    const outcome: StudyOutcome = trade.result === 'closed' ? 'ambiguous' : trade.result ?? (trade.status === 'tp-hit' ? 'tp'
       : trade.status === 'sl-hit' ? 'sl' : trade.status === 'pending' ? 'pending' : 'active');
     records.push({ id: entry.id, symbol: input.symbol, zoneId: entry.id,
       zoneName: entry.mainZone, zoneTimeframe: entry.zoneTimeframe,
@@ -668,8 +668,8 @@ export function runTrendlineStudy(input: TrendlineStudyInput,
   const events = routeTfs.flatMap(tf => all[tf].flatMap((c, i) => {
     const at = studyCloseTime(c.time, tf);
     if (from === undefined || (input.fromTime === undefined ? c.time : at) < from) return [];
-    const pattern = detectEngulfingPatternAt(all[tf], i);
-    return pattern ? [{ tf, index: i, pattern, at }] : [];
+    if (!hasEngulfingGeometryAt(all[tf], i)) return [];
+    return [{ tf, index: i, at }];
   })).sort((a, b) => a.at - b.at || STUDY_SECONDS[a.tf] - STUDY_SECONDS[b.tf]);
   const records: TrendlineStudyRecord[] = [];
   const usedZones = new Set<string>();
@@ -684,15 +684,17 @@ export function runTrendlineStudy(input: TrendlineStudyInput,
       ...(['M15', 'M30', 'H1'].includes(zoneTimeframe) ? ['H4' as const] : [])]);
     if ([...required].some(tf => prefixes(tf, event.at).length < 12)) continue;
     const source = all[event.tf].slice(0, event.index + 1);
-    const signal: EngulfingTradeSignal = { type: event.pattern.type, direction: event.pattern.direction,
-      time: source.at(-1)!.time, candleCount: event.pattern.candleCount, timeframe: event.tf };
-    const patternCandles = source.slice(-signal.candleCount);
     const zones = zonesAt(event.at);
     const blocked = selectExtremeAPlusTjl2Zones(zones, input.pipSize).blockedZoneIds;
     const redundant = redundantStandaloneLiquidityZoneIds(zones, input.pipSize);
     for (const zone of zones) {
       if (usedZones.has(zone.id) || blocked.has(zone.id) || redundant.has(zone.id)
-        || !isZoneEligibleForEngulfingEntry(zone) || zone.isBuy !== (signal.direction === 'bullish')) continue;
+        || !isZoneEligibleForEngulfingEntry(zone)) continue;
+      const pattern = createEngulfingPatternDetector(source, { zone })(event.index);
+      if (!pattern || zone.isBuy !== (pattern.direction === 'bullish')) continue;
+      const signal: EngulfingTradeSignal = { type: pattern.type, direction: pattern.direction,
+        time: source.at(-1)!.time, candleCount: pattern.candleCount, timeframe: event.tf };
+      const patternCandles = source.slice(pattern.startIndex, pattern.endIndex + 1);
       const validFrom = Math.max(zone.startTime, zone.activeFromTime ?? 0, zone.confirmationTime ?? 0);
       if (signal.time < validFrom) continue;
       const route = studyCandleRule(symbol, zone, zoneTimeframe, event.tf);

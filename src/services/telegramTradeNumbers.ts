@@ -15,7 +15,7 @@ export interface SentTelegramTradeState extends Partial<TelegramTradeNumber> {
   cancelled?: boolean;
   entry?: boolean;
   rf?: boolean;
-  result?: 'tp' | 'sl';
+  result?: 'tp' | 'sl' | 'closed';
   returnR?: number;
 }
 

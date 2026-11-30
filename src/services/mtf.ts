@@ -1,5 +1,5 @@
 import {
-  detectEngulfingPatternAt,
+  createEngulfingPatternDetector,
   findDeepFibInvalidationTime,
   isGoldZoneEntryBlocked,
   type EngulfingDirection,
@@ -348,11 +348,16 @@ function findMtfEngulfing(
       && candle.low <= zoneMidline && candle.high >= zoneMidline)?.time
     : validFrom;
   if (midlineTouchTime === undefined) return undefined;
+  const patternAt = createEngulfingPatternDetector(candles, { zone, validFrom });
+  const recordedIndex = candles.findIndex(candle => candle.time === zone.engulfingTime);
+  const recordedPattern = recordedIndex >= 0 ? patternAt(recordedIndex) : undefined;
   // Fib qualification and engulfing confirmation are historical facts. The
   // structure engine stores the first qualified pattern on the zone. Prefer
   // that record so a later extension of the CHOCH Fib zero cannot move the
   // bands and retroactively turn a confirmed MTF entry back into "Waiting".
   if (zone.engulfingType !== undefined
+    && recordedPattern?.type === zone.engulfingType
+    && recordedPattern.direction === requiredDirection
     && zone.engulfingTime !== undefined
     && zone.engulfingDirection === requiredDirection
     && (!goldScalping || isGoldScalpingEngulfingType(zone.engulfingType))
@@ -385,7 +390,7 @@ function findMtfEngulfing(
     if (finalCandle.complete === false || finalCandle.time < midlineTouchTime) continue;
     if (requireLtfFib && deepInvalidatedAt !== undefined && finalCandle.time >= deepInvalidatedAt) break;
     if (zone.invalidatedAt !== undefined && finalCandle.time >= zone.invalidatedAt) break;
-    const pattern = detectEngulfingPatternAt(candles, endIndex);
+    const pattern = patternAt(endIndex);
     if (!pattern || pattern.direction !== requiredDirection
       || (goldScalping && (!isGoldScalpingEngulfingType(pattern.type)
         || !goldScalpingConfirmationWickPasses(finalCandle, requiredDirection)))) continue;

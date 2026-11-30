@@ -6,12 +6,38 @@ import {
   combineJournalTradeSetups,
   inferTradingSession,
   journalDateKey,
+  journalResultLabel,
   type JournalTradeRecord,
 } from '../src/components/TradeJournal';
 
 function unixTime(isoTime: string): number {
   return Date.parse(isoTime) / 1000;
 }
+
+test('Fib breakeven is a completed zero-R broker exit, never an SL loss', () => {
+  const record: JournalTradeRecord = { ...setupLeg(25, 'closed'), id: 'MT5:107335803',
+    mt5Managed: true, brokerTicket: 107335803, entry: 3664.94, stopLoss: 3680.81,
+    takeProfit: 3645.08, closePrice: 3664.94, realizedProfit: 0, realizedReturnR: 0,
+    exitReason: 'FIB_TOUCH', exitOutcome: 'breakeven' };
+  assert.equal(journalResultLabel(record), 'FIB EXIT · BREAKEVEN');
+  assert.equal(calculateJournalPerformance([record]).completed, 1);
+  assert.equal(calculateJournalPerformance([record]).totalR, 0);
+  assert.equal(calculateJournalPerformance([record]).realizedProfit, 0);
+  assert.deepEqual(calculateJournalCashSummary([record]), { tradeCount: 1, realizedProfit: 0 });
+});
+
+test('Fib profits/losses use actual execution R and grouped setups keep their exit category', () => {
+  const fib: JournalTradeRecord = { ...setupLeg(10, 'closed'), realizedProfit: 30,
+    realizedReturnR: .5, exitReason: 'FIB_TOUCH', exitOutcome: 'profit', closePrice: 101 };
+  const stop: JournalTradeRecord = { ...setupLeg(25, 'sl'), realizedProfit: -10,
+    realizedReturnR: -.25, exitReason: 'SL' };
+  const group = combineJournalTradeSetups([fib, stop])[0];
+  assert.equal(group.result, 'closed');
+  assert.equal(journalResultLabel(group), 'CLOSED · PROFIT');
+  assert.ok(Math.abs(group.setupNetR! - .2) < 1e-9);
+  assert.equal(calculateJournalPerformance([fib, stop]).winRate, 100);
+  assert.equal(calculateJournalPerformance([fib, stop]).realizedProfit, 20);
+});
 
 function setupLeg(leg: 10 | 25, result: JournalTradeRecord['result']): JournalTradeRecord {
   return {

@@ -4,14 +4,79 @@ import type {
   StructureCandle,
   StructureZone,
 } from './marketStructure';
-import { detectEngulfingPatternAt, isGoldZoneEntryBlocked, isZoneEligibleForEngulfingEntry, isStructureFibAvailableAt } from './marketStructure';
+import { createEngulfingPatternDetector, isGoldZoneEntryBlocked, isZoneEligibleForEngulfingEntry, isStructureFibAvailableAt } from './marketStructure';
 export type TradeTimeframe = 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D';
-export type TradeStatus = 'pending' | 'active' | 'risk-free' | 'tp-hit' | 'sl-hit';
-export type TradeResult = 'sl' | 'rf' | 'tp';
+export type TradeStatus = 'pending' | 'active' | 'risk-free' | 'tp-hit' | 'sl-hit' | 'closed';
+export type TradeResult = 'sl' | 'rf' | 'tp' | 'closed';
+
+export interface TradeExitMetadata {
+  exitReason?: 'TP' | 'SL' | 'FIB_TOUCH' | 'FIB_ENGULFING' | 'MANUAL' | 'OTHER';
+  exitOutcome?: 'profit' | 'loss' | 'breakeven';
+  brokerExitReason?: number;
+  exitComment?: string;
+  exitAveragePrice?: number;
+  realizedReturnR?: number;
+  closePrice?: number;
+  realizedProfit?: number;
+  exitZone?: {
+    id: string; name?: string; timeframe: string; bottom?: number; top?: number;
+    fibQualifications?: Array<{ source: string; band: string; level50?: number; sourcePrice?: number; zeroPrice?: number }>;
+  };
+}
+
+export function tradeExitLabel(trade: TradeExitMetadata & { result?: string; status?: string }): string | undefined {
+  const reason = trade.exitReason;
+  const closed = trade.result === 'closed' || trade.status === 'CLOSED' || trade.status === 'closed';
+  const final = closed || ['tp', 'sl', 'rf'].includes(trade.result ?? '')
+    || ['TP', 'SL', 'RF', 'tp-hit', 'sl-hit'].includes(trade.status ?? '');
+  if (!final) return undefined;
+  if (!closed && !reason) return undefined;
+  if (reason === 'TP') return 'TP HIT';
+  if (reason === 'SL') return trade.result === 'rf' || trade.status === 'RF' ? 'RISK FREE CLOSED' : 'SL HIT';
+  const outcome = trade.exitOutcome ?? (Number.isFinite(trade.realizedProfit)
+    ? trade.realizedProfit! > 0.005 ? 'profit' : trade.realizedProfit! < -0.005 ? 'loss' : 'breakeven' : undefined);
+  const label = reason === 'FIB_TOUCH' || reason === 'FIB_ENGULFING' ? 'FIB EXIT'
+    : reason === 'MANUAL' ? 'MANUAL EXIT' : 'CLOSED';
+  return outcome ? `${label} · ${outcome.toUpperCase()}` : label;
+}
+
+export function sanitizeTradeExitMetadata(value: unknown): TradeExitMetadata {
+  if (!value || typeof value !== 'object') return {};
+  const v = value as Record<string, unknown>, result: TradeExitMetadata = {};
+  if (['TP', 'SL', 'FIB_TOUCH', 'FIB_ENGULFING', 'MANUAL', 'OTHER'].includes(String(v.exitReason)))
+    result.exitReason = v.exitReason as TradeExitMetadata['exitReason'];
+  if (['profit', 'loss', 'breakeven'].includes(String(v.exitOutcome)))
+    result.exitOutcome = v.exitOutcome as TradeExitMetadata['exitOutcome'];
+  for (const key of ['brokerExitReason', 'exitAveragePrice', 'realizedReturnR', 'closePrice', 'realizedProfit'] as const)
+    if (typeof v[key] === 'number' && Number.isFinite(v[key])) result[key] = v[key];
+  if (typeof v.exitComment === 'string') result.exitComment = v.exitComment.slice(0, 200);
+  const zone = v.exitZone as TradeExitMetadata['exitZone'];
+  if (zone && typeof zone.id === 'string' && typeof zone.timeframe === 'string') {
+    result.exitZone = { id: zone.id.slice(0, 200), timeframe: zone.timeframe.slice(0, 10) };
+    if (typeof zone.name === 'string') result.exitZone.name = zone.name.slice(0, 80);
+    for (const key of ['bottom', 'top'] as const)
+      if (typeof zone[key] === 'number' && Number.isFinite(zone[key])) result.exitZone[key] = zone[key];
+    if (Array.isArray(zone.fibQualifications)) result.exitZone.fibQualifications = zone.fibQualifications.slice(0, 4)
+      .filter(q => q && typeof q.source === 'string' && typeof q.band === 'string')
+      .map(q => ({ source: q.source.slice(0, 30), band: q.band.slice(0, 30),
+        ...Object.fromEntries((['level50', 'sourcePrice', 'zeroPrice'] as const)
+          .filter(key => typeof q[key] === 'number' && Number.isFinite(q[key])).map(key => [key, q[key]])) }));
+  }
+  return result;
+}
+
+export function tradeExitDisplayPrice(trade: TradeExitMetadata & {
+  result?: string; status?: string; takeProfit: number; stopLoss: number;
+}): number | undefined {
+  if (Number.isFinite(trade.closePrice) && trade.closePrice! > 0) return trade.closePrice;
+  if (trade.result === 'closed' || trade.status === 'closed' || trade.status === 'CLOSED') return undefined;
+  return trade.result === 'tp' || trade.status === 'tp-hit' || trade.status === 'TP' ? trade.takeProfit : trade.stopLoss;
+}
 
 export function calculateHalfAtOneRResult(result: TradeResult, rewardRisk: number): number {
   if (result === 'sl') return -1;
   if (result === 'rf') return 0;
+  if (result === 'closed') return 0; // Broker closures require their actual execution return.
   return (1 + rewardRisk) / 2;
 }
 
@@ -56,7 +121,7 @@ export interface OpenPositionDirection {
   direction: 'BUY' | 'SELL';
 }
 
-export interface TradeLevels {
+export interface TradeLevels extends TradeExitMetadata {
   /** Display-only reference; Intraday executes its two derived limits. */
   intradayReference?: boolean;
   entry: number;
@@ -424,11 +489,12 @@ export function inspectZoneEntryEvidence(
   for (const forming of [false, true]) {
     const source = forming && candles.at(-1)?.complete === false
       ? [...candles.slice(0, -1), { ...candles.at(-1)!, complete: true }] : candles;
+    const patternAt = createEngulfingPatternDetector(source, { zone });
     for (let end = source.length - 1; end >= 1 && source[end].time >= validFrom; end--) {
       if (forming && end !== source.length - 1) break;
       if (!forming && source[end].complete === false) continue;
       if (forming && candles[end].complete !== false) continue;
-      const pattern = detectEngulfingPatternAt(source, end);
+      const pattern = patternAt(end);
       if (!pattern || pattern.direction !== direction) continue;
       const patternCandles = source.slice(pattern.startIndex, pattern.endIndex + 1);
       if (!patternCandles.some(touchesZone)) continue;
@@ -487,7 +553,7 @@ export function isUnfilledDirectSetupQualified(options: {
   if (!isCurrentZoneEngulfingSignal(zone, signal, zoneTimeframe)) return false;
   const signalIndex = sourceCandles.findIndex((candle) => candle.time === signal.time);
   if (signalIndex < 0 || sourceCandles[signalIndex].complete === false) return false;
-  const pattern = detectEngulfingPatternAt(sourceCandles, signalIndex);
+  const pattern = createEngulfingPatternDetector(sourceCandles, { zone })(signalIndex);
   if (!pattern || pattern.type !== signal.type || pattern.direction !== signal.direction
     || pattern.candleCount !== signal.candleCount) return false;
   const validFrom = Math.max(zone.startTime, zone.activeFromTime ?? zone.startTime,

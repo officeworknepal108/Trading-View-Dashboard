@@ -10,6 +10,22 @@ const alert: TelegramTradeAlert = { id: 'sample', kind: 'entry', symbol: 'XAUUSD
   riskPips: 25.700000000001637, rewardRisk: 3, openedAt: 1793034182 };
 const number = { tradeNumber: 1, tradeDate: '2026-10-26' };
 
+test('Fib closures never become TP/SL alerts or daily stop-loss counts', () => {
+  const text = formatTelegramTradeMessage({ ...alert, kind: 'closed', exitReason: 'FIB_TOUCH',
+    exitOutcome: 'breakeven', exitPrice: 3664.94, realizedProfit: 0 }, number);
+  assert.ok(text.includes('FIB EXIT · BREAKEVEN'));
+  assert.ok(text.includes('3,664.940'));
+  assert.ok(!text.includes('STOP LOSS HIT') && !text.includes('TAKE PROFIT HIT'));
+  const at = Date.parse('2026-10-26T10:00:00Z') / 1000;
+  const counts = countDailyTrades([{ id: 'fib', brokerTicket: 107335803, account: 'test', server: 'test',
+    status: 'CLOSED', closedAt: at, updatedAt: at }], 'test', 'test', at + 86400);
+  assert.equal(counts.total, 1);
+  assert.equal(counts.wins, 0);
+  assert.equal(counts.losses, 0);
+  assert.equal(counts.otherClosed, 1);
+  assert.ok(formatDailyTradeSummary(counts).includes('Other exits: 1'));
+});
+
 test('MTF entries name both source zones and round risk pips', () => {
   const text = formatTelegramTradeMessage(alert, number);
   assert.ok(text.includes('Main zone: 15-minute Internal DT'));

@@ -16,8 +16,35 @@ import type { JournalTradeRecord } from '../src/components/TradeJournal';
 import type { MtfRow } from '../src/services/mtf';
 import type { StructureZone } from '../src/services/marketStructure';
 import type { TradeLevels } from '../src/services/tradeLevels';
+import { tradeExitDisplayPrice, sanitizeTradeExitMetadata, tradeExitLabel } from '../src/services/tradeLevels';
 
 const bar = (time: number, complete = true) => ({ time, open: 100, high: 102, low: 99, close: 101, volume: 1, complete });
+
+test('Fib closure labels use the actual exit price and respect replay time and five-bar retention', () => {
+  const record: JournalTradeRecord = { id: 'MT5:107335803', zoneName: 'Abhi Scalp Logic',
+    zoneTimeframe: 'M15', signalTimeframe: 'M15', source: 'ENGULFING', tradeStyle: 'SCALP_1_1',
+    direction: 'bearish', engulfingType: 'T3', result: 'closed', completedAt: 1000,
+    signalAt: 0, openedAt: 996, closedAt: 1000, entry: 3664.94, stopLoss: 3680.81,
+    takeProfit: 3645.08, rewardRisk: 1.25, riskPips: 158.7, closePrice: 3664.94,
+    realizedProfit: 0, exitReason: 'FIB_TOUCH', exitOutcome: 'breakeven',
+    exitZone: { id: 'qml-buy', name: 'QML A+', timeframe: 'M15' } };
+  const drawing = tradeDrawingFromRecord(record);
+  const candles = Array.from({ length: 8 }, (_, i) => bar(i * 900));
+  assert.equal(drawing.status, 'closed');
+  assert.equal(tradeExitDisplayPrice(drawing), 3664.94);
+  assert.equal(tradeExitDisplayPrice({ ...drawing, closePrice: undefined }), undefined,
+    'missing actual exit price must not draw a Fib exit at the SL');
+  assert.equal(completedTradeLabel(drawing, candles, 1001), 'FIB EXIT · BREAKEVEN · 0 bars ago');
+  assert.equal(completedTradeLabel(drawing, candles, 999), undefined, 'a future closure cannot appear in replay');
+  assert.equal(zoneTableCompletedStatus(drawing), 'FIB EXIT · BREAKEVEN');
+  assert.equal(tradeDrawingExpired(drawing, candles, 6300), true);
+  assert.equal(tradeExitLabel({ ...record, result: 'open' }), undefined, 'no future exit label before closure');
+  const html = renderToStaticMarkup(React.createElement(CompletedTradeRow, { name: 'Abhi Scalp', trade: drawing,
+    candles, asOf: 1001, colSpan: 5 }));
+  assert.ok(html.includes('FIB EXIT'));
+  assert.ok(!html.includes('SL HIT'));
+  assert.deepEqual(sanitizeTradeExitMetadata({ exitReason: 'FAKE', closePrice: NaN }), {});
+});
 
 test('Gold tap windows reset with 20 bars for Tap 1 and 10 bars for later taps', () => {
   const candles = Array.from({ length: 200 }, (_, i) => bar(i * 900));

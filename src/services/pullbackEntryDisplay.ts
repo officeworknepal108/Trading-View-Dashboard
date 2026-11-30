@@ -94,7 +94,8 @@ export function chartExecutionStatus(chart: ChartPullbackState, executed: boolea
     : chart.status === 'filled' ? 'Filled' : chart.status === 'waiting' ? 'Waiting'
       : chart.status === 'expired' ? 'Entry expired' : chart.status === 'ambiguous' ? 'Fill uncertain' : 'Waiting for candle data';
   if (replay) return `REPLAY: ${state}`;
-  const broker = executed ? brokerStatus === 'TP' || brokerStatus === 'SL' ? `${brokerStatus} HIT` : 'Executed' : 'Not executed';
+  const broker = executed ? brokerStatus === 'CLOSED' ? 'Closed'
+    : brokerStatus === 'TP' || brokerStatus === 'SL' ? `${brokerStatus} HIT` : 'Executed' : 'Not executed';
   return `CHART: ${state} · MT5: ${broker}`;
 }
 
@@ -174,7 +175,7 @@ export function confirmedPullbackFill(signal: Mt5StoredSignal & { preview?: bool
     && position.volume > 0 && (position.ticket === signal.brokerPosition || position.ticket === signal.brokerTicket
       || position.identifier !== undefined && position.identifier === signal.brokerPosition
       || signal.setupId !== undefined && position.setupId === signal.setupId))) return true;
-  return ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(signal.status)
+  return ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(signal.status)
     && (signal.openedAt ?? signal.updatedAt) <= asOf;
 }
 

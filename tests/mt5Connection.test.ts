@@ -309,6 +309,33 @@ test('MT5 account handshake resets old candles and queues while preserving autom
       'a sibling target cancels the still-unfilled second order');
     const layerJournal = JSON.parse(await readFile(path.join(dataPath, 'trade-journal.json'), 'utf8')).trades;
     assert.equal(layerJournal.find((r: any) => r.mt5SignalId === layers[0].id).scalpEntry.riskShare, 0.6);
+    const fibClosedResponse = await request(`/api/mt5/signals/${encodeURIComponent(layers[1].id)}/status`, {
+      ...second, status: 'CLOSED', closedAt: now, closePrice: layers[1].entry,
+      realizedProfit: 0, realizedReturnR: 0, exitReason: 'FIB_TOUCH', exitOutcome: 'breakeven',
+      brokerExitReason: 3, exitComment: 'KB Fib80 profit',
+      exitZone: { id: 'opposing-qml', name: 'QML A+', timeframe: 'M15', bottom: 3990, top: 4005,
+        fibQualifications: [{ source: 'structure', band: '0.5-0.618', level50: 3995 }] },
+    });
+    assert.equal(fibClosedResponse.status, 200);
+    const fibSignal = (await fibClosedResponse.json()).signal;
+    assert.equal(fibSignal.status, 'CLOSED');
+    assert.equal(fibSignal.exitReason, 'FIB_TOUCH');
+    const fibJournal = JSON.parse(await readFile(path.join(dataPath, 'trade-journal.json'), 'utf8')).trades
+      .find((r: any) => r.mt5SignalId === layers[1].id);
+    assert.equal(fibJournal.result, 'closed');
+    assert.equal(fibJournal.lifecycleStatus, 'closed');
+    assert.equal(fibJournal.realizedProfit, 0);
+    assert.equal(fibJournal.realizedReturnR, 0);
+    assert.equal(fibJournal.exitZone.fibQualifications[0].band, '0.5-0.618');
+    await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: [fibSignal,
+      ...Array.from({ length: 26 }, (_, index) => ({ ...layers[0], id: `later-${index}`,
+        status: 'CANCELLED', updatedAt: now + index + 1 })),
+    ] }));
+    const archivedFibStatus = await (await request('/api/mt5/status')).json();
+    assert.equal(archivedFibStatus.recentSignals.some((s: any) => s.id === fibSignal.id), false);
+    assert.equal(archivedFibStatus.fibExitDisplaySignals.some((s: any) =>
+      s.id === fibSignal.id && s.status === 'CLOSED' && s.exitReason === 'FIB_TOUCH'), true,
+    'a reload retains Fib closure authority after the trade leaves the recent list');
     await writeFile(path.join(dataPath, 'mt5-signals.json'), JSON.stringify({ signals: [
       { ...layers[0], scalpEntry: { ...layers[0].scalpEntry, riskShare: 1 } },
     ] }));

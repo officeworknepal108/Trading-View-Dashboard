@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  createFibExitDisplayGate,
   directZoneTableGroupKey,
   groupDirectZoneTableRows,
   hasIdentifiedDirectZoneLabel,
@@ -19,6 +20,58 @@ import {
   tradeOverlayZoneLabel,
   tradeOverlayZoneOriginKey,
 } from '../src/services/tradeOverlayIdentity';
+
+const fibConnection = { account: 'account-a', server: 'server-a', brokerSymbol: 'XAUUSD' };
+const fibClosed = { ...fibConnection, id: 'broker:P25', setupId: 'SCALP_1_1:sell:P25',
+  symbol: 'XAUUSD', tradeStyle: 'SCALP_1_1', signalAt: 1796009400, signalTimeframe: 'M15',
+  direction: 'SELL', calculatedAt: 1796010300, openedAt: 1796010320, closedAt: 1796010324,
+  brokerTicket: 107335803, status: 'CLOSED', exitReason: 'FIB_TOUCH', scalpEntry: { leg: 25 as const } };
+const fibIdentity = { ...fibClosed, id: 'saved-chart:3664.93', setupId: 'different-price-revision',
+  direction: 'bearish', leg: undefined };
+const fibGate = (signals = [fibClosed], asOf = 1796010324, positions: { ticket: number }[] = []) =>
+  createFibExitDisplayGate({ signals, connection: fibConnection, asOf, positions });
+
+test('full Fib closure retires the chart anchor and all cached entry copies at the actual exit', () => {
+  assert.equal(fibGate().blocks(fibIdentity), true);
+  assert.equal(fibGate().blocks({ ...fibIdentity, leg: 10 }), true);
+  assert.equal(fibGate().blocks({ ...fibIdentity, leg: 25 }), true);
+  assert.equal(fibGate([fibClosed], 1796010323).blocks(fibIdentity), false, 'no future exit in replay');
+  for (const change of [{ signalAt: 1796008500 }, { signalTimeframe: 'M5' }, { direction: 'bullish' },
+    { tradeStyle: 'INTRADAY' }, { symbol: 'EURUSD' }]) {
+    assert.equal(fibGate().blocks({ ...fibIdentity, ...change }), false);
+  }
+});
+
+test('Fib retirement requires a confirmed closure on the selected account with no live remainder', () => {
+  for (const change of [{ account: 'other' }, { server: 'other' }, { brokerSymbol: 'other' },
+    { status: 'ACTIVE' }, { exitReason: 'MANUAL' }, { exitReason: 'TP' },
+    { brokerTicket: 0 }, { openedAt: 1796010325 }]) {
+    assert.equal(fibGate([{ ...fibClosed, ...change }]).blocks(fibIdentity), false);
+  }
+  assert.equal(fibGate([fibClosed], 1796010324, [{ ticket: 107335803 }]).blocks(fibIdentity), false);
+  assert.equal(createFibExitDisplayGate({ signals: [fibClosed], connection: {},
+    positions: [], asOf: 1796010324 }).blocks(fibIdentity), false);
+});
+
+test('partial Fib closure retires only the closed leg and preserves the active sibling', () => {
+  const active = { ...fibClosed, id: 'broker:P10', status: 'ACTIVE', brokerTicket: 22,
+    scalpEntry: { leg: 10 as const } };
+  const gate = createFibExitDisplayGate({ signals: [fibClosed, active], connection: fibConnection,
+    positions: [{ ticket: 22 }], asOf: 1796010324 });
+  assert.equal(gate.blocks(fibIdentity), false);
+  assert.equal(gate.blocks({ ...fibIdentity, leg: 25 }), true);
+  assert.equal(gate.blocks({ ...fibIdentity, leg: 10 }), false);
+});
+
+test('zone strategies keep distinct zones on the same engulfing candle', () => {
+  const signal = { ...fibClosed, tradeStyle: 'INTRADAY', zoneId: 'TJL1-1795757400-3666.68',
+    exitReason: 'FIB_ENGULFING' };
+  const gate = createFibExitDisplayGate({ signals: [signal], connection: fibConnection,
+    positions: [], asOf: 1796010324 });
+  assert.equal(gate.blocks({ ...signal, zoneId: 'TJL1-1795757400-3666.69' }), true);
+  assert.equal(gate.blocks({ ...signal, zoneId: 'TJL1-1795758300-3666.68' }), false);
+  assert.equal(gate.blocks({ ...fibIdentity, tradeStyle: 'INTRADAY' }), false);
+});
 
 test('matches a slipped MT5 direct fill to its chart setup', () => {
   const zoneId = 'TJL2-1792156500-4160.171200000001';

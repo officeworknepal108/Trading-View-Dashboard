@@ -6,8 +6,9 @@ import {
   type MarketTrend,
   type TradeLevels,
   type TradeTimeframe,
+  type TradeExitMetadata,
 } from './tradeLevels';
-import { detectEngulfingPatternAt, isZoneEligibleForEngulfingEntry, goldZoneMoveLimitPips, findZoneEngulfingPattern,
+import { createEngulfingPatternDetector, isZoneEligibleForEngulfingEntry, goldZoneMoveLimitPips, findZoneEngulfingPattern,
   type MarketStructureResult, type StructureCandle, type StructureLine, type StructureZone } from './marketStructure';
 import { buildGoldIntradayMtfHistoryRows } from './mtf';
 import { intradayPullbackSignalError, sameIntradayPullbackSetup } from './intradayPullback';
@@ -69,20 +70,21 @@ export function prepareGoldOpposingZones(
     : zoneTimeframe === 'H1' ? ['H1', 'M15', 'M30'] : [zoneTimeframe];
   const eligible = zones.filter(isZoneEligibleForEngulfingEntry);
   if (!eligible.length) return [];
-  const earliest = Math.min(...eligible.map(zone => Math.max(zone.startTime,
-    zone.activeFromTime ?? zone.startTime, zone.confirmationTime ?? zone.startTime)));
-  const patterns = routes.flatMap(timeframe => {
-    const source = candles[timeframe] ?? [];
-    return source.flatMap((candle, index) => {
-      if (candle.complete === false || candle.time < earliest) return [];
-      const pattern = detectEngulfingPatternAt(source, index);
-      return pattern ? [{ pattern, source, timeframe,
-        confirmedAt: candle.time + OPPOSING_CONFIRMATION_SECONDS[timeframe] }] : [];
-    });
-  });
   return eligible.map(zone => {
     const validFrom = Math.max(zone.startTime, zone.activeFromTime ?? zone.startTime,
       zone.confirmationTime ?? zone.startTime);
+    // Reference resets depend on the touched zone, so a shared list of
+    // patterns cannot decide confirmations for every opposing zone.
+    const patterns = routes.flatMap(timeframe => {
+      const source = candles[timeframe] ?? [];
+      const patternAt = createEngulfingPatternDetector(source, { zone });
+      return source.flatMap((candle, index) => {
+        if (candle.complete === false || candle.time < validFrom) return [];
+        const pattern = patternAt(index);
+        return pattern ? [{ pattern, source, timeframe,
+          confirmedAt: candle.time + OPPOSING_CONFIRMATION_SECONDS[timeframe] }] : [];
+      });
+    });
     let confirmedAt: number | undefined;
     let confirmation: typeof patterns[number] | undefined;
     for (const candidate of patterns) {
@@ -306,7 +308,7 @@ export function mt5ClosedReturnR(options: {
 }
 
 export type Mt5SignalStatus = 'QUEUED' | 'CLAIMED' | 'PLACED' | 'ACTIVE'
-  | 'RISK_FREE' | 'TP' | 'SL' | 'RF' | 'CANCELLED' | 'REJECTED' | 'EXPIRED' | 'SIMULATED';
+  | 'RISK_FREE' | 'TP' | 'SL' | 'RF' | 'CLOSED' | 'CANCELLED' | 'REJECTED' | 'EXPIRED' | 'SIMULATED';
 
 const MT5_PRE_EXECUTION_STATUSES = new Set<Mt5SignalStatus>(['QUEUED', 'CLAIMED', 'PLACED']);
 const MT5_TERMINAL_WITHOUT_RESULT_STATUSES = new Set<Mt5SignalStatus>([
@@ -534,6 +536,7 @@ export interface OpposingFibProfitZone {
   name?: string;
   engulfingConfirmedAt?: number;
   confirmationRoute?: 'MTF_CHOCH';
+  fibQualifications?: NonNullable<import('./tradeLevels').TradeExitMetadata['exitZone']>['fibQualifications'];
 }
 
 export type OpposingFibProfitSnapshot = { available: false; error: string } | {
@@ -557,7 +560,19 @@ export function opposingFibProfitZones(zones: readonly StructureZone[], timefram
     .map(zone => {
       const confirmation = confirmations.get(zone.id);
       const confirmedAt = confirmation?.opposingEngulfingConfirmedAt;
+      const fibQualifications: NonNullable<OpposingFibProfitZone['fibQualifications']> = [];
+      if (zone.fibStatus === 'a-plus' && zone.fibBand && zone.fibDeepInvalidatedAt === undefined)
+        fibQualifications.push({ source: 'structure', band: zone.fibBand, level50: zone.fibLevel50,
+          sourcePrice: zone.fibSourcePrice, zeroPrice: zone.fibZeroPrice });
+      if (zone.swingFibStatus === 'a-plus' && zone.swingFibBand)
+        fibQualifications.push({ source: 'swing', band: zone.swingFibBand });
+      if (zone.dayFibStatus === 'a-plus' && zone.dayFibBand)
+        fibQualifications.push({ source: 'day', band: zone.dayFibBand });
+      if (zone.h1SwingFibStatus === 'aligned' && zone.h1SwingFibBand)
+        fibQualifications.push({ source: 'h1Swing', band: zone.h1SwingFibBand,
+          sourcePrice: zone.h1SwingSourcePrice, zeroPrice: zone.h1SwingZeroPrice });
       return { id: zone.id, ...(zone.name ? { name: zone.name } : {}), timeframe, isBuy: zone.isBuy, bottom: zone.bottom, top: zone.top,
+        fibQualifications,
         ...(confirmedAt !== undefined && confirmedAt <= asOf ? { engulfingConfirmedAt: confirmedAt,
           ...(confirmation?.opposingConfirmationRoute ? { confirmationRoute: confirmation.opposingConfirmationRoute } : {}) } : {}) };
     });
@@ -787,7 +802,7 @@ export function updateIntradayZoneReleases(signals: Mt5StoredSignal[], candles: 
   const intraday = signals.filter(s => s.symbol === 'XAUUSD' && s.tradeStyle === 'INTRADAY' && s.intradayEntry);
   for (const signal of intraday) {
     if (signal.intradayLegReleasedAt !== undefined || !confirmedBrokerZoneEntry(signal)
-      || !['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(signal.status)) continue;
+      || !['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(signal.status)) continue;
     const entry = signal.executionPrice ?? signal.entry, stop = signal.initialStopLoss ?? signal.stopLoss;
     const sign = signal.direction === 'BUY' ? 1 : -1;
     const risk = sign * (entry - stop);
@@ -802,7 +817,7 @@ export function updateIntradayZoneReleases(signals: Mt5StoredSignal[], candles: 
     if (signal.intradayZoneReleasedAt !== undefined) continue;
     const peers = intraday.filter(s => mt5ConnectionMatches(signal, s) && sameIntradayPullbackSetup(signal, s));
     const filled = peers.filter(s => confirmedBrokerZoneEntry(s)
-      && ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(s.status));
+      && ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(s.status));
     if (!filled.length || peers.some(s => ['QUEUED', 'CLAIMED', 'PLACED'].includes(s.status))
       || filled.some(s => s.intradayLegReleasedAt === undefined)) continue;
     const release = Math.max(...filled.map(s => s.intradayLegReleasedAt!));
@@ -815,7 +830,7 @@ export function resetIntradayZone(zone: StructureZone, timeframe: TradeTimeframe
   signals: readonly Mt5StoredSignal[], candles: StructureCandle[]): StructureZone {
   const key = tradeZoneExecutionKey({ symbol: 'XAUUSD', zoneTimeframe: timeframe, zoneId: zone.id });
   const previous = signals.filter(s => s.tradeStyle === 'INTRADAY' && s.intradayEntry
-    && tradeZoneExecutionKey(s) === key && (['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(s.status)
+    && tradeZoneExecutionKey(s) === key && (['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(s.status)
       || s.intradayZoneReleasedAt !== undefined)).sort((a, b) => b.signalAt - a.signalAt)[0];
   const release = previous?.intradayZoneReleasedAt;
   if (release === undefined || !zone.active || zone.status !== 'valid') return zone;
@@ -863,7 +878,7 @@ export function abhiScalpSetupLimitReached(candidate: Mt5StoredSignal, signals: 
 /** Same-price strategy priority never suppresses the other planned Intraday leg. */
 export function enforceGoldEntryPolicy(signals: Mt5StoredSignal[], now: number): void {
   const live = ['CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'];
-  const accepted = signals.filter(s => live.includes(s.status) || s.tradeStyle === 'INTRADAY' && ['TP', 'SL', 'RF'].includes(s.status));
+  const accepted = signals.filter(s => live.includes(s.status) || s.tradeStyle === 'INTRADAY' && ['TP', 'SL', 'RF', 'CLOSED'].includes(s.status));
   const queued = signals.filter(s => s.status === 'QUEUED').sort((a, b) =>
     Number(b.tradeStyle === 'INTRADAY') - Number(a.tradeStyle === 'INTRADAY') || a.createdAt - b.createdAt);
   for (const signal of queued) {
@@ -881,7 +896,7 @@ export function enforceGoldEntryPolicy(signals: Mt5StoredSignal[], now: number):
   }
 }
 
-export interface Mt5StoredSignal extends Mt5SignalInput {
+export interface Mt5StoredSignal extends Mt5SignalInput, TradeExitMetadata {
   pullbackFallback?: 'SECOND_ONLY';
   /** Set only by the server scanner after all strategy and execution prechecks pass. */
   entryQualifiedAt?: number;
@@ -928,7 +943,7 @@ export function selectSecondOnlyPullback(signals: Mt5StoredSignal[], id: string,
       : s.scalpEntry?.referenceEntry === current.scalpEntry?.referenceEntry));
   if (current.scalpEntry?.version === 4 && peers.some(s=>scalpPullbackSignalError(s)))
     throw new Error('Invalid Abhi pullback geometry before minimum-lot allocation.');
-  if (peers.some(s => s.brokerTicket || s.executionPrice || s.openedAt || ['PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(s.status)))
+  if (peers.some(s => s.brokerTicket || s.executionPrice || s.openedAt || ['PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(s.status)))
     throw new Error('Cannot transfer setup risk after either entry has reached the broker.');
   if (peers.some(s => !['QUEUED', 'CLAIMED'].includes(s.status) && !(s.status === 'CANCELLED' && s.pullbackFallback === 'SECOND_ONLY')))
     throw new Error('Cannot change allocation after a rejected or uncertain submission.');
@@ -1144,6 +1159,7 @@ export interface Mt5AutomationStatus {
   };
   counts: Record<string, number>;
   recentSignals: Mt5StoredSignal[];
+  fibExitDisplaySignals?: import('./tradeOverlayIdentity').FibExitDisplaySignal[];
   missedEntries?: Mt5StoredSignal[];
 }
 

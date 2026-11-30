@@ -3,6 +3,8 @@ import type { Mt5SignalInput, Mt5StoredSignal } from './mt5Automation';
 import { scalpEntryRiskShare } from './mt5Automation';
 import type { StructureCandle } from './marketStructure';
 import type { TradeLevels, TradeTimeframe } from './tradeLevels';
+import { sanitizeTradeExitMetadata } from './tradeLevels';
+import type { FibExitDisplayGate, FibExitDisplayIdentity } from './tradeOverlayIdentity';
 import { entryTimeframeSeconds } from './intradayPullback';
 import { pullbackExpirySeconds } from './pullbackExpiry';
 import type { ScalpOneToOneChartFill } from './scalpOneToOne';
@@ -18,6 +20,7 @@ export interface PullbackChartLeg {
   outcome?: 'tp' | 'sl' | 'both';
 }
 export interface PullbackChartSetup {
+  zoneId?: string;
   abhi?: boolean;
   netReturnR?: number;
   secondOnly: boolean;
@@ -30,13 +33,30 @@ export interface PullbackChartSetup {
   memberIds: string[];
 }
 
+/** Presentation only: retire broker-closed legs without changing chart research/history. */
+export function retireFibExitedPullbackSetups(setups: readonly PullbackChartSetup[], gate: FibExitDisplayGate): PullbackChartSetup[] {
+  return setups.flatMap(setup => {
+    const identity: FibExitDisplayIdentity = { id: setup.id, setupId: setup.setupId, zoneId: setup.zoneId,
+      symbol: setup.symbol, tradeStyle: setup.style, signalAt: setup.trade.signal.time,
+      signalTimeframe: setup.trade.signal.timeframe, direction: setup.trade.signal.direction };
+    if (gate.blocks(identity)) return [];
+    const legs = setup.legs.filter(leg => !gate.blocks({ ...identity, leg: leg.leg }));
+    if (!legs.length) return [];
+    if (legs.length === setup.legs.length) return [setup];
+    const first = legs.find(leg => leg.filled) ?? legs[0];
+    return [{ ...setup, legs, markerTime: first.filledAt,
+      trade: { ...setup.trade, entry: first.entry, takeProfit: first.takeProfit ?? setup.trade.takeProfit,
+        filledAt: first.filledAt, riskPips: first.riskPips } }];
+  });
+}
+
 export function chartSignalFromRecord(record: JournalTradeRecord): PullbackTableSignal | undefined {
   if (!(record.scalpEntry || record.intradayEntry) || record.signalAt === undefined) return;
   const seconds = entryTimeframeSeconds(record.signalTimeframe);
-  const closed = record.result === 'tp' || record.result === 'sl';
+  const closed = record.result === 'tp' || record.result === 'sl' || record.result === 'closed';
   const simulated = !(record.mt5Managed || record.brokerTicket !== undefined);
-  return { id: record.id, setupId: record.setupId, symbol: record.symbol ?? 'XAUUSD',
-    source: record.source, tradeStyle: record.tradeStyle, zoneName: record.zoneName, brokerTicket: record.brokerTicket,
+  return { ...sanitizeTradeExitMetadata(record), id: record.id, setupId: record.setupId, symbol: record.symbol ?? 'XAUUSD',
+    source: record.source, tradeStyle: record.tradeStyle, zoneName: record.zoneName, zoneId: record.zoneId, brokerTicket: record.brokerTicket,
     zoneTimeframe: record.zoneTimeframe, signalTimeframe: record.signalTimeframe,
     signalAt: record.signalAt, calculatedAt: record.signalAt + seconds,
     direction: record.direction === 'bullish' ? 'BUY' : 'SELL', orderType: 'LIMIT',
@@ -44,7 +64,7 @@ export function chartSignalFromRecord(record: JournalTradeRecord): PullbackTable
     takeProfit: record.takeProfit, riskFree: record.takeProfit, rewardRisk: record.rewardRisk,
     riskPips: record.riskPips, expiresAt: record.signalAt + seconds + pullbackExpirySeconds((record.scalpEntry ?? record.intradayEntry)!.version, seconds),
     scalpEntry: record.scalpEntry, intradayEntry: record.intradayEntry, pullbackFallback: record.pullbackFallback,
-    status: closed ? record.result === 'tp' ? 'TP' : 'SL' : 'ACTIVE',
+    status: closed ? record.result === 'closed' ? 'CLOSED' : record.result === 'tp' ? 'TP' : 'SL' : 'ACTIVE',
     openedAt: record.openedAt, closedAt: closed ? record.completedAt : undefined,
     createdAt: record.signalAt + seconds, updatedAt: record.completedAt,
     preview: simulated, simulatedFill: simulated && record.openedAt !== undefined,
@@ -145,7 +165,7 @@ export function buildPullbackChartSetups(options: {
       memberIds: entries.flatMap(s => [s.id, s.setupId,
         s.brokerTicket === undefined ? undefined : `MT5:${s.brokerTicket}`,
         s.brokerPosition === undefined ? undefined : `MT5:${s.brokerPosition}`].filter((id): id is string => !!id)),
-      setupId: base.setupId, legs: states, chartTimeframe: base.signalTimeframe, zoneTimeframe: base.zoneTimeframe,
+      setupId: base.setupId, zoneId: base.zoneId, legs: states, chartTimeframe: base.signalTimeframe, zoneTimeframe: base.zoneTimeframe,
       referenceOnly: !filled.length, chartFilled: !!filled.length, alwaysVisible: running && (abhi || !exits.length),
       drawing: (abhi ? exits.length < filled.length || !filled.length || states.some(s=>!s.filled&&!s.expired&&asOf<base.expiresAt) : !exits.length) && (brokerRunning || !states.some(s => s.historyUncertain)
         && (running || !filled.length && asOf < base.expiresAt && states.some(s => !s.expired))),

@@ -1524,6 +1524,7 @@ def manage_opposing_fib_profit(status_payload: dict[str, Any], state: dict[str, 
         plan = prior if prior and prior.get('progressConfirmed') else {
             'originalVolume': volume, 'closeVolume': close_volume, 'targetRemaining': round(volume - close_volume, 8),
             'zoneId': zone.get('id'), 'zoneTimeframe': zone.get('timeframe'), 'zoneName': zone.get('name'),
+            'exitZone': {key: zone[key] for key in ('id', 'name', 'timeframe', 'bottom', 'top', 'fibQualifications') if key in zone},
             'originalSL': float(position.sl), 'originalTP': float(position.tp)}
         if full_exit:
             plan = {**plan, 'targetRemaining': 0.0, 'phase': 'engulfing',
@@ -1562,9 +1563,10 @@ def manage_opposing_fib_profit(status_payload: dict[str, Any], state: dict[str, 
         print(f"FIB PROFIT: position {position.ticket}; requested close {close_volume:g} of {volume:g} lots at opposing {zone.get('timeframe')} zone; original SL/TP unchanged.")
 
 
-def closed_result(record: dict[str, Any], was_risk_free: bool) -> str:
+def closed_result(record: dict[str, Any], was_risk_free: bool, deals: Any = None) -> str:
     position_ticket = int(record.get("brokerPosition") or record.get("brokerTicket") or 0)
-    deals = mt5.history_deals_get(position=position_ticket) or []
+    if deals is None:
+        deals = mt5.history_deals_get(position=position_ticket) or []
     exits = [deal for deal in deals if deal.entry == mt5.DEAL_ENTRY_OUT]
     if exits:
         last = exits[-1]
@@ -1572,7 +1574,8 @@ def closed_result(record: dict[str, Any], was_risk_free: bool) -> str:
             return "TP"
         if last.reason == mt5.DEAL_REASON_SL:
             return "RF" if was_risk_free else "SL"
-        return "TP" if sum(float(deal.profit) for deal in exits) > 0 else ("RF" if was_risk_free else "SL")
+        # Profit/loss is an outcome, not evidence that a TP/SL order fired.
+        return "CLOSED"
     return "RF" if was_risk_free else "CANCELLED"
 
 
@@ -1581,15 +1584,47 @@ def closed_trade_details(record: dict[str, Any], was_risk_free: bool) -> dict[st
     deals = mt5.history_deals_get(position=position_ticket) or []
     exits = [deal for deal in deals if deal.entry == mt5.DEAL_ENTRY_OUT]
     details: dict[str, Any] = {
-        "status": closed_result(record, was_risk_free),
+        "status": closed_result(record, was_risk_free, deals),
         "closedAt": int(time.time()),
     }
     if exits:
+        last = exits[-1]
+        comment = str(getattr(last, 'comment', ''))
+        if last.reason == mt5.DEAL_REASON_TP:
+            reason = 'TP'
+        elif last.reason == mt5.DEAL_REASON_SL:
+            reason = 'SL'
+        elif 'kb fib engulf exit' in comment.lower():
+            reason = 'FIB_ENGULFING'
+        elif 'kb fib80 profit' in comment.lower():
+            reason = 'FIB_TOUCH'
+        elif last.reason in {getattr(mt5, name, -100) for name in ('DEAL_REASON_CLIENT', 'DEAL_REASON_MOBILE', 'DEAL_REASON_WEB')}:
+            reason = 'MANUAL'
+        else:
+            reason = 'OTHER'
+        details.update(exitReason=reason, brokerExitReason=int(last.reason), exitComment=comment)
         details["closePrice"] = float(exits[-1].price)
+        # Net cash includes entry-side fees as well as every partial/final exit.
         details["realizedProfit"] = sum(
-            float(deal.profit) + float(deal.swap) + float(deal.commission)
-            for deal in exits
+            sum(float(getattr(deal, field, 0)) for field in ('profit', 'swap', 'commission', 'fee'))
+            for deal in deals
         )
+        cash = details['realizedProfit']
+        details['exitOutcome'] = 'profit' if cash > .005 else 'loss' if cash < -.005 else 'breakeven'
+        exit_volume = sum(float(getattr(deal, 'volume', 0)) for deal in exits)
+        if exit_volume > 0:
+            details['exitAveragePrice'] = sum(float(deal.price) * float(deal.volume) for deal in exits) / exit_volume
+        if abs(cash) <= .005:
+            details['realizedReturnR'] = 0.0
+        if reason in ('FIB_TOUCH', 'FIB_ENGULFING'):
+            try:
+                saved = json.loads(FIB_PROFIT_FILE.read_text(encoding='utf-8'))
+                match = next((row for row in saved.values() if int(row.get('ticket') or 0) == position_ticket), None)
+                if match:
+                    details['exitZone'] = match.get('exitZone') or {
+                        'id': match.get('zoneId'), 'name': match.get('zoneName'), 'timeframe': match.get('zoneTimeframe')}
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass  # Keep a verified broker exit even when optional zone metadata is unavailable.
         if pullback_entry(record):
             entries = [deal for deal in deals if deal.entry == mt5.DEAL_ENTRY_IN]
             total_volume = sum(float(deal.volume) for deal in entries)
@@ -1600,6 +1635,15 @@ def closed_trade_details(record: dict[str, Any], was_risk_free: bool) -> dict[st
                 # timestamps. The dashboard compares these values against UTC.
                 details['openedAt'] = int(min(deal.time for deal in entries)) - BROKER_TIME_OFFSET
                 details['closedAt'] = int(max(deal.time for deal in exits)) - BROKER_TIME_OFFSET
+                try:
+                    risk_cash = mt5.order_calc_profit(
+                        mt5.ORDER_TYPE_BUY if record.get('direction') == 'BUY' else mt5.ORDER_TYPE_SELL,
+                        record.get('brokerSymbol') or record.get('symbol') or 'XAUUSD', total_volume,
+                        details['executionPrice'], float(record.get('initialStopLoss') or record['stopLoss']))
+                    if risk_cash is not None and math.isfinite(float(risk_cash)) and abs(float(risk_cash)) > 0:
+                        details['realizedReturnR'] = cash / abs(float(risk_cash))
+                except (KeyError, TypeError, ValueError, RuntimeError):
+                    pass  # Preserve broker cash when its optional cash-risk calculation is unavailable.
     return details
 
 
@@ -1633,7 +1677,7 @@ def scalp_pending_sibling_finished(record: dict[str, Any], other: dict[str, Any]
         return (other.get('status') == 'SL' and other.get('scalpEntry', {}).get('version') == 4
                 and other.get('scalpEntry', {}).get('setupKey') == meta.get('setupKey')
                 and other.get('stopLoss') == record.get('stopLoss'))
-    return other.get('status') in {'TP', 'SL', 'RF'}
+    return other.get('status') in {'TP', 'SL', 'RF', 'CLOSED'}
 
 
 def manage_open_signals(
@@ -1719,7 +1763,7 @@ def manage_open_signals(
                 update_status(signal_id, 'CANCELLED', message='Intraday disabled; unfilled order cancelled.')
             elif pullback_cancel:
                 update_status(signal_id, 'CANCELLED', message=pullback_cancel)
-        if status in {"TP", "SL", "RF", "CANCELLED", "REJECTED", "EXPIRED", "SIMULATED"}:
+        if status in {"TP", "SL", "RF", "CLOSED", "CANCELLED", "REJECTED", "EXPIRED", "SIMULATED"}:
             state.pop(signal_id, None)
             continue
         if status == "PLACED":

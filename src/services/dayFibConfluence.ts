@@ -1,7 +1,7 @@
 import type { SeriesMarker, UTCTimestamp } from 'lightweight-charts';
 import {
   classifyMoveFibZone,
-  detectEngulfingPatternAt,
+  createEngulfingPatternDetector,
   type EngulfingDirection,
   type FibBand,
   type StructureCandle,
@@ -65,11 +65,12 @@ export function applyDayFibConfluence(
       zone.confirmationTime ?? zone.startTime,
     );
 
+    const patternAt = createEngulfingPatternDetector(candles, { zone, validFrom }, type4MaxCandles);
     for (let endIndex = 1; endIndex < candles.length; endIndex += 1) {
       const finalCandle = candles[endIndex];
       if (finalCandle.complete === false || finalCandle.time < validFrom || finalCandle.time > asOf
         || nepalDayStartUtc(finalCandle.time) !== nepalDayStartUtc(asOf)) continue;
-      const pattern = detectEngulfingPatternAt(candles, endIndex, type4MaxCandles);
+      const pattern = patternAt(endIndex);
       if (!pattern || pattern.direction !== requiredDirection) continue;
       const touchesZone = candles
         .slice(pattern.startIndex, pattern.endIndex + 1)

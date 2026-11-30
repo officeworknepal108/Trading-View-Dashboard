@@ -1,11 +1,12 @@
 import type { TradeTimeframe } from './tradeLevels';
+import { tradeExitLabel, type TradeExitMetadata } from './tradeLevels';
 import type { TelegramTradeNumber } from './telegramTradeNumbers';
 import type { SentTelegramAlerts } from './telegramTradeNumbers';
 
 export type AbhiEntryStatus = 'open' | 'waiting' | 'expired' | 'skipped' | 'uncertain' | 'tp' | 'sl';
-export interface TelegramTradeAlert {
+export interface TelegramTradeAlert extends TradeExitMetadata {
   id: string; tradeKey?: string;
-  kind: 'pending' | 'cancelled' | 'entry' | 'entry2' | 'leg-result' | 'rf' | 'tp' | 'sl';
+  kind: 'pending' | 'cancelled' | 'entry' | 'entry2' | 'leg-result' | 'rf' | 'tp' | 'sl' | 'closed';
   legResult?: { leg: 10 | 25; outcome: 'tp' | 'sl' };
   chartSetup?: boolean;
   pullback?: { firstEntry: number; firstRiskPips: number; secondEntry: number; secondRiskPips: number; secondOnly: boolean;
@@ -87,6 +88,7 @@ function formatAbhiMessage(alert: TelegramTradeAlert, number: TelegramTradeNumbe
 }
 
 export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber): string {
+  if (alert.kind === 'closed') return `${alert.symbol} ${alert.direction}\n${tradeExitLabel({ ...alert, status: 'CLOSED' })}\nExit: ${price(alert.exitPrice ?? alert.closePrice ?? alert.entry)}`;
   const abhi = formatAbhiMessage(alert, number);
   if (abhi !== undefined) return abhi;
   if (alert.kind === 'entry2' && alert.pullback) return `2nd Entry: ${price(alert.pullback.secondEntry)} ✓ Filled${alert.pullback.abhi ? ` · TP: ${price(alert.pullback.secondTarget!)} · 60% setup risk` : ''}`;
@@ -141,8 +143,8 @@ export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: Te
 }
 
 export interface DailyTradeCounts { date: string; total: number; wins: number; losses: number; riskFree: number;
-  open?: number; netR?: number; missingR?: number;
-  strategies?: Record<string, { total: number; wins: number; losses: number; riskFree: number; open: number; netR?: number; missingR?: number }> }
+  open?: number; netR?: number; missingR?: number; otherClosed?: number;
+  strategies?: Record<string, { total: number; wins: number; losses: number; riskFree: number; open: number; netR?: number; missingR?: number; otherClosed?: number }> }
 
 export function countTelegramSetups(sent: SentTelegramAlerts, now: number): DailyTradeCounts {
   const day = previousNepalDay(now);
@@ -163,7 +165,10 @@ export function countTelegramSetups(sent: SentTelegramAlerts, now: number): Dail
     // Preserve the existing entry-day grouping and day-end result cutoff.
     const result = (state.closedAt ?? Infinity) < day.end ? state.result : undefined;
     const category = result === 'tp' ? 'wins' : result === 'sl' ? 'losses' : 'open';
-    row[category]++; summary[category]!++;
+    if (result === 'closed') {
+      row.otherClosed = (row.otherClosed ?? 0) + 1;
+      summary.otherClosed = (summary.otherClosed ?? 0) + 1;
+    } else { row[category]++; summary[category]!++; }
     if (result) {
       if (Number.isFinite(state.returnR)) { row.netR! += state.returnR!; summary.netR! += state.returnR!; }
       else { row.missingR!++; summary.missingR!++; }
@@ -187,14 +192,15 @@ export function countDailyTrades(signals: readonly {
   const unique = new Map<number, typeof signals[number]>();
   for (const signal of signals) {
     const ticket = signal.brokerPosition || signal.brokerTicket;
-    if (signal.account !== account || signal.server !== server || !ticket || !['TP', 'SL', 'RF'].includes(signal.status)
+    if (signal.account !== account || signal.server !== server || !ticket || !['TP', 'SL', 'RF', 'CLOSED'].includes(signal.status)
       || signal.closedAt === undefined || signal.closedAt < day.start || signal.closedAt >= day.end) continue;
     const prior = unique.get(ticket);
     if (!prior || prior.updatedAt < signal.updatedAt) unique.set(ticket, signal);
   }
   const rows = [...unique.values()];
   return { date: day.date, total: rows.length, wins: rows.filter(row => row.status === 'TP').length,
-    losses: rows.filter(row => row.status === 'SL').length, riskFree: rows.filter(row => row.status === 'RF').length };
+    losses: rows.filter(row => row.status === 'SL').length, riskFree: rows.filter(row => row.status === 'RF').length,
+    ...(rows.some(row => row.status === 'CLOSED') ? { otherClosed: rows.filter(row => row.status === 'CLOSED').length } : {}) };
 }
 
 function summaryR(value = 0, missing = 0, closed = 0): string {
@@ -209,13 +215,15 @@ export function formatDailyTradeSummary(summary: DailyTradeCounts): string {
   if (summary.strategies) return [`📊 DAILY SUMMARY · ${date}`, '', `Total trades: ${summary.total}`,
     `🟢 TP: ${summary.wins}`, `🔴 SL: ${summary.losses}`, `⏳ Open: ${summary.open ?? 0}`,
     ...(summary.riskFree ? [`🟡 Risk-free: ${summary.riskFree}`] : []),
+    ...(summary.otherClosed ? [`Other exits: ${summary.otherClosed}`] : []),
     `📈 Total R: ${summaryR(summary.netR, summary.missingR, summary.wins + summary.losses)}`,
     ...Object.entries(summary.strategies).flatMap(([style, row]) => ['', style === 'SCALP_1_1' ? 'SCALP 1:1' : style,
-      `Trades: ${row.total} · TP: ${row.wins} · SL: ${row.losses} · Open: ${row.open}${row.riskFree ? ` · RF: ${row.riskFree}` : ''}`,
+      `Trades: ${row.total} · TP: ${row.wins} · SL: ${row.losses} · Open: ${row.open}${row.riskFree ? ` · RF: ${row.riskFree}` : ''}${row.otherClosed ? ` · Other exits: ${row.otherClosed}` : ''}`,
       `Result: ${summaryR(row.netR, row.missingR, row.wins + row.losses)}`]), '',
     'R results before costs · Nepal time'].join('\n');
   return [`DAILY TRADE SUMMARY — ${date}`, '', `Total trades: ${summary.total}`,
-    `✅ Wins: ${summary.wins}`, `❌ Losses: ${summary.losses}`, `🟡 Risk-free: ${summary.riskFree}`].join('\n');
+    `✅ Wins: ${summary.wins}`, `❌ Losses: ${summary.losses}`, `🟡 Risk-free: ${summary.riskFree}`,
+    ...(summary.otherClosed ? [`Other exits: ${summary.otherClosed}`] : [])].join('\n');
 }
 
 export function telegramDemoMessages(): string[] {

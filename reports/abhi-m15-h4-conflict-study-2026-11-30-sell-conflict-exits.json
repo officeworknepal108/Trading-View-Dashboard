@@ -1,0 +1,1432 @@
+{
+  "condition": "H4 bearish at signal; completed M15 structural trend bullish at engulfing confirmation; SELL under current Abhi rules",
+  "period": "2026-10-07 through 2026-11-25",
+  "summaries": [
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setups": 18,
+      "filledLegs": 30,
+      "wins": 11,
+      "losses": 7,
+      "tp": 12,
+      "sl": 9,
+      "fib": 9,
+      "net": 143.4376000000034,
+      "reasons": {
+        "TP": {
+          "count": 12,
+          "cash": 251.89000000000487
+        },
+        "Fib full: lot split unavailable": {
+          "count": 9,
+          "cash": 62.8175999999994
+        },
+        "SL": {
+          "count": 9,
+          "cash": -158.04000000000087
+        }
+      }
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setups": 18,
+      "filledLegs": 30,
+      "wins": 10,
+      "losses": 8,
+      "tp": 12,
+      "sl": 10,
+      "fib": 8,
+      "net": 119.01760000000333,
+      "reasons": {
+        "TP": {
+          "count": 12,
+          "cash": 251.89000000000487
+        },
+        "Fib full: lot split unavailable": {
+          "count": 8,
+          "cash": 61.1975999999986
+        },
+        "SL": {
+          "count": 10,
+          "cash": -180.84000000000015
+        }
+      }
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setups": 18,
+      "filledLegs": 30,
+      "wins": 11,
+      "losses": 5,
+      "tp": 12,
+      "sl": 9,
+      "fib": 9,
+      "net": 156.6676000000034,
+      "reasons": {
+        "TP": {
+          "count": 12,
+          "cash": 251.89000000000487
+        },
+        "Fib full: lot split unavailable": {
+          "count": 9,
+          "cash": 62.8175999999994
+        },
+        "SL": {
+          "count": 9,
+          "cash": -158.04000000000087
+        }
+      }
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setups": 18,
+      "filledLegs": 30,
+      "wins": 10,
+      "losses": 6,
+      "tp": 12,
+      "sl": 10,
+      "fib": 8,
+      "net": 132.24760000000333,
+      "reasons": {
+        "TP": {
+          "count": 12,
+          "cash": 251.89000000000487
+        },
+        "Fib full: lot split unavailable": {
+          "count": 8,
+          "cash": 61.1975999999986
+        },
+        "SL": {
+          "count": 10,
+          "cash": -180.84000000000015
+        }
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 10,
+      "entry": 4147.61,
+      "SL": 4157.97,
+      "TP": 4134.64,
+      "finalExit": "TP",
+      "cash": 36.65999999999934
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 25,
+      "entry": 4148.19,
+      "SL": 4157.97,
+      "TP": 4135.94,
+      "finalExit": "TP",
+      "cash": 36.65999999999934
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 10,
+      "entry": 4168.64,
+      "SL": 4176.13,
+      "TP": 4159.26,
+      "finalExit": "TP",
+      "cash": 34.70000000000066
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 25,
+      "entry": 4169.1,
+      "SL": 4176.13,
+      "TP": 4160.3,
+      "finalExit": "TP",
+      "cash": 34.70000000000066
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-15 10:00:00",
+      "leg": 25,
+      "entry": 4149.24,
+      "SL": 4164.79,
+      "TP": 4129.78,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": -0.54
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 10,
+      "entry": 4142.67,
+      "SL": 4150.45,
+      "TP": 4132.94,
+      "finalExit": "TP",
+      "cash": 36.13000000000277
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 25,
+      "entry": 4143.14,
+      "SL": 4150.45,
+      "TP": 4133.98,
+      "finalExit": "TP",
+      "cash": 36.13000000000277
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 10,
+      "entry": 4170.59,
+      "SL": 4180.66,
+      "TP": 4157.98,
+      "finalExit": "TP",
+      "cash": 35.84000000000145
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 25,
+      "entry": 4171.05,
+      "SL": 4180.66,
+      "TP": 4159.03,
+      "finalExit": "TP",
+      "cash": 35.84000000000145
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 10,
+      "entry": 4151.23,
+      "SL": 4163.74,
+      "TP": 4135.58,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 0.8100000000008003
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 25,
+      "entry": 4152.34,
+      "SL": 4163.74,
+      "TP": 4138.07,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 0.8100000000008003
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 10,
+      "entry": 4184.24,
+      "SL": 4192.84,
+      "TP": 4173.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 28.482199999999864
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 25,
+      "entry": 4184.79,
+      "SL": 4192.84,
+      "TP": 4174.72,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 28.482199999999864
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 19:30:00",
+      "leg": 25,
+      "entry": 4168.98,
+      "SL": 4184.52,
+      "TP": 4149.53,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": -0.54
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 10,
+      "entry": 4167.81,
+      "SL": 4181.18,
+      "TP": 4151.07,
+      "finalExit": "SL",
+      "cash": -26.52999999999978
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 25,
+      "entry": 4168.56,
+      "SL": 4181.18,
+      "TP": 4152.77,
+      "finalExit": "SL",
+      "cash": -26.52999999999978
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-19 09:00:00",
+      "leg": 25,
+      "entry": 4173.46,
+      "SL": 4187.64,
+      "TP": 4155.72,
+      "finalExit": "SL",
+      "cash": -28.900000000000585
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-20 21:30:00",
+      "leg": 10,
+      "entry": 4143.56,
+      "SL": 4158.52,
+      "TP": 4124.83,
+      "finalExit": "TP",
+      "cash": 18.460000000000473
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 10,
+      "entry": 4121.53,
+      "SL": 4131.16,
+      "TP": 4109.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.131799999998693
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 25,
+      "entry": 4122.14,
+      "SL": 4131.16,
+      "TP": 4110.86,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.131799999998693
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-10-29 03:00:00",
+      "leg": 25,
+      "entry": 4060.36,
+      "SL": 4085.76,
+      "TP": 4028.61,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 23.693600000000043
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 07:30:00",
+      "leg": 25,
+      "entry": 3949.84,
+      "SL": 3967.83,
+      "TP": 3927.34,
+      "finalExit": "TP",
+      "cash": 44.46
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 10,
+      "entry": 4043.02,
+      "SL": 4051.59,
+      "TP": 4032.3,
+      "finalExit": "TP",
+      "cash": 39.97000000000018
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 25,
+      "entry": 4043.52,
+      "SL": 4051.59,
+      "TP": 4033.41,
+      "finalExit": "TP",
+      "cash": 39.97000000000018
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 10,
+      "entry": 4041.84,
+      "SL": 4054.28,
+      "TP": 4026.28,
+      "finalExit": "SL",
+      "cash": -36.75000000000006
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 25,
+      "entry": 4042.53,
+      "SL": 4054.28,
+      "TP": 4027.82,
+      "finalExit": "SL",
+      "cash": -36.75000000000006
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 10,
+      "entry": 4061.22,
+      "SL": 4069.21,
+      "TP": 4051.21,
+      "finalExit": "SL",
+      "cash": -39.4700000000008
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 25,
+      "entry": 4061.83,
+      "SL": 4069.21,
+      "TP": 4052.59,
+      "finalExit": "SL",
+      "cash": -39.4700000000008
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 10,
+      "entry": 3619.21,
+      "SL": 3634.66,
+      "TP": 3599.89,
+      "finalExit": "SL",
+      "cash": -30.169999999999657
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 27,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 25,
+      "entry": 3620.48,
+      "SL": 3634.66,
+      "TP": 3602.74,
+      "finalExit": "SL",
+      "cash": -30.169999999999657
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 10,
+      "entry": 4147.61,
+      "SL": 4157.97,
+      "TP": 4134.64,
+      "finalExit": "TP",
+      "cash": 36.65999999999934
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 25,
+      "entry": 4148.19,
+      "SL": 4157.97,
+      "TP": 4135.94,
+      "finalExit": "TP",
+      "cash": 36.65999999999934
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 10,
+      "entry": 4168.64,
+      "SL": 4176.13,
+      "TP": 4159.26,
+      "finalExit": "TP",
+      "cash": 34.70000000000066
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 25,
+      "entry": 4169.1,
+      "SL": 4176.13,
+      "TP": 4160.3,
+      "finalExit": "TP",
+      "cash": 34.70000000000066
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-15 10:00:00",
+      "leg": 25,
+      "entry": 4149.24,
+      "SL": 4164.79,
+      "TP": 4129.78,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": -0.54
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 10,
+      "entry": 4142.67,
+      "SL": 4150.45,
+      "TP": 4132.94,
+      "finalExit": "TP",
+      "cash": 36.13000000000277
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 25,
+      "entry": 4143.14,
+      "SL": 4150.45,
+      "TP": 4133.98,
+      "finalExit": "TP",
+      "cash": 36.13000000000277
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 10,
+      "entry": 4170.59,
+      "SL": 4180.66,
+      "TP": 4157.98,
+      "finalExit": "TP",
+      "cash": 35.84000000000145
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 25,
+      "entry": 4171.05,
+      "SL": 4180.66,
+      "TP": 4159.03,
+      "finalExit": "TP",
+      "cash": 35.84000000000145
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 10,
+      "entry": 4151.23,
+      "SL": 4163.74,
+      "TP": 4135.58,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": -23.60999999999927
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 25,
+      "entry": 4152.34,
+      "SL": 4163.74,
+      "TP": 4138.07,
+      "finalExit": "SL",
+      "cash": -23.60999999999927
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 10,
+      "entry": 4184.24,
+      "SL": 4192.84,
+      "TP": 4173.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 28.482199999999864
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 25,
+      "entry": 4184.79,
+      "SL": 4192.84,
+      "TP": 4174.72,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 28.482199999999864
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-16 19:30:00",
+      "leg": 25,
+      "entry": 4168.98,
+      "SL": 4184.52,
+      "TP": 4149.53,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": -0.54
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 10,
+      "entry": 4167.81,
+      "SL": 4181.18,
+      "TP": 4151.07,
+      "finalExit": "SL",
+      "cash": -26.52999999999978
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 25,
+      "entry": 4168.56,
+      "SL": 4181.18,
+      "TP": 4152.77,
+      "finalExit": "SL",
+      "cash": -26.52999999999978
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-19 09:00:00",
+      "leg": 25,
+      "entry": 4173.46,
+      "SL": 4187.64,
+      "TP": 4155.72,
+      "finalExit": "SL",
+      "cash": -28.900000000000585
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-20 21:30:00",
+      "leg": 10,
+      "entry": 4143.56,
+      "SL": 4158.52,
+      "TP": 4124.83,
+      "finalExit": "TP",
+      "cash": 18.460000000000473
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 10,
+      "entry": 4121.53,
+      "SL": 4131.16,
+      "TP": 4109.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.131799999998693
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 25,
+      "entry": 4122.14,
+      "SL": 4131.16,
+      "TP": 4110.86,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.131799999998693
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-10-29 03:00:00",
+      "leg": 25,
+      "entry": 4060.36,
+      "SL": 4085.76,
+      "TP": 4028.61,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 23.693600000000043
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 07:30:00",
+      "leg": 25,
+      "entry": 3949.84,
+      "SL": 3967.83,
+      "TP": 3927.34,
+      "finalExit": "TP",
+      "cash": 44.46
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 10,
+      "entry": 4043.02,
+      "SL": 4051.59,
+      "TP": 4032.3,
+      "finalExit": "TP",
+      "cash": 39.97000000000018
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 25,
+      "entry": 4043.52,
+      "SL": 4051.59,
+      "TP": 4033.41,
+      "finalExit": "TP",
+      "cash": 39.97000000000018
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 10,
+      "entry": 4041.84,
+      "SL": 4054.28,
+      "TP": 4026.28,
+      "finalExit": "SL",
+      "cash": -36.75000000000006
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 25,
+      "entry": 4042.53,
+      "SL": 4054.28,
+      "TP": 4027.82,
+      "finalExit": "SL",
+      "cash": -36.75000000000006
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 10,
+      "entry": 4061.22,
+      "SL": 4069.21,
+      "TP": 4051.21,
+      "finalExit": "SL",
+      "cash": -39.4700000000008
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 25,
+      "entry": 4061.83,
+      "SL": 4069.21,
+      "TP": 4052.59,
+      "finalExit": "SL",
+      "cash": -39.4700000000008
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 10,
+      "entry": 3619.21,
+      "SL": 3634.66,
+      "TP": 3599.89,
+      "finalExit": "SL",
+      "cash": -30.169999999999657
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 27,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 25,
+      "entry": 3620.48,
+      "SL": 3634.66,
+      "TP": 3602.74,
+      "finalExit": "SL",
+      "cash": -30.169999999999657
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 10,
+      "entry": 4147.61,
+      "SL": 4157.97,
+      "TP": 4134.64,
+      "finalExit": "TP",
+      "cash": 37.469999999999345
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 25,
+      "entry": 4148.19,
+      "SL": 4157.97,
+      "TP": 4135.94,
+      "finalExit": "TP",
+      "cash": 37.469999999999345
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 10,
+      "entry": 4168.64,
+      "SL": 4176.13,
+      "TP": 4159.26,
+      "finalExit": "TP",
+      "cash": 35.780000000000655
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 25,
+      "entry": 4169.1,
+      "SL": 4176.13,
+      "TP": 4160.3,
+      "finalExit": "TP",
+      "cash": 35.780000000000655
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-15 10:00:00",
+      "leg": 25,
+      "entry": 4149.24,
+      "SL": 4164.79,
+      "TP": 4129.78,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 0
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 10,
+      "entry": 4142.67,
+      "SL": 4150.45,
+      "TP": 4132.94,
+      "finalExit": "TP",
+      "cash": 37.210000000002765
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 25,
+      "entry": 4143.14,
+      "SL": 4150.45,
+      "TP": 4133.98,
+      "finalExit": "TP",
+      "cash": 37.210000000002765
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 10,
+      "entry": 4170.59,
+      "SL": 4180.66,
+      "TP": 4157.98,
+      "finalExit": "TP",
+      "cash": 36.650000000001455
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 25,
+      "entry": 4171.05,
+      "SL": 4180.66,
+      "TP": 4159.03,
+      "finalExit": "TP",
+      "cash": 36.650000000001455
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 10,
+      "entry": 4151.23,
+      "SL": 4163.74,
+      "TP": 4135.58,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 1.6200000000008004
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 25,
+      "entry": 4152.34,
+      "SL": 4163.74,
+      "TP": 4138.07,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 1.6200000000008004
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 10,
+      "entry": 4184.24,
+      "SL": 4192.84,
+      "TP": 4173.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 29.292199999999866
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 25,
+      "entry": 4184.79,
+      "SL": 4192.84,
+      "TP": 4174.72,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 29.292199999999866
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 19:30:00",
+      "leg": 25,
+      "entry": 4168.98,
+      "SL": 4184.52,
+      "TP": 4149.53,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 0
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 10,
+      "entry": 4167.81,
+      "SL": 4181.18,
+      "TP": 4151.07,
+      "finalExit": "SL",
+      "cash": -25.98999999999978
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 25,
+      "entry": 4168.56,
+      "SL": 4181.18,
+      "TP": 4152.77,
+      "finalExit": "SL",
+      "cash": -25.98999999999978
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-19 09:00:00",
+      "leg": 25,
+      "entry": 4173.46,
+      "SL": 4187.64,
+      "TP": 4155.72,
+      "finalExit": "SL",
+      "cash": -28.360000000000586
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-20 21:30:00",
+      "leg": 10,
+      "entry": 4143.56,
+      "SL": 4158.52,
+      "TP": 4124.83,
+      "finalExit": "TP",
+      "cash": 18.730000000000473
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 10,
+      "entry": 4121.53,
+      "SL": 4131.16,
+      "TP": 4109.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.941799999998693
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 25,
+      "entry": 4122.14,
+      "SL": 4131.16,
+      "TP": 4110.86,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.941799999998693
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-10-29 03:00:00",
+      "leg": 25,
+      "entry": 4060.36,
+      "SL": 4085.76,
+      "TP": 4028.61,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 23.963600000000042
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 07:30:00",
+      "leg": 25,
+      "entry": 3949.84,
+      "SL": 3967.83,
+      "TP": 3927.34,
+      "finalExit": "TP",
+      "cash": 45
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 10,
+      "entry": 4043.02,
+      "SL": 4051.59,
+      "TP": 4032.3,
+      "finalExit": "TP",
+      "cash": 41.05000000000018
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 25,
+      "entry": 4043.52,
+      "SL": 4051.59,
+      "TP": 4033.41,
+      "finalExit": "TP",
+      "cash": 41.05000000000018
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 10,
+      "entry": 4041.84,
+      "SL": 4054.28,
+      "TP": 4026.28,
+      "finalExit": "SL",
+      "cash": -35.940000000000055
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 25,
+      "entry": 4042.53,
+      "SL": 4054.28,
+      "TP": 4027.82,
+      "finalExit": "SL",
+      "cash": -35.940000000000055
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 10,
+      "entry": 4061.22,
+      "SL": 4069.21,
+      "TP": 4051.21,
+      "finalExit": "SL",
+      "cash": -38.1200000000008
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 25,
+      "entry": 4061.83,
+      "SL": 4069.21,
+      "TP": 4052.59,
+      "finalExit": "SL",
+      "cash": -38.1200000000008
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 10,
+      "entry": 3619.21,
+      "SL": 3634.66,
+      "TP": 3599.89,
+      "finalExit": "SL",
+      "cash": -29.629999999999654
+    },
+    {
+      "model": "M1 open-high-low-close",
+      "costPerLot": 0,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 25,
+      "entry": 3620.48,
+      "SL": 3634.66,
+      "TP": 3602.74,
+      "finalExit": "SL",
+      "cash": -29.629999999999654
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 10,
+      "entry": 4147.61,
+      "SL": 4157.97,
+      "TP": 4134.64,
+      "finalExit": "TP",
+      "cash": 37.469999999999345
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-07 08:30:00",
+      "leg": 25,
+      "entry": 4148.19,
+      "SL": 4157.97,
+      "TP": 4135.94,
+      "finalExit": "TP",
+      "cash": 37.469999999999345
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 10,
+      "entry": 4168.64,
+      "SL": 4176.13,
+      "TP": 4159.26,
+      "finalExit": "TP",
+      "cash": 35.780000000000655
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-12 18:30:00",
+      "leg": 25,
+      "entry": 4169.1,
+      "SL": 4176.13,
+      "TP": 4160.3,
+      "finalExit": "TP",
+      "cash": 35.780000000000655
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-15 10:00:00",
+      "leg": 25,
+      "entry": 4149.24,
+      "SL": 4164.79,
+      "TP": 4129.78,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 0
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 10,
+      "entry": 4142.67,
+      "SL": 4150.45,
+      "TP": 4132.94,
+      "finalExit": "TP",
+      "cash": 37.210000000002765
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-15 12:00:00",
+      "leg": 25,
+      "entry": 4143.14,
+      "SL": 4150.45,
+      "TP": 4133.98,
+      "finalExit": "TP",
+      "cash": 37.210000000002765
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 10,
+      "entry": 4170.59,
+      "SL": 4180.66,
+      "TP": 4157.98,
+      "finalExit": "TP",
+      "cash": 36.650000000001455
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 03:00:00",
+      "leg": 25,
+      "entry": 4171.05,
+      "SL": 4180.66,
+      "TP": 4159.03,
+      "finalExit": "TP",
+      "cash": 36.650000000001455
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 10,
+      "entry": 4151.23,
+      "SL": 4163.74,
+      "TP": 4135.58,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": -22.799999999999272
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 08:00:00",
+      "leg": 25,
+      "entry": 4152.34,
+      "SL": 4163.74,
+      "TP": 4138.07,
+      "finalExit": "SL",
+      "cash": -22.799999999999272
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 10,
+      "entry": 4184.24,
+      "SL": 4192.84,
+      "TP": 4173.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 29.292199999999866
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 14:15:00",
+      "leg": 25,
+      "entry": 4184.79,
+      "SL": 4192.84,
+      "TP": 4174.72,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 29.292199999999866
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-16 19:30:00",
+      "leg": 25,
+      "entry": 4168.98,
+      "SL": 4184.52,
+      "TP": 4149.53,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 0
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 10,
+      "entry": 4167.81,
+      "SL": 4181.18,
+      "TP": 4151.07,
+      "finalExit": "SL",
+      "cash": -25.98999999999978
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-19 08:00:00",
+      "leg": 25,
+      "entry": 4168.56,
+      "SL": 4181.18,
+      "TP": 4152.77,
+      "finalExit": "SL",
+      "cash": -25.98999999999978
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-19 09:00:00",
+      "leg": 25,
+      "entry": 4173.46,
+      "SL": 4187.64,
+      "TP": 4155.72,
+      "finalExit": "SL",
+      "cash": -28.360000000000586
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-20 21:30:00",
+      "leg": 10,
+      "entry": 4143.56,
+      "SL": 4158.52,
+      "TP": 4124.83,
+      "finalExit": "TP",
+      "cash": 18.730000000000473
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 10,
+      "entry": 4121.53,
+      "SL": 4131.16,
+      "TP": 4109.48,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.941799999998693
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-20 23:30:00",
+      "leg": 25,
+      "entry": 4122.14,
+      "SL": 4131.16,
+      "TP": 4110.86,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 7.941799999998693
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-10-29 03:00:00",
+      "leg": 25,
+      "entry": 4060.36,
+      "SL": 4085.76,
+      "TP": 4028.61,
+      "finalExit": "Fib full: lot split unavailable",
+      "cash": 23.963600000000042
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 07:30:00",
+      "leg": 25,
+      "entry": 3949.84,
+      "SL": 3967.83,
+      "TP": 3927.34,
+      "finalExit": "TP",
+      "cash": 45
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 10,
+      "entry": 4043.02,
+      "SL": 4051.59,
+      "TP": 4032.3,
+      "finalExit": "TP",
+      "cash": 41.05000000000018
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 15:15:00",
+      "leg": 25,
+      "entry": 4043.52,
+      "SL": 4051.59,
+      "TP": 4033.41,
+      "finalExit": "TP",
+      "cash": 41.05000000000018
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 10,
+      "entry": 4041.84,
+      "SL": 4054.28,
+      "TP": 4026.28,
+      "finalExit": "SL",
+      "cash": -35.940000000000055
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-04 22:00:00",
+      "leg": 25,
+      "entry": 4042.53,
+      "SL": 4054.28,
+      "TP": 4027.82,
+      "finalExit": "SL",
+      "cash": -35.940000000000055
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 10,
+      "entry": 4061.22,
+      "SL": 4069.21,
+      "TP": 4051.21,
+      "finalExit": "SL",
+      "cash": -38.1200000000008
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-05 03:00:00",
+      "leg": 25,
+      "entry": 4061.83,
+      "SL": 4069.21,
+      "TP": 4052.59,
+      "finalExit": "SL",
+      "cash": -38.1200000000008
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 10,
+      "entry": 3619.21,
+      "SL": 3634.66,
+      "TP": 3599.89,
+      "finalExit": "SL",
+      "cash": -29.629999999999654
+    },
+    {
+      "model": "M1 open-low-high-close",
+      "costPerLot": 0,
+      "setup": "2026-11-23 19:15:00",
+      "leg": 25,
+      "entry": 3620.48,
+      "SL": 3634.66,
+      "TP": 3602.74,
+      "finalExit": "SL",
+      "cash": -29.629999999999654
+    }
+  ]
+}

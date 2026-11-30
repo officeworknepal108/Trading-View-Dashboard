@@ -1,5 +1,5 @@
 import {
-  detectEngulfingPatternAt,
+  createEngulfingPatternDetector,
   isZoneEligibleForEngulfingEntry,
   type EngulfingDirection,
   type StructureCandle,
@@ -195,6 +195,7 @@ export function findGoldScalpingReversalSignal(
   const requiredDirection = zone.isBuy ? 'bullish' : 'bearish';
   let midlineTouched = false;
   let reversalExtreme = zone.isBuy ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+  const patternAt = createEngulfingPatternDetector(candles, { zone, validFrom });
   for (let endIndex = 0; endIndex < candles.length; endIndex += 1) {
     const candle = candles[endIndex];
     if (candle.complete === false || candle.time < validFrom) continue;
@@ -203,7 +204,7 @@ export function findGoldScalpingReversalSignal(
     reversalExtreme = zone.isBuy
       ? Math.min(reversalExtreme, candle.low)
       : Math.max(reversalExtreme, candle.high);
-    const pattern = detectEngulfingPatternAt(candles, endIndex);
+    const pattern = patternAt(endIndex);
     if (!pattern || pattern.direction !== requiredDirection
       || !isGoldScalpingEngulfingType(pattern.type)
       || !goldScalpingConfirmationWickPasses(candle, pattern.direction)) continue;

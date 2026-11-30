@@ -1,4 +1,4 @@
-import { analyzeMarketStructure, detectEngulfingPatternAt, type StructureCandle,
+import { analyzeMarketStructure, createEngulfingPatternDetector, type StructureCandle,
   type EngulfingDirection } from './marketStructure';
 import { assessEngulfingVolumeLogic, getMtfTradeRule, TRADE_PIP_SIZE,
   type TradeLevels, type TradeRule } from './tradeLevels';
@@ -240,9 +240,10 @@ export function runVolumeStudy(input: VolumeStudyInput,
   let trendlineRejected = 0;
   let atrUnavailable = 0;
   let scanned = 0;
+  const patternAt = createEngulfingPatternDetector(source);
   for (let i = start; i < source.length; i++) {
     if (i % 25 === 0) progress(i - start, source.length - start);
-    const pattern = detectEngulfingPatternAt(source, i);
+    const pattern = patternAt(i);
     if (!pattern || pattern.type === 'T4') continue;
     scanned++;
     const signal: VolumeStudySignal = { type: pattern.type, direction: pattern.direction,

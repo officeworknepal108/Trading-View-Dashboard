@@ -313,6 +313,61 @@ class ScalpOneToOneTests(BridgeTestCase):
         self.assertEqual(details['closedAt'], 1810)
         self.assertEqual(details['realizedProfit'], 22)
 
+    def test_fib_breakeven_exit_is_not_a_stop_loss(self):
+        record = {**self.pullback(), 'brokerTicket': 107335803}
+        entered = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_IN, price=3664.94, volume=.02, time=1805)
+        exited = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_OUT, reason=bridge.mt5.DEAL_REASON_EXPERT,
+            price=3664.94, volume=.02, profit=0, swap=0, commission=0, time=1809, comment='KB Fib80 profit')
+        with patch.object(bridge.mt5, 'history_deals_get', return_value=[entered, exited]), \
+             patch.object(bridge.mt5, 'order_calc_profit', return_value=-31.74), \
+             patch.object(bridge, 'BROKER_TIME_OFFSET', 0), \
+             tempfile.TemporaryDirectory() as folder, \
+             patch.object(bridge, 'FIB_PROFIT_FILE', Path(folder) / 'fib.json'):
+            bridge.FIB_PROFIT_FILE.write_text(json.dumps({'test': {'ticket': 107335803,
+                'zoneId': 'qml-buy', 'zoneName': 'QML A+', 'zoneTimeframe': 'M15',
+                'exitZone': {'id': 'qml-buy', 'name': 'QML A+', 'timeframe': 'M15',
+                    'fibQualifications': [{'source': 'structure', 'band': '0.5-0.618'}]}}}))
+            details = bridge.closed_trade_details(record, False)
+        self.assertEqual(details['status'], 'CLOSED')
+        self.assertEqual(details['exitReason'], 'FIB_TOUCH')
+        self.assertEqual(details['exitOutcome'], 'breakeven')
+        self.assertEqual(details['realizedReturnR'], 0)
+        self.assertEqual(details['closePrice'], 3664.94)
+        self.assertEqual(details['exitZone']['id'], 'qml-buy')
+        self.assertEqual(details['exitZone']['fibQualifications'][0]['band'], '0.5-0.618')
+
+    def test_non_tp_sl_closures_keep_reason_separate_from_net_cash(self):
+        record = {**self.pullback(), 'brokerTicket': 123}
+        for reason, comment, expected in [
+            (bridge.mt5.DEAL_REASON_EXPERT, 'KB Fib engulf exit', 'FIB_ENGULFING'),
+            (bridge.mt5.DEAL_REASON_CLIENT, 'manual close', 'MANUAL'),
+            (bridge.mt5.DEAL_REASON_EXPERT, 'other exit', 'OTHER')]:
+            for profit, outcome in [(4, 'profit'), (0, 'loss'), (-2, 'loss')]:
+                with self.subTest(reason=reason, profit=profit):
+                    entered = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_IN, price=99, volume=.02,
+                        time=1805, commission=-.5)
+                    partial = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_OUT, reason=bridge.mt5.DEAL_REASON_EXPERT,
+                        price=100, volume=.01, time=1807, profit=1, swap=0, commission=0, comment='KB Fib80 profit')
+                    exited = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_OUT, reason=reason, comment=comment,
+                        price=101, volume=.01, profit=profit, swap=0, commission=-1, time=1809)
+                    with patch.object(bridge.mt5, 'history_deals_get', return_value=[entered, partial, exited]), \
+                         patch.object(bridge.mt5, 'order_calc_profit', return_value=-10):
+                        details = bridge.closed_trade_details(record, False)
+                    self.assertEqual(details['status'], 'CLOSED')
+                    self.assertEqual(details['exitReason'], expected)
+                    self.assertEqual(details['exitOutcome'], outcome)
+                    self.assertEqual(details['realizedProfit'], profit - .5)
+                    self.assertAlmostEqual(details['realizedReturnR'], (profit - .5) / 10)
+                    self.assertAlmostEqual(details['exitAveragePrice'], 100.5)
+
+    def test_native_tp_and_sl_reasons_are_not_inferred_from_profit(self):
+        for reason, expected, risk_free in [(bridge.mt5.DEAL_REASON_TP, 'TP', False),
+                (bridge.mt5.DEAL_REASON_SL, 'SL', False), (bridge.mt5.DEAL_REASON_SL, 'RF', True)]:
+            for profit in [-5, 0, 5]:
+                deal = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_OUT, reason=reason, profit=profit)
+                with patch.object(bridge.mt5, 'history_deals_get', return_value=[deal]):
+                    self.assertEqual(bridge.closed_result({'brokerTicket': 123}, risk_free), expected)
+
     def test_closed_pullback_deal_times_use_utc_for_each_broker_offset(self):
         # The dashboard must recognize these fills immediately after closure,
         # even when the broker's history clock is ahead of the dashboard clock.

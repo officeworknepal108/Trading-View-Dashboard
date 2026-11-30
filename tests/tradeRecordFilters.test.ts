@@ -8,6 +8,7 @@ import {
   filterTradeRecords,
   filterAccuracyTradeRecords,
   savedDirectZoneMatchesStructure,
+  tradeSignalMatchesCandles,
   selectAccuracyChartEntries,
   selectGoldIntradayAfterScalp,
   selectTradeChartRecords,
@@ -109,6 +110,37 @@ function synchronizedFixture() {
   };
   return { scalp, intraday, options };
 }
+
+test('saved signals retain an unbroken reference beyond the last ten candles', () => {
+  const source = [
+    { time: 0, open: 15, high: 20, low: 0, close: 5, complete: true },
+    ...Array.from({ length: 15 }, (_, i) => ({
+      time: (i + 1) * 900, open: 10, high: 18, low: 1, close: 10, complete: true,
+    })),
+    { time: 16 * 900, open: 10, high: 13, low: 9, close: 12, complete: true },
+    { time: 17 * 900, open: 12, high: 14, low: 10, close: 11, complete: true },
+    { time: 18 * 900, open: 13, high: 13.5, low: 8, close: 8.5, complete: true },
+  ];
+  const signal = { signalAt: 18 * 900, engulfingType: 'T2', engulfingCandleCount: 3,
+    direction: 'bearish' as const };
+  assert.equal(tradeSignalMatchesCandles(signal, source.slice(16)), true,
+    'the short sequence alone has valid T2 geometry');
+  assert.equal(tradeSignalMatchesCandles(signal, source), false,
+    'loaded history proves that its smaller candle 1 is forbidden');
+  const { intraday, options } = synchronizedFixture();
+  const record: JournalTradeRecord = { ...intraday, ...signal, direction: 'bearish', zoneName: 'DT',
+    id: 'DIRECT:dt-zone:16200:8.5:INTRA:P10', entry: 8.5, stopLoss: 21, takeProfit: 1,
+    openedAt: 19 * 900, completedAt: 20 * 900,
+    intradayEntry: { version: 3, leg: 10, riskShare: 0.6, referenceEntry: 8.5,
+      nextOpen: 8.5, confirmationBody: 4.5, setupKey: 'nested-T2' } };
+  const verification = { ...options, timeframeData: {
+    M15: { candles: source, structure: { zones: [] } },
+  } };
+  assert.deepEqual(buildCanonicalTradeRecords([], [record], verification), [],
+    'current pullback records must not bypass validation');
+  assert.deepEqual(buildCanonicalTradeRecords([record], [], verification), [],
+    'saved pullback records must not bypass validation');
+});
 
 test('past scalping and intraday arrows, accuracy and journal read identical validated execution records', () => {
   const { scalp, intraday, options } = synchronizedFixture();

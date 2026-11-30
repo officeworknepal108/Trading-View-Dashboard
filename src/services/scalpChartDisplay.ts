@@ -1,11 +1,12 @@
 import type { Mt5AutomationStatus, Mt5SignalInput, Mt5StoredSignal } from './mt5Automation';
 import type { TradeLevels, TradeTimeframe } from './tradeLevels';
+import { tradeExitLabel } from './tradeLevels';
 import type { StructureCandle } from './marketStructure';
 import type { ScalpOneToOneChartFill } from './scalpOneToOne';
 import { chartExecutionStatus, chartPullbackState, currentPullbackDisplay, type PullbackTableSignal } from './pullbackEntryDisplay';
 
 export interface ScalpDisplayOutcome {
-  level: 'tp' | 'sl' | 'both';
+  level: 'tp' | 'sl' | 'both' | 'closed';
   at: number;
   label: string;
   noFill: boolean;
@@ -22,6 +23,10 @@ export function scalpOutcomeExpired(outcome: ScalpDisplayOutcome, candles: reado
 export function scalpDisplayOutcome(signal: Mt5StoredSignal, candles: readonly StructureCandle[],
   asOf: number, hasOpenPosition = false): ScalpDisplayOutcome | undefined {
   if (hasOpenPosition || signal.calculatedAt > asOf) return undefined;
+  if (signal.status === 'CLOSED') {
+    const at = signal.closedAt ?? signal.updatedAt;
+    return at > asOf ? undefined : { level: 'closed', at, label: tradeExitLabel(signal) ?? 'CLOSED', noFill: false };
+  }
   if (signal.status === 'TP' || signal.status === 'SL') {
     const at = signal.closedAt ?? signal.updatedAt;
     if (at > asOf) return undefined;

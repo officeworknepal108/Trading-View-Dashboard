@@ -6,7 +6,7 @@ import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../s
 import { tradeToMt5Signal } from '../services/mt5Automation';
 import { buildScalpChartDisplays, scalpDisplayOutcome, scalpHistoryFillDisplays, scalpOutcomeExpired, scalpPositionSignal, type ScalpChartDisplay, type ScalpDisplayOutcome } from '../services/scalpChartDisplay';
 import type { ScalpOneToOneChartFill } from '../services/scalpOneToOne';
-import { buildPullbackChartSetups, chartSignalFromRecord, chartSignalFromHistoryFill, belongsToPullbackSetup, type PullbackChartSetup } from '../services/pullbackChartSetup';
+import { buildPullbackChartSetups, chartSignalFromRecord, chartSignalFromHistoryFill, belongsToPullbackSetup, retireFibExitedPullbackSetups, type PullbackChartSetup } from '../services/pullbackChartSetup';
 import { pullbackTelegramAlerts } from '../services/pullbackTelegram';
 import { chartExecutionStatus, chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, filledPullbackLegs, groupPullbackTableSignals, scalpReplayTableSignals, type PullbackFillEvidence, type PullbackTableSignal } from '../services/pullbackEntryDisplay';
 import { LatestWorkerTask } from '../services/latestWorkerTask';
@@ -43,7 +43,7 @@ import {
 } from 'lucide-react';
 import {
   analyzeMarketStructure,
-  detectEngulfingPatternAt,
+  createEngulfingPatternDetector,
   applyTradeableZoneEngulfingFallback,
   DISABLED_HIGHER_TIMEFRAME_CONFIRMATION,
   getGoldZoneTapState,
@@ -87,6 +87,10 @@ import {
 } from '../services/goldScalping';
 import {
   assessEngulfingVolumeLogic,
+  tradeExitLabel,
+  tradeExitDisplayPrice,
+  sanitizeTradeExitMetadata,
+  type TradeExitMetadata,
   applyOppositePositionRewardRisk,
   calculateTradeLevels,
   formatTradeTimeframe,
@@ -151,6 +155,7 @@ import {
   tradeOverlaySetupEntryKey,
   tradeOverlayZoneLabel,
   tradeOverlayZoneOriginKey,
+  createFibExitDisplayGate,
 } from '../services/tradeOverlayIdentity';
 import {
   consolidateZonesForDisplay,
@@ -164,6 +169,7 @@ import {
 } from '../services/zoneConfluence';
 import {
   TradeJournal,
+  journalResultLabel,
   combineJournalTradeSetups,
   renderHistoricalTradeSnapshot,
   type JournalTradeRecord,
@@ -417,6 +423,8 @@ interface DirectZoneEntryDecision {
 }
 
 interface TradeOverlay {
+  style?: string;
+  zoneId?: string;
   pullbackSetup?: PullbackChartSetup;
   chartFilled?: boolean;
   alwaysVisible?: boolean;
@@ -738,6 +746,8 @@ export function internalSbrTableSourceVisible(
 }
 
 function tradeStatusLabel(trade: TradeLevels): string {
+  const exit = tradeExitLabel(trade);
+  if (exit) return exit;
   if (trade.status === 'pending') return 'CHART PENDING';
   if (trade.status === 'active') return trade.riskFreeEnabled === false
     ? 'CHART ACTIVE' : `CHART ACTIVE · 1R AT ${formatPrice(trade.riskFree)}`;
@@ -747,6 +757,7 @@ function tradeStatusLabel(trade: TradeLevels): string {
 }
 
 const TradeStatusText: React.FC<{ trade: TradeLevels }> = ({ trade }) => {
+  if (tradeExitLabel(trade)) return <>{tradeExitLabel(trade)}</>;
   const riskFreePrice = (
     <span className="tabular-nums text-[9px] font-semibold text-slate-700">
       {formatPrice(trade.riskFree)}
@@ -764,6 +775,8 @@ const TradeStatusText: React.FC<{ trade: TradeLevels }> = ({ trade }) => {
 };
 
 function mt5SignalStatusLabel(signal: Mt5StoredSignal): string {
+  const exit = tradeExitLabel(signal);
+  if (exit) return exit;
   if (signal.status === 'QUEUED') return 'MT5 QUEUED';
   if (signal.status === 'CLAIMED' || signal.status === 'PLACED') return 'MT5 PROCESSING';
   if (signal.status === 'ACTIVE') return signal.tradeStyle === 'SCALPING'
@@ -1001,11 +1014,13 @@ export const PullbackSetupRows: React.FC<{
           chart.outcome = { level: entry.status === 'TP' ? 'tp' : 'sl', at: entry.closedAt! };
       }
       const chartExit = chart.outcome ?? chart.beforeEntryExit;
-      const outcome = chartExit ? { ...chartExit, label: `${chartExit.level === 'both' ? 'SL/TP' : chartExit.level.toUpperCase()} ${chart.outcome ? 'HIT' : 'REACHED BEFORE ENTRY'}`,
-        noFill: chart.outcome === undefined } : ['TP', 'SL'].includes(entry.status) ? scalpDisplayOutcome(entry, candles, asOf, open) : undefined;
+      const brokerOutcome = !entry.preview && ['TP', 'SL', 'CLOSED'].includes(entry.status)
+        ? scalpDisplayOutcome(entry, candles, asOf, open) : undefined;
+      const outcome = brokerOutcome ?? (chartExit ? { ...chartExit, label: `${chartExit.level === 'both' ? 'SL/TP' : chartExit.level.toUpperCase()} ${chart.outcome ? 'HIT' : 'REACHED BEFORE ENTRY'}`,
+        noFill: chart.outcome === undefined } : ['TP', 'SL'].includes(entry.status) ? scalpDisplayOutcome(entry, candles, asOf, open) : undefined);
       const executed = confirmedPullbackFill(entry, asOf, positions);
       const filled = !(entry.pullbackFallback === 'SECOND_ONLY' && (entry.intradayEntry ?? entry.scalpEntry)?.leg === 10)
-        && (chart.status === 'filled' || entry.simulatedFill === true && (entry.openedAt ?? Infinity) <= asOf);
+        && (executed || chart.status === 'filled' || entry.simulatedFill === true && (entry.openedAt ?? Infinity) <= asOf);
       return { signal: entry, outcome, filled, chart, executed };
     });
     const completed = states.every(state => state.outcome !== undefined);
@@ -1014,6 +1029,7 @@ export const PullbackSetupRows: React.FC<{
     const status = (state: typeof states[number]) => secondOnly && (state.signal.intradayEntry ?? state.signal.scalpEntry)?.leg === 10
       ? 'Skipped — split lot below minimum' : state.signal.displayPlan?.error
       ? replay ? 'REPLAY: Entry outside limits' : 'CHART: Entry outside limits · MT5: Not executed'
+      : state.signal.status === 'CLOSED' && state.outcome ? state.outcome.label
       : chartExecutionStatus(state.chart, state.executed, state.signal.status, replay);
     const labels = states.map(status);
     const summary = labels.every(label => label === labels[0]) ? labels[0]
@@ -1256,7 +1272,7 @@ function zoneEntryStory(options: Parameters<typeof explainZoneEntry>[0],
     if (brokerFilled && context) {
       const candles = context.entrySnapshotCandles ?? [];
       const end = candles.findIndex(candle => candle.time === brokerFilled.signalAt);
-      const pattern = end >= 1 ? detectEngulfingPatternAt(candles, end) : undefined;
+      const pattern = end >= 1 ? createEngulfingPatternDetector(candles, { zone })(end) : undefined;
       const fib50 = context.fibLevels?.find(level => level.label === '0.5')?.price;
       if (pattern?.type === brokerFilled.engulfingType
         && pattern.direction === (brokerFilled.direction === 'BUY' ? 'bullish' : 'bearish')
@@ -1270,10 +1286,16 @@ function zoneEntryStory(options: Parameters<typeof explainZoneEntry>[0],
     const target = brokerFilled?.takeProfit ?? chartFilled!.takeProfit;
     narrative.push(`The recorded entry price is ${formatPrice(entry)}, with a stop loss at ${formatPrice(stop)} and a take profit at ${formatPrice(target)}.`);
     const closed = brokerFilled && (brokerFilled.closedAt ?? brokerFilled.updatedAt) <= now
-      && ['TP', 'SL', 'RF', 'CANCELLED'].includes(brokerFilled.status);
+      && ['TP', 'SL', 'RF', 'CLOSED', 'CANCELLED'].includes(brokerFilled.status);
     const result = brokerFilled ? closed ? brokerFilled.status : 'ACTIVE'
       : chartFilled!.resolvedAt !== undefined && chartFilled!.resolvedAt > now ? 'active' : chartFilled!.status;
-    if (result === 'TP' || result === 'tp-hit') narrative.push(`This ${source} reached its take profit${brokerFilled ? brokerFilled.closePrice !== undefined ? ` and closed at ${formatPrice(brokerFilled.closePrice)}` : '' : ` at ${formatPrice(target)}`}.`);
+    if (result === 'CLOSED' || result === 'closed') {
+      const exit = brokerFilled ?? chartFilled!;
+      narrative.push(`${tradeExitLabel({ ...exit, status: 'CLOSED' }) ?? 'CLOSED'}${exit.closePrice !== undefined ? ` at ${formatPrice(exit.closePrice)}` : ''}.`);
+      if (exit.exitZone) narrative.push(`Exit zone: ${exit.exitZone.timeframe} ${exit.exitZone.name ?? exit.exitZone.id}.`
+        + (exit.exitZone.fibQualifications?.length ? ` Fib: ${exit.exitZone.fibQualifications.map(q => `${q.source} ${q.band}`).join(', ')}.` : ' Exit-time Fib details were not recorded.'));
+    }
+    else if (result === 'TP' || result === 'tp-hit') narrative.push(`This ${source} reached its take profit${brokerFilled ? brokerFilled.closePrice !== undefined ? ` and closed at ${formatPrice(brokerFilled.closePrice)}` : '' : ` at ${formatPrice(target)}`}.`);
     else if (result === 'SL' || result === 'sl-hit') narrative.push(`This ${source} hit its stop loss${brokerFilled ? brokerFilled.closePrice !== undefined ? ` and closed at ${formatPrice(brokerFilled.closePrice)}` : '' : ` at ${formatPrice(stop)}`}.`);
     else if (result === 'RF' || result === 'risk-free' && chartFilled?.result === 'rf') narrative.push(`This ${source} has closed with a recorded risk-free result.`);
     else if (brokerFilled?.status === 'RISK_FREE' || result === 'risk-free') narrative.push(`This ${source} reached its risk-free stage and is still open.`);
@@ -1851,7 +1873,8 @@ export function zoneTableMtfStatus(
 }
 
 export function isSlTpTradeDisplayFinished(trade: { result?: string; status?: string } | undefined): boolean {
-  return trade?.result === 'sl' || trade?.result === 'tp'
+  return trade?.result === 'closed' || trade?.status === 'CLOSED' || trade?.status === 'closed'
+    || trade?.result === 'sl' || trade?.result === 'tp'
     || trade?.status === 'sl-hit' || trade?.status === 'tp-hit'
     || trade?.status === 'SL' || trade?.status === 'TP';
 }
@@ -1861,6 +1884,7 @@ export function zoneTableCompletedStatus(
 ): string | undefined {
   const completed = isSlTpTradeDisplayFinished(mt5Signal) ? mt5Signal : trade;
   if (!isSlTpTradeDisplayFinished(completed)) return undefined;
+  if (completed && tradeExitLabel(completed)) return tradeExitLabel(completed);
   return completed?.result === 'tp' || completed?.status === 'tp-hit' || completed?.status === 'TP'
     ? 'TP HIT' : 'SL HIT';
 }
@@ -1988,7 +2012,7 @@ export function resolveZoneTableTrade(
   if (!trade) return trade;
   // Feed recalculation changes the price suffix, while zone type and origin stay stable.
   const identities = new Set(zoneIds.map(tradeOverlayZoneOriginKey));
-  const matches = records.filter(record => (record.result === 'sl' || record.result === 'tp')
+  const matches = records.filter(record => (record.result === 'sl' || record.result === 'tp' || record.result === 'closed')
     && record.completedAt <= asOf && record.signalAt === trade.signal.time
     && record.signalTimeframe === trade.signal.timeframe && record.direction === trade.signal.direction
     && record.engulfingType === trade.signal.type
@@ -1997,8 +2021,8 @@ export function resolveZoneTableTrade(
         || tradeOverlayExecutionKey(tradeDrawingFromRecord(record)) === tradeOverlayExecutionKey(trade)));
   const record = matches[0];
   if (!record || matches.some(candidate => candidate.result !== record.result)) return trade;
-  return { ...trade, status: record.result === 'tp' ? 'tp-hit' : 'sl-hit',
-    result: record.result as 'sl' | 'tp', resolvedAt: record.closedAt ?? record.completedAt };
+  return { ...trade, ...sanitizeTradeExitMetadata(record), status: record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : 'sl-hit',
+    result: record.result as TradeResult, resolvedAt: record.closedAt ?? record.completedAt };
 }
 
 export function mtfTableHitExpired(
@@ -2013,7 +2037,7 @@ export function mtfTableHitExpired(
   return false;
 }
 
-type TradeDisplayState = {
+type TradeDisplayState = TradeExitMetadata & {
   status?: string; result?: string; resolvedAt?: number; closedAt?: number; completedAt?: number;
   partialClosedAt?: number; updatedAt?: number; signalTimeframe?: TradeTimeframe;
   signal?: { timeframe: TradeTimeframe; direction: 'bullish' | 'bearish'; time?: number };
@@ -2025,10 +2049,11 @@ export function completedTradeLabel(
   trade: TradeDisplayState | undefined, candles: readonly OandaCandle[], asOf: number,
 ): string | undefined {
   if (!isSlTpTradeDisplayFinished(trade)) return undefined;
-  const label = trade!.result === 'tp' || trade!.status === 'tp-hit' || trade!.status === 'TP'
-    ? 'TP HIT' : 'SL HIT';
+  const label = tradeExitLabel(trade!) ?? (trade!.result === 'tp' || trade!.status === 'tp-hit' || trade!.status === 'TP'
+    ? 'TP HIT' : 'SL HIT');
   const hitAt = trade!.resolvedAt ?? trade!.closedAt ?? trade!.completedAt ?? trade!.updatedAt;
-  if (hitAt === undefined || hitAt > asOf || candles.length === 0) return label;
+  if (hitAt !== undefined && hitAt > asOf) return undefined;
+  if (hitAt === undefined || candles.length === 0) return label;
   // Count actual bars since the exit, not since the zone tap or entry.
   const bars = candles.filter(candle => candle.time > hitAt && candle.time <= asOf).length;
   return `${label} · ${bars} ${bars === 1 ? 'bar' : 'bars'} ago`;
@@ -2108,12 +2133,13 @@ export function tradeDrawingExpired(
 export function tradeDrawingFromRecord(record: JournalTradeRecord): TradeLevels & { partialClosedAt?: number } {
   const bullish = record.direction === 'bullish';
   return {
+    ...sanitizeTradeExitMetadata(record),
     entry: record.entry, stopLoss: record.stopLoss, takeProfit: record.takeProfit,
     riskFree: record.entry + (bullish ? 1 : -1) * Math.abs(record.entry - record.stopLoss),
     riskFreeEnabled: record.tradeStyle === 'SCALPING', riskPips: record.riskPips, rewardRisk: record.rewardRisk,
-    status: record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit' : 'risk-free',
-    result: ['tp', 'sl', 'rf'].includes(record.result) ? record.result as 'tp' | 'sl' | 'rf' : undefined,
-    resolvedAt: ['tp', 'sl', 'rf'].includes(record.result) ? record.closedAt ?? record.completedAt : undefined,
+    status: record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit' : 'risk-free',
+    result: ['tp', 'sl', 'rf', 'closed'].includes(record.result) ? record.result as TradeResult : undefined,
+    resolvedAt: ['tp', 'sl', 'rf', 'closed'].includes(record.result) ? record.closedAt ?? record.completedAt : undefined,
     partialClosedAt: record.partialClosedAt, filledAt: record.openedAt, pendingAtCreation: false,
     calculatedAt: (record.signalAt ?? record.openedAt ?? record.completedAt) + TIMEFRAME_SECONDS[record.signalTimeframe],
     signal: { type: record.engulfingType as EngulfingTradeSignal['type'], direction: record.direction,
@@ -2206,7 +2232,7 @@ export const MultiTimeframeEntryTable: React.FC<{
   const visibleLiveTrades = liveTrades.filter(({ signal, trade, position }) => {
     const recorded = records.find(record => record.brokerTicket === position.ticket
       || record.setupId !== undefined && record.setupId === position.setupId);
-    return !expired(recorded && ['sl', 'tp', 'rf', 'risk-free'].includes(recorded.result) ? recorded : { ...trade, ...signal,
+    return !expired(recorded && ['sl', 'tp', 'rf', 'closed', 'risk-free'].includes(recorded.result) ? recorded : { ...trade, ...signal,
       status: signal?.status ?? position.signalStatus ?? trade.status });
   });
   const savedRows = records.filter(record => hasExpiryData(record) && !expired(record) && !liveTrades.some(({ position }) => (
@@ -2394,7 +2420,10 @@ function accuracyCounts(records: AccuracyTradeRecord[]) {
     sl: counts.sl + (record.result === 'sl' ? 1 : 0),
     rf: counts.rf + (record.result === 'rf' ? 1 : 0),
     tp: counts.tp + (record.result === 'tp' ? 1 : 0),
-  }), { sl: 0, rf: 0, tp: 0 });
+    closed: counts.closed + (record.result === 'closed' ? 1 : 0),
+    wins: counts.wins + (Number.isFinite(record.realizedProfit) ? Number(record.realizedProfit! > .005)
+      : record.setupNetR !== undefined ? Number(record.setupNetR > 0) : Number(record.result === 'tp')),
+  }), { sl: 0, rf: 0, tp: 0, closed: 0, wins: 0 });
 }
 
 type AccuracyTradingTimeFilter = 'ALL' | 'TRADING' | 'NON_TRADING';
@@ -2560,7 +2589,7 @@ export const EngulfingAccuracyTable: React.FC<{
     [activeTab, allRecords, mt5Records, filters, timeZone, tradingTimeFilter, selectedStrategies, historyAsOf, marketSymbol],
   );
   const summaryRecords = useMemo(() => filteredAllRecords.filter((record) => (
-    record.result === 'tp' || record.result === 'sl' || record.result === 'rf'
+    record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed'
   )), [filteredAllRecords]);
   const visibleChartLinks = useMemo(() => {
     const links = new Map<string, Set<string>>();
@@ -2589,8 +2618,8 @@ export const EngulfingAccuracyTable: React.FC<{
     .filter((zoneName) => !ACCURACY_ZONE_ROWS.includes(zoneName));
   const zoneRows = [...ACCURACY_ZONE_ROWS, ...extraZoneRows];
   const resultRow = (title: string, counts: ReturnType<typeof accuracyCounts>, setupRecords?: AccuracyTradeRecord[]) => {
-    const total = counts.sl + counts.rf + counts.tp;
-    const accuracy = total > 0 ? `${Math.round((counts.tp * 10_000) / total) / 100}%` : '—';
+    const total = counts.sl + counts.rf + counts.tp + counts.closed;
+    const accuracy = total > 0 ? `${Math.round((counts.wins * 10_000) / total) / 100}%` : '—';
     return (
       <tr key={title} className="border-t border-slate-200 bg-white/95">
         <td className="whitespace-nowrap px-1.5 py-0.5 text-left font-bold text-slate-700">
@@ -2601,6 +2630,7 @@ export const EngulfingAccuracyTable: React.FC<{
         <td className="px-1.5 py-0.5 font-black text-rose-700">{counts.sl}</td>
         <td className="px-1.5 py-0.5 font-black text-amber-600">{counts.rf}</td>
         <td className="px-1.5 py-0.5 font-black text-emerald-700">{counts.tp}</td>
+        <td className="px-1.5 py-0.5 font-black text-slate-600">{counts.closed}</td>
         <td className="px-1.5 py-0.5 font-bold text-slate-700">{total}</td>
         <td className="px-1.5 py-0.5 font-black text-indigo-700">{accuracy}</td>
       </tr>
@@ -2612,6 +2642,7 @@ export const EngulfingAccuracyTable: React.FC<{
       <th className="px-1.5 py-0.5">SL</th>
       <th className="px-1.5 py-0.5">RF</th>
       <th className="px-1.5 py-0.5">TP</th>
+      <th className="px-1.5 py-0.5" title="Fib, manual or other broker closures">Other exits</th>
       <th className="px-1.5 py-0.5">Total</th>
       <th className="whitespace-nowrap px-1.5 py-0.5">Accuracy%</th>
     </tr>
@@ -2830,7 +2861,7 @@ export const EngulfingAccuracyTable: React.FC<{
                       : record.result === 'rf' || record.result === 'risk-free'
                         ? 'text-amber-600' : record.result === 'open' ? 'text-blue-700' : 'text-rose-700'
                   }`}>
-                    {record.result.toUpperCase()}
+                    {journalResultLabel(record)}
                   </td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{formatPrice(record.entry)}</td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{formatPrice(record.stopLoss)}</td>
@@ -3291,7 +3322,7 @@ export const OandaProChart: React.FC<{
 
   const mt5JournalLifecycleSignature = useMemo(() => (
     (mt5Status?.recentSignals ?? [])
-      .filter((signal) => ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(signal.status))
+      .filter((signal) => ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(signal.status))
       .map((signal) => `${signal.id}:${signal.status}:${signal.updatedAt}`)
       .sort()
       .join('|')
@@ -3299,7 +3330,7 @@ export const OandaProChart: React.FC<{
 
   useEffect(() => {
     const lifecycleSignals = (mt5Status?.recentSignals ?? []).filter((signal) => (
-      ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF'].includes(signal.status)
+      ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(signal.status)
     ));
     const signature = mt5JournalLifecycleSignature;
     if (!signature || signature === mt5JournalImageSignatureRef.current) return;
@@ -4156,6 +4187,28 @@ export const OandaProChart: React.FC<{
   const tradeDisplayAsOf = useMemo(() => replayIndex === null ? Date.now() / 1000
     : (displayCandles.at(-1)?.time ?? 0) + (displayCandles.at(-1)?.complete ? TIMEFRAME_SECONDS[granularity] : 0),
   [replayIndex, displayCandles, granularity, tableTimeframeData]);
+  const fibExitDisplayGate = useMemo(() => createFibExitDisplayGate({
+    signals: mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [],
+    positions: replayIndex === null ? mt5Status?.positions ?? [] : [],
+    connection: mt5Status?.bridge ?? {}, asOf: replayIndex === null ? Date.now() / 1000 : tradeDisplayAsOf,
+  }), [mt5Status, replayIndex, tradeDisplayAsOf]);
+  const fibExitBlocksOverlay = useCallback((overlay: TradeOverlay) => {
+    // A closed trade may retain its exit label, but never its entry drawing.
+    if (overlay.trade.result === 'closed'
+      && (overlay.trade.exitReason === 'FIB_TOUCH' || overlay.trade.exitReason === 'FIB_ENGULFING')) return false;
+    const saved = mt5Status?.recentSignals.find(signal => overlay.id === `MT5:${signal.brokerTicket}`
+      || signal.id === overlay.id || (overlay.setupId && signal.setupId === overlay.setupId));
+    const label = overlay.label?.toUpperCase() ?? '';
+    const style = overlay.pullbackSetup?.style ?? overlay.style ?? saved?.tradeStyle
+      ?? (overlay.id.includes('SCALP_1_1') || overlay.setupId?.includes('SCALP_1_1')
+        || label.includes('ABHI') || label.includes('SCALP 1:1') ? 'SCALP_1_1'
+        : label.includes('SCALP') ? 'SCALPING' : 'INTRADAY');
+    return fibExitDisplayGate.blocks({ id: overlay.id, setupId: overlay.setupId,
+      zoneId: overlay.zoneId ?? overlay.pullbackSetup?.zoneId ?? saved?.zoneId,
+      symbol: overlay.symbol ?? marketSymbol, tradeStyle: style,
+      signalAt: overlay.trade.signal.time, signalTimeframe: overlay.trade.signal.timeframe,
+      direction: overlay.trade.signal.direction });
+  }, [fibExitDisplayGate, mt5Status?.recentSignals, marketSymbol]);
   const hasTradeDisplayExpired = useCallback((trade: TradeDisplayState | undefined) => {
     const timeframe = trade?.signal?.timeframe ?? trade?.signalTimeframe;
     return tradeDisplayExpired(trade, timeframe ? tableTimeframeData[timeframe]?.candles ?? [] : [], tradeDisplayAsOf);
@@ -4923,7 +4976,7 @@ export const OandaProChart: React.FC<{
     tradeStyleEnabled(record) && !blockedGoldHistoricalTrade(record)
   )), [blockedGoldHistoricalTrade, canonicalTradeRecords, tradeStyleEnabled]);
   const allSavedAccuracyRecords = useMemo(() => visibleCanonicalTradeRecords.filter((record) => (
-    record.result === 'tp' || record.result === 'sl' || record.result === 'rf'
+    record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed'
   )), [visibleCanonicalTradeRecords]);
 
   useEffect(() => {
@@ -4948,7 +5001,7 @@ export const OandaProChart: React.FC<{
       stored.get(record.id) !== facts(record)
       && !((record.result === 'open' || record.result === 'risk-free')
         && savedJournalTrades.some((saved) => saved.id === record.id
-          && ['tp', 'sl', 'rf'].includes(saved.result)))
+          && ['tp', 'sl', 'rf', 'closed'].includes(saved.result)))
     ));
     if (changed.length === 0) return;
     const signature = changed.map(facts).sort().join('|');
@@ -4980,7 +5033,7 @@ export const OandaProChart: React.FC<{
     : displayCandles.length === 0 ? Number.NEGATIVE_INFINITY
       : marketCandleCloseTime(displayCandles[displayCandles.length - 1].time, granularity);
   const replayVisibleAccuracyRecords = useMemo(() => sharedChartEntryHistory.filter(record => (
-    (record.result === 'tp' || record.result === 'sl' || record.result === 'rf')
+    (record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed')
     && (replayResultCutoff === undefined || record.completedAt <= replayResultCutoff)
   )), [sharedChartEntryHistory, replayResultCutoff]);
   const timeframeAccuracyRecords = useMemo(() => selectTradeChartRecords(
@@ -5419,7 +5472,7 @@ export const OandaProChart: React.FC<{
     }
     for (const record of visibleSavedJournalTrades) {
       if ((record.symbol ?? 'XAUUSD') !== marketSymbol || !record.signalAt || record.completedAt > tradeDisplayAsOf
-        || (!['sl', 'tp', 'rf'].includes(record.result) && !hasTradeDrawingExpired(record))) continue;
+        || (!['sl', 'tp', 'rf', 'closed'].includes(record.result) && !hasTradeDrawingExpired(record))) continue;
       const eventKey = tradeOverlayEntryEventKey({
         timeframe: record.signalTimeframe, direction: record.direction, time: record.signalAt,
       });
@@ -5442,14 +5495,14 @@ export const OandaProChart: React.FC<{
     const previews: PullbackTableSignal[] = [...scalpOneToOnePreview, ...intradayPullbackPreview].map(signal => ({
       ...signal, status: 'SIMULATED', preview: true, createdAt: signal.calculatedAt, updatedAt: signal.calculatedAt,
     }));
-    return buildPullbackChartSetups({ signals: [...history, ...records, ...previews,
+    return retireFibExitedPullbackSetups(buildPullbackChartSetups({ signals: [...history, ...records, ...previews,
       ...(replayIndex === null ? mt5Status?.recentSignals ?? [] : [])], asOf: tradeDisplayAsOf,
       candles: Object.fromEntries(Object.keys(tableTimeframeData).map(tf => [tf, tableTimeframeData[tf as TradeTimeframe]?.candles ?? []])),
       positions: replayIndex === null ? mt5Status?.positions ?? [] : [], context: mt5Status?.bridge ?? {},
-    }).filter(setup => setup.chartTimeframe === granularity
+    }), fibExitDisplayGate).filter(setup => setup.chartTimeframe === granularity
       && (setup.style === 'SCALP_1_1' ? scalpOneToOneEnabled || setup.alwaysVisible : intradayEnabled || setup.alwaysVisible));
   }, [marketSymbol, granularity, scalpOneToOneChartFills, visibleCanonicalTradeRecords, scalpOneToOnePreview,
-    intradayPullbackPreview, mt5Status, replayIndex, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled]);
+    intradayPullbackPreview, mt5Status, replayIndex, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled, fibExitDisplayGate]);
 
   const chartPullbackSetups = useMemo(() => {
     if (marketSymbol !== 'XAUUSD') return [];
@@ -5464,13 +5517,13 @@ export const OandaProChart: React.FC<{
     const previews: PullbackTableSignal[] = [...scalpOneToOnePreview, ...intradayPullbackPreview].map(signal => ({
       ...signal, status: 'SIMULATED', preview: true, createdAt: signal.calculatedAt, updatedAt: signal.calculatedAt,
     }));
-    return buildChartPullbackSetups({ signals: [...history, ...records, ...previews], asOf: tradeDisplayAsOf,
+    return retireFibExitedPullbackSetups(buildChartPullbackSetups({ signals: [...history, ...records, ...previews], asOf: tradeDisplayAsOf,
       candles: Object.fromEntries(Object.keys(tableTimeframeData).map(tf => [tf, tableTimeframeData[tf as TradeTimeframe]?.candles ?? []])),
       positions: [], context: {},
-    }).filter(setup => setup.chartTimeframe === granularity
+    }), fibExitDisplayGate).filter(setup => setup.chartTimeframe === granularity
       && (setup.style === 'SCALP_1_1' ? scalpOneToOneEnabled || setup.alwaysVisible : intradayEnabled || setup.alwaysVisible));
   }, [marketSymbol, granularity, scalpOneToOneChartFills, sharedChartEntryHistory, scalpOneToOnePreview,
-    intradayPullbackPreview, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled]);
+    intradayPullbackPreview, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled, fibExitDisplayGate]);
 
   const chartFillAlertBusy = useRef(false);
   const chartFillAlertSent = useRef(new Set<string>());
@@ -5495,6 +5548,7 @@ export const OandaProChart: React.FC<{
     const chartSetupKeys = new Set<string>();
     const entryEventKeys = new Set<string>();
     const addOverlay = (overlay: TradeOverlay) => {
+      if (fibExitBlocksOverlay(overlay)) return;
       if (isSlTpTradeDisplayFinished(overlay.trade)
         && (overlay.id.startsWith('SCALP_1_1:') || overlay.setupId?.startsWith('SCALP_1_1:')
           || overlay.label?.toUpperCase().includes('SCALP 1:1'))) return;
@@ -5547,7 +5601,7 @@ export const OandaProChart: React.FC<{
     scalpChartDisplays.filter(item => item.referenceOnly && !item.markerOnly).forEach(addOverlay);
     // A final exit starts the drawing's five-completed-candle retention window.
     for (const record of visibleCanonicalTradeRecords) {
-      if (!['sl', 'tp', 'rf', 'risk-free'].includes(record.result)
+      if (!['sl', 'tp', 'rf', 'closed', 'risk-free'].includes(record.result)
         || (record.symbol ?? 'XAUUSD') !== marketSymbol || record.signalTimeframe !== granularity
         || record.completedAt > tradeDisplayAsOf || hasTradeDrawingExpired(record)
         || !tradeStyleEnabled(record)) continue;
@@ -5613,7 +5667,7 @@ export const OandaProChart: React.FC<{
     return [...Array.from(overlays.values()).filter(overlay => !pullbackChartSetups.some(setup =>
       belongsToPullbackSetup(setup, overlay.trade, undefined, overlay))), ...grouped]
       .sort((first, second) => second.trade.calculatedAt - first.trade.calculatedAt);
-  }, [pullbackChartSetups, scalpChartDisplays, blockedGoldChartEntry, displayZones, showInternal, hasTradeDrawingExpired, visibleCanonicalTradeRecords, directZoneTrades, granularity, tradeDisplayAsOf, tradeStyleEnabled, completedChartTradeKeys, directZoneEntryDecisions, goldScalpingAccuracyTrades, hasRetainedDirectTradeSource, liveMt5TradeOverlays, marketSymbol, mtfRows, overlayStyleEnabled, replayIndex, retainedChartTradesForTimeframe, tradeOverlays, tradingTimeEnabled]);
+  }, [fibExitBlocksOverlay, pullbackChartSetups, scalpChartDisplays, blockedGoldChartEntry, displayZones, showInternal, hasTradeDrawingExpired, visibleCanonicalTradeRecords, directZoneTrades, granularity, tradeDisplayAsOf, tradeStyleEnabled, completedChartTradeKeys, directZoneEntryDecisions, goldScalpingAccuracyTrades, hasRetainedDirectTradeSource, liveMt5TradeOverlays, marketSymbol, mtfRows, overlayStyleEnabled, replayIndex, retainedChartTradesForTimeframe, tradeOverlays, tradingTimeEnabled]);
 
   useEffect(() => {
     if (replayIndex !== null || !mt5Status?.config
@@ -5909,7 +5963,7 @@ export const OandaProChart: React.FC<{
         pendingAtCreation: false,
         calculatedAt: signalAt,
         filledAt: record.openedAt,
-        result: active ? undefined : record.result as 'tp' | 'sl' | 'rf',
+        result: active ? undefined : record.result as TradeResult,
         resolvedAt: active ? undefined : record.completedAt,
         signal: {
           type: record.engulfingType as EngulfingTradeSignal['type'],
@@ -5975,7 +6029,12 @@ export const OandaProChart: React.FC<{
     directTradeStyleEnabled, directZoneEntryDecisions, displayZones, retainedDirectChartTradesForTimeframe, tradingTimeEnabled]);
   const visibleEntryHovers = useMemo(() => entryHovers.filter(entry => (
     matchesTradeStrategies(entry.style, historyStrategies)
-  )), [entryHovers, historyStrategies]);
+    && !fibExitDisplayGate.blocks({ id: entry.id, setupId: entry.pullbackSetup?.setupId,
+      zoneId: entry.pullbackSetup?.zoneId ?? chartEntryRecords.find(record => record.id === entry.id)?.zoneId,
+      symbol: marketSymbol, tradeStyle: entry.style, signalAt: entry.trade.signal.time,
+      signalTimeframe: entry.trade.signal.timeframe, direction: entry.trade.signal.direction,
+      leg: entry.display?.entryLeg ?? (entry.id.endsWith(':P10') ? 10 : entry.id.endsWith(':P25') ? 25 : undefined) })
+  )), [entryHovers, historyStrategies, fibExitDisplayGate, chartEntryRecords, marketSymbol]);
   const trendlineSetupLabel = useMemo(() => {
     const records = new Map<string, JournalTradeRecord>(chartEntryRecords.map(record => [record.id, record] as const));
     const key = (trade: TradeLevels) => `${trade.signal.time}:${tradeOverlayExecutionKey(trade)}`;
@@ -7632,8 +7691,8 @@ export const OandaProChart: React.FC<{
         if (isSlTpTradeDisplayFinished(trade)) {
           const exitCandle = trade.resolvedAt === undefined ? undefined : candleContainingTime(trade.resolvedAt);
           const exitX = exitCandle ? chart.timeScale().timeToCoordinate(exitCandle.time as UTCTimestamp) : null;
-          const exitY = series.priceToCoordinate(trade.result === 'tp' || trade.status === 'tp-hit'
-            ? trade.takeProfit : trade.stopLoss);
+          const exitPrice = tradeExitDisplayPrice(trade);
+          const exitY = exitPrice === undefined ? null : series.priceToCoordinate(exitPrice);
           if (exitX !== null && exitY !== null) {
             const label = document.createElement('div');
             Object.assign(label.style, { position: 'absolute', left: `${Math.max(0, exitX)}px`,
@@ -7853,9 +7912,10 @@ export const OandaProChart: React.FC<{
     showInvalidZonesRef.current = showInvalidZones;
     showTradeLevelsRef.current = showTradeLevels;
     tradeOverlaysRef.current = [...visibleTradeOverlays, ...replayHistoryOverlays.filter(overlay =>
-      !pullbackChartSetups.some(setup => belongsToPullbackSetup(setup, overlay.trade, undefined, overlay)))];
+      !fibExitBlocksOverlay(overlay)
+      && !pullbackChartSetups.some(setup => belongsToPullbackSetup(setup, overlay.trade, undefined, overlay)))];
     scheduleOverlayRedraw();
-  }, [pullbackChartSetups, chochFibVisibility, consolidatedDisplayZones, dayFibMoves, displayZones, fibPreviousVisibility, fibVisibility, h1SwingFibMoves, redrawZones, replayHistoryOverlays, scheduleOverlayRedraw, showAlignedH1Fib, showAllTrendlines, showFib, showInternal, showInvalidZones, showIss, showMgZones, showStructure, showSupplyDemand, showTradeLevels, showTrendlines, structure.internalMarkers, structure.issMarkers, structure.lines, structure.markers, swingFibMoves, visibleTradeOverlays]);
+  }, [fibExitBlocksOverlay, pullbackChartSetups, chochFibVisibility, consolidatedDisplayZones, dayFibMoves, displayZones, fibPreviousVisibility, fibVisibility, h1SwingFibMoves, redrawZones, replayHistoryOverlays, scheduleOverlayRedraw, showAlignedH1Fib, showAllTrendlines, showFib, showInternal, showInvalidZones, showIss, showMgZones, showStructure, showSupplyDemand, showTradeLevels, showTrendlines, structure.internalMarkers, structure.issMarkers, structure.lines, structure.markers, swingFibMoves, visibleTradeOverlays]);
 
   useEffect(() => {
     const overlay = tradeOverlays[0];

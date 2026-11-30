@@ -9,6 +9,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EngulfingAccuracyTable } from '../src/components/OandaProChart';
 import type { JournalTradeRecord } from '../src/components/TradeJournal';
+import { retireFibExitedPullbackSetups } from '../src/services/pullbackChartSetup';
+import { createFibExitDisplayGate } from '../src/services/tradeOverlayIdentity';
 
 const first: PullbackTableSignal = { id: 'setup:P10', setupId: 'setup:P10', symbol: 'XAUUSD',
   source: 'ENGULFING', tradeStyle: 'INTRADAY', direction: 'BUY', orderType: 'LIMIT', zoneName: 'TJL1',
@@ -24,6 +26,25 @@ const candle = (time: number, low: number, high = 3012, open = 3010): StructureC
   ({ time, open, high, low, close: 3011, complete: true });
 const build = (signals: PullbackTableSignal[], bars: StructureCandle[], asOf = 3600) =>
   buildPullbackChartSetups({ signals, candles: { M15: bars }, asOf });
+
+test('Fib closure removes reconstructed boxes and grouped arrows without rewriting chart history', () => {
+  const connection = { account: 'a', server: 's', brokerSymbol: 'XAUUSD' };
+  const signals = [first, second].map(s => ({ ...s, ...connection, zoneId: 'TJL1-1795757400-3000' }));
+  const setups = build(signals, [candle(1800, 3007), candle(2700, 3008)]);
+  assert.equal(setups.length, 1);
+  const snapshot = JSON.stringify(setups);
+  const closed = { ...signals[0], brokerTicket: 77, openedAt: 1800, closedAt: 2800,
+    status: 'CLOSED', exitReason: 'FIB_TOUCH' };
+  const gate = createFibExitDisplayGate({ connection, signals: [closed], positions: [], asOf: 3600 });
+  assert.deepEqual(retireFibExitedPullbackSetups(setups, gate), []);
+  assert.equal(JSON.stringify(setups), snapshot);
+  const partial = createFibExitDisplayGate({ connection, signals: [closed,
+    { ...signals[1], brokerTicket: 78, status: 'ACTIVE' }], positions: [{ ticket: 78 }], asOf: 3600 });
+  const [remaining] = retireFibExitedPullbackSetups(setups, partial);
+  assert.deepEqual(remaining.legs.map(l => l.leg), [25]);
+  assert.equal(remaining.trade.entry, second.entry);
+  assert.equal(remaining.markerTime, 1800);
+});
 
 test('accuracy links both pullback legs to one rendered chart arrow and excludes broker history', () => {
   const [setup] = build([first, second], [candle(1800, 3007), candle(2700, 3008)]);

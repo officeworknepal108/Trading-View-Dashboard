@@ -1,7 +1,7 @@
 import type { ChartTimeZone } from './chartTime';
 import type { TradeResult, TradeTimeframe } from './tradeLevels';
 import { isCurrentZoneEngulfingSignal, resolveZoneEngulfingSignal, type ZoneEntryQualification } from './tradeLevels';
-import { detectEngulfingPatternAt, type StructureCandle, type StructureZone } from './marketStructure';
+import { createEngulfingPatternDetector, type StructureCandle, type StructureZone } from './marketStructure';
 import { reconcileTradeRecords } from './tradeRecordDeduplication';
 import { goldIntradayMtfTradeRule, isGoldIntradayCandleRoute,
   isGoldTradeRecordRoute, savedGoldScalpMatchesReversal } from './goldScalping';
@@ -116,7 +116,7 @@ export function selectTwoMonthAccuracyRecords<T extends FilterableTradeRecord>(
 ): T[] {
   const { from, to } = twoMonthAccuracyWindow(asOf);
   return records.filter((record) => (
-    (record.result === 'tp' || record.result === 'sl' || record.result === 'rf')
+    (record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed')
     && record.completedAt >= from && record.completedAt <= to
   ));
 }
@@ -242,7 +242,7 @@ export function selectAccuracyChartEntries<T extends FilterableTradeRecord & { i
   completedBy?: number,
 ): T[] {
   return records.filter((record) => (
-    (record.result === 'tp' || record.result === 'sl' || record.result === 'rf')
+    (record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed')
     && record.signalTimeframe === chartTimeframe
     && typeof record.signalAt === 'number' && Number.isFinite(record.signalAt)
     && (completedBy === undefined || record.completedAt <= completedBy)
@@ -308,7 +308,7 @@ export function selectTradeChartRecords<T extends FilterableTradeRecord & {
       && (record.signalTimeframe === 'M1' || record.signalTimeframe === 'M5'))
       || (chartTimeframe === 'H1' && record.tradeStyle === 'INTRADAY'
         && record.signalTimeframe !== 'H1'))
-      && (record.result === 'tp' || record.result === 'sl' || record.result === 'rf'
+      && (record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed'
         || (options.includeActive && (record.result === 'open' || record.result === 'risk-free')))
       && typeof record.openedAt === 'number' && Number.isFinite(record.openedAt)));
   }
@@ -367,15 +367,18 @@ export function tradeSignalMatchesCandles(record: {
   engulfingType: string;
   direction: 'bullish' | 'bearish';
   engulfingCandleCount?: number;
+  entryQualification?: ZoneEntryQualification;
 }, candles: readonly StructureCandle[] | undefined): boolean {
   if (!candles?.length || record.signalAt === undefined) return true;
   const index = candleIndexAtTime(candles, record.signalAt);
   if (index < 0) return record.signalAt < candles[0].time
     || record.signalAt > candles[candles.length - 1].time;
   if (candles[index].complete === false) return false;
-  // Engulfing patterns inspect at most ten bars ending at this candle.
-  const localCandles = candles.slice(Math.max(0, index - 9), index + 1);
-  const pattern = detectEngulfingPatternAt(localCandles, localCandles.length - 1);
+  // Reference candle 1 may remain unbroken for more than ten bars. Keep all
+  // available history, including the saved zone's activation and reset context.
+  const pattern = createEngulfingPatternDetector(candles.slice(0, index + 1), {
+    zone: record.entryQualification?.zone,
+  })(index);
   return pattern?.type === record.engulfingType && pattern.direction === record.direction
     && (record.engulfingCandleCount === undefined || pattern.candleCount === record.engulfingCandleCount);
 }
@@ -519,7 +522,7 @@ export function buildCanonicalTradeRecords<T extends CanonicalTradeRecord>(
       || ![record.entry, record.stopLoss, record.takeProfit, record.completedAt, record.signalAt,
         record.openedAt].every((value) => typeof value === 'number' && Number.isFinite(value))
       || record.openedAt! < record.signalAt!) return false;
-    if (brokerRecord(record)) return ['open', 'risk-free', 'tp', 'sl', 'rf'].includes(record.result);
+    if (brokerRecord(record)) return ['open', 'risk-free', 'tp', 'sl', 'rf', 'closed'].includes(record.result);
     if (record.tradeStyle === 'BOLLINGER_M5') return current.some(r => r.id === record.id && r.tradeStyle === 'BOLLINGER_M5');
     const filledIntraday = record.intradayEntry && record.result === 'open' && currentIntradayIds.has(record.id);
     if ((!['tp', 'sl', 'rf'].includes(record.result) && !filledIntraday) || record.completedAt < record.openedAt!
@@ -537,6 +540,13 @@ export function buildCanonicalTradeRecords<T extends CanonicalTradeRecord>(
     if (!qualification) return [];
     const record = typeof qualification === 'object' && candidate.entryQualification !== qualification
       ? { ...candidate, entryQualification: qualification } : candidate;
+    // A saved/current pullback leg must not bypass the reference-candle rule.
+    // Missing historical pattern bars are not evidence against an old fill.
+    const patternSource = timeframeData[record.signalTimeframe]?.candles;
+    const patternIndex = patternSource && record.signalAt !== undefined
+      ? candleIndexAtTime(patternSource, record.signalAt) : -1;
+    if (record.tradeStyle !== 'BOLLINGER_M5' && patternIndex >= (record.engulfingCandleCount ?? 2) - 1
+      && !tradeSignalMatchesCandles(record, patternSource)) return [];
     // Pullback legs must qualify before either the current-record or saved-history shortcut.
     if (record.intradayEntry && record.source === 'MTF') {
       const source = timeframeData[record.signalTimeframe]?.candles;

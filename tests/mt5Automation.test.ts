@@ -300,9 +300,12 @@ test('manual Fib exit timeframes bind the exact account, contract, ticket and op
 test('opposing profit zones require current explicit Fibonacci alignment', () => {
   const zone = { id: 'fib-sell', active: true, status: 'valid', isBuy: false, startTime: 100,
     bottom: 110, top: 112, fibStatus: 'a-plus', fibBand: '0.71-0.79' } as StructureZone;
-  assert.deepEqual(opposingFibProfitZones([zone], 'M15', 1000), [
+  const qualified = opposingFibProfitZones([zone], 'M15', 1000);
+  assert.deepEqual(qualified.map(({ fibQualifications, ...facts }) => facts), [
     { id: 'fib-sell', timeframe: 'M15', isBuy: false, bottom: 110, top: 112 },
   ]);
+  assert.deepEqual(qualified[0].fibQualifications?.map(({ source, band }) => ({ source, band })),
+    [{ source: 'structure', band: '0.71-0.79' }], 'the exact qualifying Fib route accompanies the exit zone');
   for (const changes of [{ active: false }, { status: 'rejected' }, { fibStatus: 'not-valid' },
     { startTime: 1100 }, { invalidatedAt: 900 }, { fibDeepInvalidatedAt: 800 }, { top: NaN }]) {
     assert.equal(opposingFibProfitZones([{ ...zone, ...changes } as StructureZone], 'M15', 1000).length, 0);
