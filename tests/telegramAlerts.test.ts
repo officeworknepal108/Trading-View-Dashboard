@@ -408,7 +408,8 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     await writeFile(failOnceFile, 'fail');
     await send([firstResult], 502); await send([firstResult]); await send([firstResult], 200, 'secondary');
     const firstResultText = (await messages()).at(-1)!;
-    assert.match(firstResultText, /1st Entry:.*SL HIT/); assert.match(firstResultText, /Setup contribution: -0.40R/);
+    assert.match(firstResultText, /1st Entry:.*SL HIT/); assert.match(firstResultText, /2nd Entry:.*Still open/);
+    assert.doesNotMatch(firstResultText, /Setup contribution|Result:/);
     assert.doesNotMatch(firstResultText, /Entry: [0-9]|TP: [0-9]|SL: [0-9]/);
     const partialState = JSON.parse(await readFile(reportFile, 'utf8'))[abhi.id];
     assert.equal(partialState.legResults['10'], 'sl'); assert.equal(partialState.result, undefined);
@@ -419,14 +420,35 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
       closedAt: beforeMidnight + 62, exitPrice: 106.875, returnR: 1.25,
       pullback: { ...abhi.pullback, firstStatus: 'sl', secondStatus: 'tp' } };
     await send([secondResult]); await send([secondResult], 200, 'secondary');
-    assert.match((await messages()).at(-1)!, /Setup contribution: \+0.75R/);
+    assert.equal((await messages()).length, beforeAbhi + 2, 'terminal leg events wait for the single combined result');
     await send([{ ...secondResult, kind: 'tp', legResult: undefined, returnR: .35,
       pullback: { ...secondResult.pullback, netReturnR: .35 } }]);
     await send([firstResult, secondResult]);
-    assert.equal((await messages()).length, beforeAbhi + 4);
+    assert.equal((await messages()).length, beforeAbhi + 3);
+    assert.match((await messages()).at(-1)!, /Trade result: \+0.35R before costs/);
+    assert.match((await messages()).at(-1)!, /Today's net result:/);
     const closedState = JSON.parse(await readFile(reportFile, 'utf8'))[abhi.id];
     assert.equal(closedState.result, 'tp'); assert.equal(closedState.returnR, .35);
     assert.ok((await messages()).slice(beforeAbhi).every(text => text.startsWith(`TRADE #${partialState.tradeNumber}`)));
+    const nextAbhi = { ...abhi, id: `${abhi.id}-next`, tradeKey: `${abhi.id}-next` };
+    await send([{ ...nextAbhi, pullback: { ...nextAbhi.pullback, secondStatus: 'waiting' } }]);
+    await send([{ ...nextAbhi, kind: 'entry2' }]);
+    assert.match((await messages()).at(-1)!, /Entry 2 filled at 97.500/);
+    assert.doesNotMatch((await messages()).at(-1)!, /SL:|TP:|Risk:/);
+    await stop(); await start();
+    const bothSl = { ...nextAbhi, closedAt: beforeMidnight + 62, exitPrice: 90, returnR: -1,
+      pullback: { ...nextAbhi.pullback, firstStatus: 'sl', secondStatus: 'sl', netReturnR: -1 } };
+    const terminalBatch = [
+      { ...bothSl, kind: 'entry2' },
+      { ...bothSl, kind: 'leg-result', legResult: { leg: 10, outcome: 'sl' } },
+      { ...bothSl, kind: 'leg-result', legResult: { leg: 25, outcome: 'sl' } },
+      { ...bothSl, kind: 'sl' },
+    ];
+    const beforeTerminal = (await messages()).length;
+    await send(terminalBatch); await send(terminalBatch, 200, 'secondary');
+    assert.equal((await messages()).length, beforeTerminal + 1, 'both SL legs produce exactly one final message, including after restart');
+    assert.match((await messages()).at(-1)!, /Trade result: -1.00R before costs/);
+    assert.match((await messages()).at(-1)!, /Today's net result:/);
     await send([{ ...firstResult, legResult: { leg: 25, outcome: 'sl' } }], 400);
     const allocationBody = JSON.stringify({ id: 'absent', bridgeId: 'absent', account: 'account-C', server: 'Broker' });
     const browserAllocation = await dashboardFetch(`${base}/api/mt5/pullback-allocation`, {

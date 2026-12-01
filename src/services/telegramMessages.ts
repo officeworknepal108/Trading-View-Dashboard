@@ -2,6 +2,7 @@ import type { TradeTimeframe } from './tradeLevels';
 import { tradeExitLabel, type TradeExitMetadata } from './tradeLevels';
 import type { TelegramTradeNumber } from './telegramTradeNumbers';
 import type { SentTelegramAlerts } from './telegramTradeNumbers';
+import { nepalTradeDate } from './telegramTradeNumbers';
 
 export type AbhiEntryStatus = 'open' | 'waiting' | 'expired' | 'skipped' | 'uncertain' | 'tp' | 'sl';
 export interface TelegramTradeAlert extends TradeExitMetadata {
@@ -56,7 +57,32 @@ const abhiStatus = (status?: AbhiEntryStatus) => status === 'tp' ? '🟢 TP HIT'
   : status === 'expired' ? 'Expired without a fill' : status === 'skipped' ? 'Skipped'
   : status === 'uncertain' ? 'Fill / outcome uncertain' : '⏳ Waiting';
 
-function formatAbhiMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber): string | undefined {
+export interface TelegramDailyResult { netR: number; missingR: number }
+
+/** Closing-day results, with aliases and the current setup counted only once. */
+export function telegramDailyResult(sent: SentTelegramAlerts, alert: TelegramTradeAlert,
+  number: TelegramTradeNumber): TelegramDailyResult {
+  const date = nepalTradeDate(alert.closedAt ?? Date.now() / 1000);
+  const unique = new Map<string, typeof sent[string]>();
+  for (const state of Object.values(sent)) {
+    if (!state.entry || !state.result || !state.tradeNumber || !state.tradeDate
+      || state.closedAt === undefined || nepalTradeDate(state.closedAt) !== date) continue;
+    const key = `${state.tradeDate}:${state.tradeNumber}`;
+    const previous = unique.get(key);
+    if (!previous || !Number.isFinite(previous.returnR)) unique.set(key, state);
+  }
+  unique.set(`${number.tradeDate}:${number.tradeNumber}`, {
+    returnR: alert.pullback?.netReturnR ?? alert.returnR,
+  });
+  let netR = 0, missingR = 0;
+  for (const state of unique.values()) {
+    if (Number.isFinite(state.returnR)) netR += state.returnR!;
+    else missingR++;
+  }
+  return { netR, missingR };
+}
+
+function formatAbhiMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber, daily?: TelegramDailyResult): string | undefined {
   const p = alert.pullback;
   if (!alert.chartSetup || !p?.abhi) return;
   const header = [`TRADE #${number.tradeNumber} · ABHI SCALP LOGIC`, `${alert.symbol} · ${alert.direction} · ${alert.signalTimeframe}`, ''];
@@ -72,24 +98,23 @@ function formatAbhiMessage(alert: TelegramTradeAlert, number: TelegramTradeNumbe
       `Risk: ${p.secondOnly ? 100 : first ? 40 : 60}% · R:R: 1:1.25`];
   };
   if (alert.kind === 'entry') return [...header, ...entry(10), '', ...entry(25)].join('\n');
-  if (alert.kind === 'entry2') return [...header, ...entry(25)].join('\n');
+  if (alert.kind === 'entry2') return [...header, `✅ Entry 2 filled at ${price(p.secondEntry)}`,
+    p.firstStatus === 'open' ? 'Both entries are now active.' : `Entry 1: ${abhiStatus(p.firstStatus)}`].join('\n');
   if (alert.kind === 'leg-result' && alert.legResult) {
     const first = alert.legResult.leg === 10;
-    const r = alert.legResult.outcome === 'tp' ? 1.25 : -1;
-    const contribution = r * (p.secondOnly ? 1 : first ? .4 : .6);
     return [...header, `${first ? '1st' : '2nd'} Entry: ${abhiStatus(alert.legResult.outcome)}`,
-      `Result: ${signedR(r)}`, `Setup contribution: ${signedR(contribution)}`, '',
       `${first ? '2nd' : '1st'} Entry: ${abhiStatus(first ? p.secondStatus : p.firstStatus)}`].join('\n');
   }
   if ((alert.kind === 'tp' || alert.kind === 'sl') && p.netReturnR !== undefined) {
     return [...header, `1st Entry: ${abhiStatus(p.firstStatus)}`, `2nd Entry: ${abhiStatus(p.secondStatus)}`, '',
-      '✅ SETUP CLOSED', `Net result: ${signedR(p.netReturnR)} before costs`].join('\n');
+      '✅ Trade closed', `Trade result: ${signedR(p.netReturnR)} before costs`,
+      ...(daily ? [`📊 Today's net result: ${summaryR(daily.netR, daily.missingR)} before costs`] : [])].join('\n');
   }
 }
 
-export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber): string {
+export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber, daily?: TelegramDailyResult): string {
   if (alert.kind === 'closed') return `${alert.symbol} ${alert.direction}\n${tradeExitLabel({ ...alert, status: 'CLOSED' })}\nExit: ${price(alert.exitPrice ?? alert.closePrice ?? alert.entry)}`;
-  const abhi = formatAbhiMessage(alert, number);
+  const abhi = formatAbhiMessage(alert, number, daily);
   if (abhi !== undefined) return abhi;
   if (alert.kind === 'entry2' && alert.pullback) return `2nd Entry: ${price(alert.pullback.secondEntry)} ✓ Filled${alert.pullback.abhi ? ` · TP: ${price(alert.pullback.secondTarget!)} · 60% setup risk` : ''}`;
   const style = alert.pullback?.abhi || alert.zoneName === 'Abhi Scalp Logic' ? 'ABHI SCALP LOGIC' : alert.tradeStyle === 'BOLLINGER_M5' ? 'BOLLINGER M5' : alert.tradeStyle === 'SCALP_1_1' ? 'SCALP 1:1'

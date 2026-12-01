@@ -26,7 +26,7 @@ import {
   reserveTelegramTradeNumber, bindTelegramAlertAliases, telegramSignalKey, mergeTelegramAlertHistories,
   type SentTelegramAlerts, type TelegramTradeNumber,
 } from './src/services/telegramTradeNumbers';
-import { formatTelegramTradeMessage, telegramAlertEventKey, validAbhiLegResult, countDailyTrades, countTelegramSetups, formatDailyTradeSummary, previousNepalDay,
+import { formatTelegramTradeMessage, telegramDailyResult, telegramAlertEventKey, validAbhiLegResult, countDailyTrades, countTelegramSetups, formatDailyTradeSummary, previousNepalDay,
   telegramDemoMessages, type TelegramTradeAlert } from './src/services/telegramMessages';
 import {
   MT5_DEFAULT_ENABLED_TIMEFRAMES,
@@ -1738,7 +1738,7 @@ function validTelegramTradeAlert(value: any): value is TelegramTradeAlert {
         && Math.abs(value.returnR) <= 100);
 }
 
-async function sendTelegramTradeAlert(alert: TelegramTradeAlert, number: TelegramTradeNumber): Promise<void> {
+async function sendTelegramTradeAlert(alert: TelegramTradeAlert, number: TelegramTradeNumber, sent: SentTelegramAlerts): Promise<void> {
   const timestamp = Number(telegramSignalKey(alert.tradeKey ?? alert.id).split(':')[3]);
   const signal = Number.isFinite(timestamp) ? (await readMt5Signals()).find(candidate => (
     candidate.symbol === alert.symbol && candidate.signalAt === timestamp
@@ -1751,7 +1751,7 @@ async function sendTelegramTradeAlert(alert: TelegramTradeAlert, number: Telegra
       ?? (signal?.source === 'MTF' ? signal.zoneId?.match(/^(.+)-\d{9,}-.+$/)?.[1] : signal?.zoneName),
     entryZoneName: alert.entryZoneName ?? context?.entryZone?.name
       ?? (signal?.source === 'MTF' ? signal.zoneName : undefined),
-  }, number);
+  }, number, ['tp', 'sl', 'closed'].includes(alert.kind) ? telegramDailyResult(sent, alert, number) : undefined);
   await sendTelegramText(message);
 }
 
@@ -1810,6 +1810,13 @@ async function deliverTelegramAlerts(
       }
       const aliases = bindTelegramAlertAliases(sent, alert.id, alert.tradeKey);
       const state = sent[alert.id];
+      // Final setup messages already include both leg outcomes. Acknowledge
+      // redundant leg events even when a client sends them in separate requests.
+      if ((alert.kind === 'leg-result' || alert.kind === 'entry2') && alert.pullback?.abhi
+        && [alert.pullback.firstStatus, alert.pullback.secondStatus]
+          .every(status => ['tp', 'sl', 'expired', 'skipped'].includes(status ?? ''))) {
+        acknowledged.push(telegramAlertEventKey(alert)); continue;
+      }
       if (alert.kind === 'pending' ? state.pending
         : alert.kind === 'cancelled' ? state.cancelled
         : alert.kind === 'rf' ? state.rf
@@ -1831,12 +1838,13 @@ async function deliverTelegramAlerts(
       }
       const number = reserveTelegramTradeNumber(sent, alert.id, aliases[0]);
       if (number.changed) await saveSent();
-      await sendTelegramTradeAlert(alert, number);
+      await sendTelegramTradeAlert(alert, number, sent);
       const numberedState = sent[alert.id];
       sent[alert.id] = alert.kind === 'pending' ? { ...numberedState, pending: true }
         : alert.kind === 'cancelled' ? { ...numberedState, cancelled: true }
         : alert.kind === 'rf' ? { ...numberedState, rf: true }
-        : alert.kind === 'entry' ? { ...numberedState, entry: true }
+        : alert.kind === 'entry' ? { ...numberedState, entry: true,
+          ...(alert.pullback?.abhi && ['open', 'tp', 'sl'].includes(alert.pullback.secondStatus ?? '') ? { entry2: true } : {}) }
         : alert.kind === 'entry2' ? { ...numberedState, entry2: true }
         : alert.kind === 'leg-result' ? { ...numberedState, legResults: { ...numberedState.legResults, [alert.legResult!.leg]: alert.legResult!.outcome } }
         : { ...numberedState, result: alert.kind as 'tp' | 'sl' | 'closed' };

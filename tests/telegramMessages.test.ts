@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatTelegramTradeMessage, formatDailyTradeSummary, countDailyTrades, previousNepalDay,
-  telegramDemoMessages, type TelegramTradeAlert } from '../src/services/telegramMessages';
+  telegramDailyResult, telegramDemoMessages, type TelegramTradeAlert } from '../src/services/telegramMessages';
+import type { SentTelegramAlerts } from '../src/services/telegramTradeNumbers';
 
 const alert: TelegramTradeAlert = { id: 'sample', kind: 'entry', symbol: 'XAUUSD', direction: 'SELL',
   source: 'MTF', higherZoneName: 'Internal DT', entryZoneName: 'QML', zoneName: 'QML',
@@ -9,6 +10,45 @@ const alert: TelegramTradeAlert = { id: 'sample', kind: 'entry', symbol: 'XAUUSD
   entry: 4021.48, stopLoss: 4024.05, takeProfit: 4014.01, riskFree: 4018.91,
   riskPips: 25.700000000001637, rewardRisk: 3, openedAt: 1793034182 };
 const number = { tradeNumber: 1, tradeDate: '2026-10-26' };
+
+test('Abhi second fill is short and mixed closure shows trade and daily R', () => {
+  const base: TelegramTradeAlert = { ...alert, chartSetup: true, tradeStyle: 'SCALP_1_1',
+    pullback: { abhi: true, firstEntry: 4021, secondEntry: 4022, firstRiskPips: 30,
+      secondRiskPips: 40, secondOnly: false, firstStatus: 'open', secondStatus: 'open',
+      firstTarget: 4017.25, secondTarget: 4017 } };
+  const fill = formatTelegramTradeMessage({ ...base, kind: 'entry2' }, number);
+  assert.match(fill, /Entry 2 filled at 4,022.000/);
+  assert.match(fill, /Both entries are now active/);
+  assert.doesNotMatch(fill, /SL:|TP:|Risk:|R:R:/);
+  for (const [firstStatus, secondStatus, result] of [
+    ['sl', 'sl', -1], ['tp', 'tp', 1.25], ['sl', 'tp', .35], ['tp', 'sl', -.1],
+  ] as const) {
+    const text = formatTelegramTradeMessage({ ...base, kind: result >= 0 ? 'tp' : 'sl',
+      pullback: { ...base.pullback!, firstStatus, secondStatus, netReturnR: result } }, number,
+    { netR: result + 1.25, missingR: 0 });
+    assert.match(text, new RegExp(`1st Entry:.*${firstStatus.toUpperCase()} HIT`));
+    assert.match(text, new RegExp(`2nd Entry:.*${secondStatus.toUpperCase()} HIT`));
+    assert.ok(text.includes(`Trade result: ${result > 0 ? '+' : ''}${result.toFixed(2)}R before costs`));
+    assert.match(text, /Today's net result:/);
+    assert.doesNotMatch(text, /Setup contribution/);
+  }
+});
+
+test('running R counts each closed setup once, survives saved history and resets at Nepal midnight', () => {
+  const close = Date.parse('2026-10-26T18:14:59Z') / 1000;
+  const first = { entry: true, result: 'tp' as const, tradeNumber: 1, tradeDate: '2026-10-26', closedAt: close, returnR: 1.25 };
+  const sent: SentTelegramAlerts = JSON.parse(JSON.stringify({ first, alias: first,
+    open: { entry: true, tradeNumber: 3, tradeDate: '2026-10-26' },
+    yesterday: { ...first, tradeDate: '2026-10-25', closedAt: close - 86400, returnR: 10 } }));
+  const second = { ...alert, kind: 'sl' as const, closedAt: close, returnR: -1 };
+  const secondNumber = { ...number, tradeNumber: 2 };
+  assert.deepEqual(telegramDailyResult(sent, second, secondNumber), { netR: .25, missingR: 0 });
+  sent.second = { ...first, ...secondNumber, result: 'sl', returnR: -1 };
+  assert.deepEqual(telegramDailyResult(sent, second, secondNumber), { netR: .25, missingR: 0 });
+  assert.deepEqual(telegramDailyResult(sent, { ...second, closedAt: close + 1 }, secondNumber), { netR: -1, missingR: 0 });
+  sent.first.returnR = undefined; sent.alias.returnR = undefined;
+  assert.deepEqual(telegramDailyResult(sent, second, secondNumber), { netR: -1, missingR: 1 });
+});
 
 test('Fib closures never become TP/SL alerts or daily stop-loss counts', () => {
   const text = formatTelegramTradeMessage({ ...alert, kind: 'closed', exitReason: 'FIB_TOUCH',
