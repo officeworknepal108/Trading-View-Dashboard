@@ -2800,8 +2800,8 @@ export const EngulfingAccuracyTable: React.FC<{
           {summaryRecords.length} closed · {filteredAllRecords.length - summaryRecords.length} open · accuracy uses closed trades
         </span>}
       </div>
-      <div className={showTradeRows ? 'flex min-h-0 flex-1' : 'min-h-0 overflow-auto'}>
-        <div className={showTradeRows ? 'w-[290px] shrink-0 overflow-auto border-r border-slate-300' : ''}>
+      <div className={showTradeRows ? 'flex min-h-0 flex-1 flex-col md:flex-row' : 'min-h-0 overflow-auto'}>
+        <div className={showTradeRows ? 'max-h-[40%] w-full shrink-0 overflow-auto border-b border-slate-300 pr-1 [scrollbar-gutter:stable] md:max-h-none md:w-[360px] md:border-b-0 md:border-r' : ''}>
           <table className="w-full border-collapse text-center text-[9px]">
             <thead>{header('Timeframe')}</thead>
             <tbody>
@@ -2832,7 +2832,7 @@ export const EngulfingAccuracyTable: React.FC<{
           </table>
         </div>
         {showTradeRows && (
-          <div className="min-w-0 max-w-[calc(100vw-338px)] flex-1 overflow-auto">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             <div className="sticky left-0 top-0 z-20 border-b border-indigo-200 bg-indigo-50">
               <div className="bg-indigo-100 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-indigo-800">
                 {activeTab === 'MT5' ? 'MT5 broker executions' : 'All completed setups'} · {filteredAllRecords.length}/{activeTab === 'MT5' ? mt5Records.length : allRecords.length} shown · {entryArrowsVisible ? visibleArrowIds.size : 0} chart arrows · newest first
