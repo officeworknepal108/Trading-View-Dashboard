@@ -22,6 +22,17 @@ const bars = [
 ];
 const setup = (asOf: number, signals = [first, second]) => buildPullbackChartSetups({ signals, asOf, candles: { M15: bars } })[0];
 
+test('incomplete chart projections cannot crash alerts or invent missing entry details', () => {
+  const complete = setup(3600);
+  assert.ok(pullbackTelegramAlerts(complete, 3600).some(alert => alert.kind === 'entry2'));
+  for (const retired of [10, 25]) {
+    const projection = { ...complete, legs: complete.legs.filter(leg => leg.leg !== retired) };
+    assert.deepEqual(pullbackTelegramAlerts(projection, 3600), []);
+  }
+  assert.deepEqual(pullbackTelegramAlerts({ ...complete, legs: [] }, 3600), []);
+  assert.equal(complete.legs.length, 2, 'complete setup remains available for notifications');
+});
+
 test('first chart fill creates one numbered alert; second fill is only the requested line', () => {
   const [entry] = pullbackTelegramAlerts(setup(2700), 2700);
   assert.equal(entry.kind, 'entry');

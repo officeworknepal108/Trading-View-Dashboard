@@ -993,8 +993,11 @@ export const PullbackSetupRows: React.FC<{
   timeZone: ChartTimeZone;
   limit?: number;
   representedSetups?: readonly PullbackChartSetup[];
+  zoneSources?: Partial<Record<TradeTimeframe, readonly StructureZone[]>>;
+  fibTimingByZone?: ReadonlyMap<string, FibBadgeTiming>;
+  pipSize?: number;
   replay?: boolean;
-}> = ({ signals, style, asOf, entryCandles, positions = [], connection = {}, timeZone, limit = 8, representedSetups = [], replay = false }) => {
+}> = ({ signals, style, asOf, entryCandles, positions = [], connection = {}, timeZone, limit = 8, representedSetups = [], zoneSources = {}, fibTimingByZone, pipSize = 0.1, replay = false }) => {
   const groups = groupPullbackTableSignals(signals.filter(signal => signal.signalAt <= asOf)
     .map(signal => currentPullbackDisplay(signal, asOf, positions)), connection);
   return <>{groups.flatMap(group => {
@@ -1002,6 +1005,11 @@ export const PullbackSetupRows: React.FC<{
       setup.trade.signal.time === entry.signalAt && (setup.memberIds.includes(entry.id)
         || entry.setupId !== undefined && setup.memberIds.includes(entry.setupId))))) return [];
     const signal = group.entries[0], candles = entryCandles[signal.signalTimeframe] ?? [];
+    const sourceZones = style === 'INTRADAY' ? zoneSources[signal.zoneTimeframe] ?? [] : [];
+    const sourceZone = signal.zoneId ? sourceZones.find(zone => zone.id === signal.zoneId)
+      ?? sourceZones.find(zone => zone.isBuy === (signal.direction === 'BUY')
+        && tradeOverlayZoneOriginKey(zone.id) === tradeOverlayZoneOriginKey(signal.zoneId!)) : undefined;
+    const sourceFibTiming = sourceZone ? fibTimingByZone?.get(sourceZone.id) : undefined;
     const secondOnly = group.entries.some(entry => entry.pullbackFallback === 'SECOND_ONLY');
     const states = group.entries.map(entry => {
       const open = !entry.preview && positions.some(position => scalpPositionSignal(position, [entry], connection) !== undefined);
@@ -1067,23 +1075,40 @@ export const PullbackSetupRows: React.FC<{
     return [<React.Fragment key={group.key}>
       <tr className={`border-t ${style === 'SCALP_1_1' ? 'border-cyan-200 bg-cyan-50/80' : 'border-indigo-200 bg-indigo-50/80'}`}>
         <td className={`px-2 py-1 font-black ${style === 'SCALP_1_1' ? 'text-cyan-800' : 'text-indigo-800'}`}>
-          <div>{style === 'SCALP_1_1' ? signal.scalpEntry?.version === 4 ? 'ABHI SCALP LOGIC' : 'SCALP 1:1' : 'INTRADAY'} · {signal.signalTimeframe}</div>
-          <div className="text-[8px] font-semibold text-slate-500">{formatAccuracyTradeTime(signal.calculatedAt, timeZone)}</div>
+          {style === 'INTRADAY' ? <>
+            <span>{sourceZone ? displayZoneName(sourceZone.name, sourceZone.oneMinuteGenesisQml) : signal.zoneName}</span>
+            <ZoneSourceTimeframeLabel timeframe={signal.zoneTimeframe} />
+            {sourceZone?.tapCount !== undefined && <span className="ml-1 rounded bg-sky-100 px-1 py-0.5 text-[8px] font-black text-sky-800">TAP {sourceZone.tapCount}</span>}
+            {sourceZone && isDeepDiscountZoneDisplay(sourceZone) && <FibZoneBadge label="DEEP DISCOUNT"
+              alignedLater={deepDiscountAlignedLater(sourceZone, sourceFibTiming)} />}
+            {sourceZone && tradeZoneFibLabels(sourceZone).map(label => <FibZoneBadge key={label} label={label}
+              tone={label.startsWith('DAY') ? 'sky' : label.includes('SWING') ? 'violet' : 'fuchsia'}
+              alignedLater={sourceFibTiming?.[label.startsWith('DAY') ? 'day' : label.startsWith('1H') ? 'h1Swing'
+                : label.startsWith('SWING') ? 'swing' : 'structure']} />)}
+          </> : <>
+            <div>{signal.scalpEntry?.version === 4 ? 'ABHI SCALP LOGIC' : 'SCALP 1:1'} · {signal.signalTimeframe}</div>
+            <div className="text-[8px] font-semibold text-slate-500">{formatAccuracyTradeTime(signal.calculatedAt, timeZone)}</div>
+          </>}
         </td>
         <td className={`px-2 py-1 font-bold ${signal.direction === 'BUY' ? 'text-emerald-700' : 'text-rose-700'}`}>{signal.direction}</td>
-        <td className="px-2 py-1 font-bold text-blue-700">{planPrices.length > 0
+        <td className="px-2 py-1 font-bold text-blue-700">{style === 'INTRADAY' ? sourceZone ? <>
+          <div className="whitespace-nowrap">{formatPrice(sourceZone.bottom)} – {formatPrice(sourceZone.top)}</div>
+          <div className="text-[8px] font-black text-slate-600">{formatZonePips((sourceZone.top - sourceZone.bottom) / pipSize)} PIPS</div>
+        </> : <span title="Source zone price range is unavailable">—</span> : planPrices.length > 0
           ? `${formatPrice(Math.min(...planPrices))} – ${formatPrice(Math.max(...planPrices))}`
           : signal.displayPlan ? '—' : formatPrice(leg?.referenceEntry ?? signal.executionPrice ?? signal.entry)}</td>
-        <td className="px-2 py-1 text-center font-black">{signal.engulfingType}</td>
+        <td className="px-2 py-1 text-center font-black">{signal.engulfingType}{style === 'INTRADAY' ? signal.direction === 'BUY' ? ' BULL' : ' BEAR' : ''}</td>
         <td title={states.map(state => `${entryName(state.signal)}: ${status(state)}${state.signal.displayPlan ? `\nOriginal entry: ${formatPrice(state.signal.displayPlan.previousEntry)}\nOriginal order: ${mt5SignalStatusLabel(state.signal)}` : ''}`).join('\n')}
           className={`max-w-[380px] px-2 py-1 text-right text-[10px] font-bold ${completed && states.every(state => state.outcome?.level === 'tp')
             ? 'text-emerald-700' : states.some(state => state.signal.status === 'REJECTED' || state.outcome?.level === 'sl')
               ? 'text-rose-700' : mt5SignalStatusClassName(signal)}`}>
+          <ZoneTableTapAge barsAgo={style === 'INTRADAY' ? sourceZone?.lastTapBarsAgo : undefined}>
           {fibClosedStates.length ? <>
             {fibClosedStates.map(state => <ZoneFibExitDetails key={state.signal.id} trade={state.signal} asOf={asOf}
               entryLabel={fibClosedStates.length > 1 || liveSiblings.length ? entryName(state.signal) : undefined} />)}
             {liveSiblings.map(state => <div key={state.signal.id}>{entryName(state.signal)}: {status(state)}</div>)}
           </> : <div className="truncate">{summary}</div>}
+          </ZoneTableTapAge>
         </td>
       </tr>
       {!completed && !(fibClosedStates.length && !liveSiblings.length)
@@ -5542,7 +5567,7 @@ export const OandaProChart: React.FC<{
     return { setupKeys, entryEventKeys };
   }, [directZoneTrades, mtfRows, visibleSavedJournalTrades, marketSymbol, tradeDisplayAsOf, hasTradeDrawingExpired, retainedChartTradesForTimeframe]);
 
-  const pullbackChartSetups = useMemo(() => {
+  const pullbackAlertSetups = useMemo(() => {
     if (marketSymbol !== 'XAUUSD') return [];
     const history: PullbackTableSignal[] = scalpOneToOneChartFills.flatMap(fill => {
       if (!fill.signal || fill.trade.filledAt === undefined || fill.trade.filledAt + 900 > tradeDisplayAsOf) return [];
@@ -5555,14 +5580,18 @@ export const OandaProChart: React.FC<{
     const previews: PullbackTableSignal[] = [...scalpOneToOnePreview, ...intradayPullbackPreview].map(signal => ({
       ...signal, status: 'SIMULATED', preview: true, createdAt: signal.calculatedAt, updatedAt: signal.calculatedAt,
     }));
-    return retireFibExitedPullbackSetups(buildPullbackChartSetups({ signals: [...history, ...records, ...previews,
+    return buildPullbackChartSetups({ signals: [...history, ...records, ...previews,
       ...(replayIndex === null ? mt5Status?.recentSignals ?? [] : [])], asOf: tradeDisplayAsOf,
       candles: Object.fromEntries(Object.keys(tableTimeframeData).map(tf => [tf, tableTimeframeData[tf as TradeTimeframe]?.candles ?? []])),
       positions: replayIndex === null ? mt5Status?.positions ?? [] : [], context: mt5Status?.bridge ?? {},
-    }), fibExitDisplayGate).filter(setup => setup.chartTimeframe === granularity
+    }).filter(setup => setup.chartTimeframe === granularity
       && (setup.style === 'SCALP_1_1' ? scalpOneToOneEnabled || setup.alwaysVisible : intradayEnabled || setup.alwaysVisible));
   }, [marketSymbol, granularity, scalpOneToOneChartFills, visibleCanonicalTradeRecords, scalpOneToOnePreview,
-    intradayPullbackPreview, mt5Status, replayIndex, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled, fibExitDisplayGate]);
+    intradayPullbackPreview, mt5Status, replayIndex, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled]);
+
+  // Retiring chart drawings may remove a leg; alerts still need the complete setup.
+  const pullbackChartSetups = useMemo(() => retireFibExitedPullbackSetups(pullbackAlertSetups, fibExitDisplayGate),
+    [pullbackAlertSetups, fibExitDisplayGate]);
 
   const chartPullbackSetups = useMemo(() => {
     if (marketSymbol !== 'XAUUSD') return [];
@@ -5590,7 +5619,7 @@ export const OandaProChart: React.FC<{
   useEffect(() => {
     if (terminalId !== 'primary' || !canAdmin || replayIndex !== null || chartFillAlertBusy.current || !telegramMessagesEnabled
       || mt5Status?.config?.telegramMessagesEnabled === false) return;
-    const alerts = pullbackChartSetups.flatMap(setup => pullbackTelegramAlerts(setup, tradeDisplayAsOf))
+    const alerts = pullbackAlertSetups.flatMap(setup => pullbackTelegramAlerts(setup, tradeDisplayAsOf))
       .filter(alert => !chartFillAlertSent.current.has(telegramAlertEventKey(alert))).slice(0, 40);
     if (!alerts.length) return;
     chartFillAlertBusy.current = true;
@@ -5601,7 +5630,7 @@ export const OandaProChart: React.FC<{
       for (const id of payload.acknowledged ?? []) chartFillAlertSent.current.add(id);
     }).catch(error => console.error('Chart fill Telegram alert failed:', error))
       .finally(() => { chartFillAlertBusy.current = false; });
-  }, [terminalId, canAdmin, pullbackChartSetups, replayIndex, telegramMessagesEnabled, mt5Status?.config?.telegramMessagesEnabled, tradeDisplayAsOf]);
+  }, [terminalId, canAdmin, pullbackAlertSetups, replayIndex, telegramMessagesEnabled, mt5Status?.config?.telegramMessagesEnabled, tradeDisplayAsOf]);
 
   const visibleTradeOverlays = useMemo(() => {
     const overlays = new Map<string, TradeOverlay>();
@@ -9552,6 +9581,9 @@ export const OandaProChart: React.FC<{
     {replayIndex === null && marketSymbol === 'XAUUSD' && intradayEnabled && <PullbackSetupRows
       signals={intradayTableSignals.filter(signal => signal.signalTimeframe === granularity || signal.zoneTimeframe === granularity)}
       representedSetups={representedPullbackSetups}
+      zoneSources={Object.fromEntries(Object.keys(tableTimeframeData).map(timeframe => [timeframe, tableTimeframeData[timeframe as TradeTimeframe]?.structure.zones ?? []]))}
+      pipSize={marketConfig.pipSize}
+      fibTimingByZone={fibTimingByZone}
       style="INTRADAY" asOf={tradeDisplayAsOf} entryCandles={pullbackTableCandles}
       positions={mt5Status?.positions ?? []} connection={mt5Status?.bridge} timeZone={chartTimeZone} limit={12} />}
     {marketSymbol === 'XAUUSD' && scalpOneToOneEnabled && granularity === 'M15' && <PullbackSetupRows

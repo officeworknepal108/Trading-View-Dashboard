@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildPullbackChartSetups, buildLiveScalpTableSignals, belongsToPullbackSetup, chartSignalFromRecord, chartSignalFromHistoryFill } from '../src/services/pullbackChartSetup';
 import type { ScalpOneToOneChartFill } from '../src/services/scalpOneToOne';
 import type { PullbackTableSignal } from '../src/services/pullbackEntryDisplay';
-import type { StructureCandle } from '../src/services/marketStructure';
+import type { StructureCandle, StructureZone } from '../src/services/marketStructure';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EngulfingAccuracyTable, PullbackSetupRows } from '../src/components/OandaProChart';
@@ -27,6 +27,31 @@ const candle = (time: number, low: number, high = 3012, open = 3010): StructureC
   ({ time, open, high, low, close: 3011, complete: true });
 const build = (signals: PullbackTableSignal[], bars: StructureCandle[], asOf = 3600) =>
   buildPullbackChartSetups({ signals, candles: { M15: bars }, asOf });
+
+test('intraday rows show their source zone, Fib bands, zone range and engulfing direction', () => {
+  const zone: StructureZone = { id: 'intraday-zone', name: 'TJL1', category: 'mg', isBuy: true,
+    startTime: 900, endTime: 3600, top: 3015, bottom: 3010, active: true, status: 'valid',
+    tapCount: 1, lastTapBarsAgo: 2, fibStatus: 'a-plus', fibBand: '0.5-0.618',
+    dayFibStatus: 'a-plus', dayFibBand: '0.71-0.79' };
+  const signals = [first, second].map(signal => ({ ...signal, zoneId: zone.id }));
+  const options = { signals, style: 'INTRADAY' as const, asOf: 3600,
+    entryCandles: { M15: [candle(1800, 3007), candle(2700, 3008)] }, timeZone: 'UTC' as const,
+    zoneSources: { M15: [zone] }, pipSize: .1 };
+  const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, options));
+  assert.match(html, /TJL1/);
+  assert.match(html, /TAP 1/);
+  assert.match(html, /A\+ FIB 0\.5-0\.618/);
+  assert.match(html, /DAY FIB A\+ 0\.71-0\.79/);
+  assert.match(html, /3,010\.000 – 3,015\.000/);
+  assert.match(html, /50 PIPS/);
+  assert.match(html, /T1 BULL/);
+  assert.match(html, /CHART: Filled/);
+  assert.doesNotMatch(html, /INTRADAY/);
+  const missing = renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...options, zoneSources: {} }));
+  assert.match(missing, /TJL1/);
+  assert.match(missing, /Source zone price range is unavailable/);
+  assert.doesNotMatch(missing, /DAY FIB|A\+ FIB|3,010\.000 – 3,015\.000/);
+});
 
 test('live Abhi rows retain both proven chart fills after previews expire, without broker execution', () => {
   const signals = [first, second].map(signal => ({ ...signal, tradeStyle: 'SCALP_1_1' as const,

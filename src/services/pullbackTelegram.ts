@@ -4,8 +4,10 @@ import type { AbhiEntryStatus, TelegramTradeAlert } from './telegramMessages';
 /** Live chart facts only; second fills and exits share the first fill's identity. */
 export function pullbackTelegramAlerts(setup: PullbackChartSetup, now: number): TelegramTradeAlert[] {
   if (setup.markerTime === undefined || setup.markerTime > now) return [];
-  const second = setup.legs.find(leg => leg.leg === 25)!;
-  const first = setup.legs.find(leg => leg.leg === 10)!;
+  const second = setup.legs.find(leg => leg.leg === 25);
+  const first = setup.legs.find(leg => leg.leg === 10);
+  // Drawing-only projections may have retired either leg. Never invent alert details.
+  if (!first || !second) return [];
   const firstFilled = first.chartConfirmed ?? first.filled, secondFilled = second.chartConfirmed ?? second.filled;
   const confirmation = setup.trade.signal.time + (setup.chartTimeframe === 'D' ? 86400
     : Number(setup.chartTimeframe.slice(1)) * (setup.chartTimeframe.startsWith('H') ? 3600 : 60));
