@@ -24,6 +24,40 @@ class BridgeTestCase(unittest.TestCase):
 
 
 class StrategyRiskTests(BridgeTestCase):
+    def test_intraday_after_scalp_halves_the_setup_budget_once_across_both_entries(self):
+        config = {'intradayRiskPercent': .5}
+        total = 0
+        for slot, cash in [(10, 12), (25, 8)]:
+            signal = IntradayPullbackTests().signal(slot)
+            signal.update({'intradaySetupRiskMultiplier': .5, 'intradayAfterScalpSignalId': 'stopped-or-tp-scalp',
+                           'intradaySetupRiskBudget': 20})
+            self.assertEqual(bridge.signal_risk_money(signal, config, 8000), cash)
+            self.assertEqual(bridge.signal_risk_money(signal, {'intradayRiskPercent': 1}, 16000), cash)
+            total += cash
+        self.assertEqual(total, 20)
+        signal['pullbackFallback'] = 'SECOND_ONLY'
+        self.assertEqual(bridge.signal_risk_money(signal, config, 8000), 20)
+        for invalid in (0, 2, True, .25):
+            with self.assertRaisesRegex(RuntimeError, 'multiplier'):
+                bridge.signal_risk_percent({**signal, 'intradaySetupRiskMultiplier': invalid}, config)
+        with self.assertRaisesRegex(RuntimeError, 'evidence'):
+            bridge.signal_risk_percent({**signal, 'intradayAfterScalpSignalId': None}, config)
+
+    def test_m5_mtf_uses_scalping_selection_and_risk_without_changing_pullback_model(self):
+        signal = {'symbol': 'XAUUSD', 'source': 'MTF', 'tradeStyle': 'INTRADAY',
+                  'zoneTimeframe': 'H1', 'signalTimeframe': 'M5'}
+        config = {'scalpingEnabled': True, 'intradayEnabled': False,
+                  'scalpingMtfTimeframes': ['M5'], 'scalpingRiskPercent': 1, 'intradayRiskPercent': .5}
+        bridge.check_strategy_selection(signal, config)
+        self.assertEqual(bridge.signal_risk_percent(signal, config), 1)
+        self.assertEqual(signal['tradeStyle'], 'INTRADAY')
+        with self.assertRaisesRegex(RuntimeError, 'disabled'):
+            bridge.check_strategy_selection({**signal, 'tradeStyle': 'SCALPING', 'signalTimeframe': 'M1'}, config)
+        with self.assertRaisesRegex(RuntimeError, 'disabled'):
+            bridge.check_strategy_selection(signal, {**config, 'scalpingEnabled': False, 'intradayEnabled': True})
+        with self.assertRaisesRegex(RuntimeError, 'disabled'):
+            bridge.check_strategy_selection(signal, {**config, 'scalpingMtfTimeframes': []})
+
     def test_missing_risk_settings_use_the_dashboard_defaults(self):
         for style, risk in [('INTRADAY', .5), ('SCALPING', .25), ('SCALP_1_1', .5)]:
             self.assertEqual(bridge.signal_risk_percent({'tradeStyle': style}, {}), risk)

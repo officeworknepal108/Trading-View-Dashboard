@@ -1,4 +1,5 @@
 import type { ChartTimeZone } from './chartTime';
+import { controlledTradeStyle } from './scalpingControls';
 import type { TradeResult, TradeTimeframe } from './tradeLevels';
 import { isCurrentZoneEngulfingSignal, resolveZoneEngulfingSignal, type ZoneEntryQualification } from './tradeLevels';
 import { createEngulfingPatternDetector, type StructureCandle, type StructureZone } from './marketStructure';
@@ -40,6 +41,8 @@ export interface TradeRecordVerification {
 }
 
 export interface FilterableTradeRecord {
+  symbol?: string;
+  zoneTimeframe?: TradeTimeframe;
   completedAt: number;
   signalTimeframe: TradeTimeframe;
   source: 'ENGULFING' | 'MTF' | 'BOLLINGER';
@@ -199,8 +202,8 @@ export function filterTradeRecords<T extends FilterableTradeRecord>(
     && (filters.zones === 'ALL' || filters.zones.includes(record.zoneName))
     && (!filters.tradeStyle || filters.tradeStyle === 'ALL'
       || (Array.isArray(filters.tradeStyle)
-        ? matchesTradeStrategies(record.tradeStyle, filters.tradeStyle)
-        : record.tradeStyle === filters.tradeStyle))
+        ? matchesTradeStrategies(controlledTradeStyle(record as Parameters<typeof controlledTradeStyle>[0]), filters.tradeStyle)
+        : controlledTradeStyle(record as Parameters<typeof controlledTradeStyle>[0]) === filters.tradeStyle))
     && (!filters.tradingTime || filters.tradingTime === 'ALL'
       || tradeRecordOutsideTradingTime(record) === (filters.tradingTime === 'NON_TRADING'))
   ));

@@ -3,6 +3,7 @@ import { tradeExitLabel, type TradeExitMetadata } from './tradeLevels';
 import type { TelegramTradeNumber } from './telegramTradeNumbers';
 import type { SentTelegramAlerts } from './telegramTradeNumbers';
 import { nepalTradeDate } from './telegramTradeNumbers';
+import { controlledTradeStyle } from './scalpingControls';
 
 export type AbhiEntryStatus = 'open' | 'waiting' | 'expired' | 'skipped' | 'uncertain' | 'tp' | 'sl';
 export interface TelegramTradeAlert extends TradeExitMetadata {
@@ -112,15 +113,18 @@ function formatAbhiMessage(alert: TelegramTradeAlert, number: TelegramTradeNumbe
   }
 }
 
-export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber, daily?: TelegramDailyResult): string {
+export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber, daily?: TelegramDailyResult,
+  pendingWasSent = false): string {
   if (alert.kind === 'closed') return `${alert.symbol} ${alert.direction}\n${tradeExitLabel({ ...alert, status: 'CLOSED' })}\nExit: ${price(alert.exitPrice ?? alert.closePrice ?? alert.entry)}`;
   const abhi = formatAbhiMessage(alert, number, daily);
   if (abhi !== undefined) return abhi;
   if (alert.kind === 'entry2' && alert.pullback) return `2nd Entry: ${price(alert.pullback.secondEntry)} ✓ Filled${alert.pullback.abhi ? ` · TP: ${price(alert.pullback.secondTarget!)} · 60% setup risk` : ''}`;
   const style = alert.pullback?.abhi || alert.zoneName === 'Abhi Scalp Logic' ? 'ABHI SCALP LOGIC' : alert.tradeStyle === 'BOLLINGER_M5' ? 'BOLLINGER M5' : alert.tradeStyle === 'SCALP_1_1' ? 'SCALP 1:1'
-    : alert.tradeStyle ?? (['M1', 'M5'].includes(alert.zoneTimeframe) ? 'SCALPING' : 'INTRADAY');
+    : controlledTradeStyle(alert) ?? (['M1', 'M5'].includes(alert.zoneTimeframe) ? 'SCALPING' : 'INTRADAY');
   const identity = `${alert.symbol} ${alert.direction} · ${style}`;
   const heading = (event: string) => `Trade #${number.tradeNumber} — ${event}\n${identity}`;
+  if (alert.kind === 'entry' && pendingWasSent && style === 'SCALPING' && !alert.chartSetup)
+    return `${heading('✅ ORDER FILLED')}\nEntry: ${price(alert.entry)}`;
   if (alert.chartSetup && alert.kind === 'entry' && alert.pullback) {
     const p = alert.pullback;
     return [`TRADE #${number.tradeNumber} · ${style}`, `${alert.symbol} · ${alert.direction} · ${alert.signalTimeframe}`, '',

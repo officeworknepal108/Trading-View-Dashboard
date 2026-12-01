@@ -7,6 +7,7 @@ import { sanitizeTradeExitMetadata } from './tradeLevels';
 import type { FibExitDisplayGate, FibExitDisplayIdentity } from './tradeOverlayIdentity';
 import { entryTimeframeSeconds } from './intradayPullback';
 import { pullbackExpirySeconds } from './pullbackExpiry';
+import { controlledTradeStyle } from './scalpingControls';
 import type { ScalpOneToOneChartFill } from './scalpOneToOne';
 import { chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, groupPullbackTableSignals, type PullbackTableSignal } from './pullbackEntryDisplay';
 
@@ -21,6 +22,8 @@ export interface PullbackChartLeg {
   outcome?: 'tp' | 'sl' | 'both';
 }
 export interface PullbackChartSetup {
+  intradaySetupRiskMultiplier?: 1 | 0.5;
+  source?: 'MTF' | 'ENGULFING';
   zoneId?: string;
   abhi?: boolean;
   netReturnR?: number;
@@ -66,6 +69,8 @@ export function chartSignalFromRecord(record: JournalTradeRecord): PullbackTable
     takeProfit: record.takeProfit, riskFree: record.takeProfit, rewardRisk: record.rewardRisk,
     riskPips: record.riskPips, expiresAt: record.signalAt + seconds + pullbackExpirySeconds((record.scalpEntry ?? record.intradayEntry)!.version, seconds),
     scalpEntry: record.scalpEntry, intradayEntry: record.intradayEntry, pullbackFallback: record.pullbackFallback,
+    intradaySetupRiskMultiplier: record.intradaySetupRiskMultiplier,
+    intradayAfterScalpSignalId: record.intradayAfterScalpSignalId,
     status: closed ? record.result === 'closed' ? 'CLOSED' : record.result === 'tp' ? 'TP' : 'SL' : 'ACTIVE',
     openedAt: record.openedAt, closedAt: closed ? record.completedAt : undefined,
     createdAt: record.signalAt + seconds, updatedAt: record.completedAt,
@@ -200,7 +205,8 @@ export function buildPullbackChartSetups(options: {
     let hash = 14695981039346656037n;
     for (const ch of identity) hash = BigInt.asUintN(64, (hash ^ BigInt(ch.charCodeAt(0))) * 1099511628211n);
     return { id: `PULLBACK_SETUP:${key}`, telegramKey: `CHART_SETUP:${base.tradeStyle}:${base.signalAt}:${hash.toString(16)}`,
-      secondOnly, abhi, netReturnR, symbol: 'XAUUSD', style: base.scalpEntry ? 'SCALP_1_1' : 'INTRADAY',
+      secondOnly, abhi, netReturnR, symbol: 'XAUUSD', source: base.source === 'MTF' ? 'MTF' : 'ENGULFING', style: base.scalpEntry ? 'SCALP_1_1' : 'INTRADAY',
+      intradaySetupRiskMultiplier: entries.some(entry => entry.intradaySetupRiskMultiplier === .5) ? .5 : undefined,
       memberIds: entries.flatMap(s => [s.id, s.setupId,
         s.brokerTicket === undefined ? undefined : `MT5:${s.brokerTicket}`,
         s.brokerPosition === undefined ? undefined : `MT5:${s.brokerPosition}`].filter((id): id is string => !!id)),
@@ -208,7 +214,8 @@ export function buildPullbackChartSetups(options: {
       referenceOnly: !filled.length, chartFilled: !!filled.length, alwaysVisible: running && (abhi || !exits.length),
       drawing: (abhi ? exits.length < filled.length || !filled.length || states.some(s=>!s.filled&&!s.expired&&asOf<base.expiresAt) : !exits.length) && (brokerRunning || !states.some(s => s.historyUncertain)
         && (running || !filled.length && asOf < base.expiresAt && states.some(s => !s.expired))),
-      markerTime, markerText: result?.toUpperCase() ?? '', label: abhi ? 'ABHI SCALP LOGIC' : '',
+      markerTime, markerText: result?.toUpperCase() ?? '', label: abhi ? 'ABHI SCALP LOGIC'
+        : controlledTradeStyle(base) === 'SCALPING' ? 'SCALPING · MTF' : '',
       trade: { entry, stopLoss: base.stopLoss, takeProfit: states[secondOnly ? 1 : 0].takeProfit,
         riskFree: states[secondOnly ? 1 : 0].takeProfit, riskFreeEnabled: false, riskPips: risk * 10,
         rewardRisk: Math.abs(states[secondOnly ? 1 : 0].takeProfit - entry) / risk,

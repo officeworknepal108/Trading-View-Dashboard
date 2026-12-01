@@ -11,6 +11,16 @@ const alert: TelegramTradeAlert = { id: 'sample', kind: 'entry', symbol: 'XAUUSD
   riskPips: 25.700000000001637, rewardRisk: 3, openedAt: 1793034182 };
 const number = { tradeNumber: 1, tradeDate: '2026-10-26' };
 
+test('a previously announced scalping limit sends only the numbered fill and actual entry price', () => {
+  const filled = { ...alert, direction: 'BUY' as const, entry: 3614.445 };
+  assert.equal(formatTelegramTradeMessage(filled, { ...number, tradeNumber: 3 }, undefined, true),
+    'Trade #3 — ✅ ORDER FILLED\nXAUUSD BUY · SCALPING\nEntry: 3,614.445');
+  assert.match(formatTelegramTradeMessage(filled, number), /Trade setup/,
+    'a market entry without an earlier pending alert still includes its initial setup');
+  assert.match(formatTelegramTradeMessage({ ...filled, kind: 'pending' }, number, undefined, true), /PENDING LIMIT ORDER/);
+  assert.match(formatTelegramTradeMessage({ ...filled, kind: 'sl' }, number, undefined, true), /STOP LOSS HIT/);
+});
+
 test('Abhi second fill is short and mixed closure shows trade and daily R', () => {
   const base: TelegramTradeAlert = { ...alert, chartSetup: true, tradeStyle: 'SCALP_1_1',
     pullback: { abhi: true, firstEntry: 4021, secondEntry: 4022, firstRiskPips: 30,

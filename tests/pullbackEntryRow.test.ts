@@ -91,14 +91,30 @@ test('merge matches the source origin, market, direction, timeframe and original
   }
 });
 
+test('half-risk Intraday adds text only in the existing status cell and preserves the table markup', () => {
+  const { setup, signals, bars } = mergedZoneFixture();
+  const normal = renderToStaticMarkup(React.createElement(ZonePullbackTradeStatus, { setup }));
+  const half = renderToStaticMarkup(React.createElement(ZonePullbackTradeStatus,
+    { setup: { ...setup, intradaySetupRiskMultiplier: .5 } }));
+  assert.equal(text(half), `${text(normal)} · INTRADAY ½ RISK`);
+  assert.equal(half.replace(' · INTRADAY ½ RISK', ''), normal);
+  const props = { style: 'INTRADAY' as const, asOf: 2000, entryCandles: { M15: bars }, timeZone: 'Asia/Kathmandu' as const };
+  const rows = renderToStaticMarkup(React.createElement(PullbackSetupRows,
+    { ...props, signals: signals.map(signal => ({ ...signal, intradaySetupRiskMultiplier: .5 as const })) }));
+  const normalRows = renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, signals }));
+  assert.match(rows, /INTRADAY ½ RISK/);
+  assert.equal((rows.match(/<tr/g) ?? []).length, (normalRows.match(/<tr/g) ?? []).length);
+  assert.equal((rows.match(/<td/g) ?? []).length, (normalRows.match(/<td/g) ?? []).length);
+});
+
 test('a represented Intraday setup omits its standalone row while other setups and Scalp remain visible', () => {
   const { setup, signals, bars } = mergedZoneFixture();
   const props = { signals, style: 'INTRADAY' as const, asOf: 2000,
     entryCandles: { M15: bars }, timeZone: 'Asia/Kathmandu' as const };
-  assert.match(renderToStaticMarkup(React.createElement(PullbackSetupRows, props)), /INTRADAY/);
+  assert.match(renderToStaticMarkup(React.createElement(PullbackSetupRows, props)), /QML A\+/);
   assert.equal(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, representedSetups: [setup] })), '');
   assert.match(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props,
-    representedSetups: [{ ...setup, memberIds: ['unrelated'], setupId: 'unrelated' }] })), /INTRADAY/);
+    representedSetups: [{ ...setup, memberIds: ['unrelated'], setupId: 'unrelated' }] })), /QML A\+/);
   assert.match(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props,
     style: 'SCALP_1_1', representedSetups: [setup] })), /SCALP 1:1/);
 });
@@ -238,7 +254,7 @@ test('completed grouped setup retains five columns and hides entry details until
   const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, props));
   assert.equal((html.match(/<tr /g) ?? []).length, 1);
   assert.equal((html.match(/<td /g) ?? []).length, 5);
-  assert.match(text(html), /SELL/); assert.match(text(html), /3,888\.385/); assert.match(text(html), /T1/);
+  assert.match(text(html), /SELL/); assert.match(html, /Source zone price range is unavailable/); assert.match(text(html), /T1/);
   assert.match(text(html), /TP HIT/); assert.doesNotMatch(text(html), /1st ENTRY|2nd ENTRY|PIPS/);
   assert.equal(renderToStaticMarkup(React.createElement(PullbackSetupRows, { ...props, asOf: 5400 })), '');
 });

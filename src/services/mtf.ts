@@ -51,6 +51,7 @@ export interface MtfRow {
   engulfingDeepDiscount?: boolean;
   engulfingFibBand?: '0.5-0.618' | '0.71-0.79';
   goldScalping?: boolean;
+  goldScalpingCategory?: boolean;
   sourcePairOverlapsHigherZone?: boolean;
   chochSequence?: number;
 }
@@ -494,6 +495,7 @@ function eventToRow(
     engulfingDeepDiscount: engulfing?.deepDiscount,
     engulfingFibBand,
     goldScalping: goldScalping || undefined,
+    goldScalpingCategory: goldScalping || (goldZoneRules && mapping.higher === 'H1' && mapping.lower === 'M5') || undefined,
     sourcePairOverlapsHigherZone: higherTimeframeTouch.sourcePairOverlaps,
     chochSequence,
     engulfingBarsAgo: engulfingIndex < 0

@@ -21,7 +21,7 @@ export function pullbackTelegramAlerts(setup: PullbackChartSetup, now: number): 
     return now >= confirmation + (setup.abhi ? 3600 : 4500) ? 'expired' : 'waiting';
   };
   const base: TelegramTradeAlert = { id: setup.telegramKey, tradeKey: setup.telegramKey,
-    kind: 'entry', chartSetup: true, symbol: setup.symbol, tradeStyle: setup.style,
+    kind: 'entry', chartSetup: true, symbol: setup.symbol, source: setup.source, tradeStyle: setup.style,
     direction: setup.trade.signal.direction === 'bullish' ? 'BUY' : 'SELL', zoneName: setup.abhi ? 'Abhi Scalp Logic' : 'Pullback setup',
     zoneTimeframe: setup.zoneTimeframe, signalTimeframe: setup.chartTimeframe, engulfingType: setup.trade.signal.type,
     entry: setup.trade.entry, stopLoss: setup.trade.stopLoss, takeProfit: setup.trade.takeProfit,

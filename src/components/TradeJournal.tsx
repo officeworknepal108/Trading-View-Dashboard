@@ -53,6 +53,8 @@ export interface JournalTradeRecord extends TradeExitMetadata {
   tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5';
   scalpEntry?: import('../services/mt5Automation').ScalpPullbackEntry;
   intradayEntry?: import('../services/intradayPullback').IntradayPullbackEntry;
+  intradaySetupRiskMultiplier?: 1 | 0.5;
+  intradayAfterScalpSignalId?: string;
   direction: 'bullish' | 'bearish';
   signalTimeframe: TradeTimeframe;
   engulfingType: string;

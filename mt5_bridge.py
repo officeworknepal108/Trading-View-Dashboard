@@ -405,6 +405,27 @@ def same_intraday_setup(first: dict[str, Any], second: dict[str, Any]) -> bool:
             and all(first.get(key) == second.get(key) for key in ('signalAt', 'direction', 'signalTimeframe', 'account', 'server', 'brokerSymbol')))
 
 
+def controlled_trade_style(signal: dict[str, Any]) -> str | None:
+    if (signal.get('symbol') == 'XAUUSD' and signal.get('source') == 'MTF'
+            and signal.get('zoneTimeframe') == 'H1' and signal.get('signalTimeframe') == 'M5'
+            and signal.get('tradeStyle') == 'INTRADAY'):
+        return 'SCALPING'
+    return signal.get('tradeStyle')
+
+
+def check_strategy_selection(signal: dict[str, Any], config: dict[str, Any]) -> None:
+    style = controlled_trade_style(signal)
+    if style == 'SCALPING':
+        if not config.get('scalpingEnabled', True):
+            raise RuntimeError('Scalping automatic trading is disabled.')
+        if signal.get('symbol', 'XAUUSD') == 'XAUUSD':
+            field = {'MTF': 'scalpingMtfTimeframes', 'ENGULFING': 'scalpingEngulfingTimeframes'}.get(signal.get('source'))
+            if field and signal.get('signalTimeframe') not in config.get(field, ['M1', 'M5']):
+                raise RuntimeError('This Scalping route / entry timeframe is disabled.')
+    elif style == 'INTRADAY' and not config.get('intradayEnabled', True):
+        raise RuntimeError('Intraday automatic trading is disabled.')
+
+
 def signal_risk_percent(signal: dict[str, Any], config: dict[str, Any]) -> float:
     if signal.get("tradeStyle") == "SCALP_1_1":
         value = float(config.get("scalpOneToOneRiskPercent", 0.5))
@@ -418,9 +439,17 @@ def signal_risk_percent(signal: dict[str, Any], config: dict[str, Any]) -> float
         value = float(config.get('bollingerM5RiskPercent', .25))
         if value not in (.25, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5):
             raise RuntimeError('Invalid Bollinger M5 risk selection.')
-    elif signal.get('tradeStyle') == 'INTRADAY':
+    elif controlled_trade_style(signal) == 'INTRADAY':
         value = float(config.get('intradayRiskPercent', config.get('riskPercent', .5)))
-    elif signal.get('tradeStyle') == 'SCALPING':
+        multiplier = signal.get('intradaySetupRiskMultiplier', 1)
+        if isinstance(multiplier, bool) or multiplier not in (1, .5):
+            raise RuntimeError('Invalid Intraday setup risk multiplier.')
+        if multiplier == .5 and not (signal.get('symbol') == 'XAUUSD' and signal.get('source') == 'ENGULFING'
+                and signal.get('zoneTimeframe') == 'M15' and signal.get('signalTimeframe') == 'M15'
+                and isinstance(signal.get('intradayAfterScalpSignalId'), str) and signal['intradayAfterScalpSignalId']):
+            raise RuntimeError('Missing scalp outcome evidence for half-risk Intraday entry.')
+        value *= multiplier
+    elif controlled_trade_style(signal) == 'SCALPING':
         value = float(config.get('scalpingRiskPercent', config.get('riskPercent', .25)))
     else:
         value = float(config["riskPercent"])
@@ -900,10 +929,11 @@ def check_bollinger_position_isolation(signal: dict[str, Any], account: Any, sym
 
 
 def check_safety(signal: dict[str, Any], config: dict[str, Any]) -> tuple[Any, Any]:
+    check_strategy_selection(signal, config)
     if signal.get('tradeStyle') == 'BOLLINGER_M5':
         validate_bollinger_m5(signal, config)
     if signal.get('intradayEntry'):
-        if not config.get('intradayEnabled', True):
+        if controlled_trade_style(signal) == 'INTRADAY' and not config.get('intradayEnabled', True):
             raise RuntimeError('Intraday automatic trading is disabled.')
         validate_intraday_pullback(signal)
     if signal.get("tradeStyle") == "SCALP_1_1" and not config.get("scalpOneToOneEnabled", False):

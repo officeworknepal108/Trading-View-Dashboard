@@ -1,4 +1,5 @@
 import { pullbackExpirySeconds } from './pullbackExpiry';
+import { controlledTradeStyle, scalpingRouteEnabled, type ScalpingControls, type ControlledTrade } from './scalpingControls';
 import { BOLLINGER_M5_MAX_SL_PIPS } from './bollingerM5';
 import {
   hasOppositeOpenPosition,
@@ -211,18 +212,18 @@ export function isMt5SignalAllowedByTimeframes(
 
 /** The dashboard, alerts and execution use the same trade-style switches. */
 export function isTradeStyleEnabled(
-  config: { scalpingEnabled: boolean; intradayEnabled: boolean; scalpOneToOneEnabled?: boolean; bollingerM5Enabled?: boolean },
-  trade: { tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5'; zoneTimeframe?: TradeTimeframe },
+  config: ScalpingControls & { scalpingEnabled: boolean; intradayEnabled: boolean; scalpOneToOneEnabled?: boolean; bollingerM5Enabled?: boolean },
+  trade: ControlledTrade,
 ): boolean {
-  const style = trade.tradeStyle
+  const style = controlledTradeStyle(trade)
     ?? (trade.zoneTimeframe === 'M1' || trade.zoneTimeframe === 'M5' ? 'SCALPING' : 'INTRADAY');
   if (style === 'SCALP_1_1') return config.scalpOneToOneEnabled === true;
   if (style === 'BOLLINGER_M5') return config.bollingerM5Enabled === true;
-  return style === 'SCALPING' ? config.scalpingEnabled : config.intradayEnabled;
+  return style === 'SCALPING' ? config.scalpingEnabled && scalpingRouteEnabled(config, trade) : config.intradayEnabled;
 }
 
 export function mt5SignalDisabledReason(
-  config: {
+  config: ScalpingControls & {
     enabledTimeframes: readonly Mt5EntryTimeframe[];
     scalpingEnabled: boolean;
     intradayEnabled: boolean;
@@ -231,7 +232,7 @@ export function mt5SignalDisabledReason(
     mtfLtfFibRequired?: boolean;
   },
   signal: Pick<Mt5SignalInput, 'zoneTimeframe' | 'signalTimeframe' | 'tradeStyle'>
-    & Partial<Pick<Mt5SignalInput, 'source' | 'mtfLtfFibRequiredAtSignal' | 'engulfingType' | 'journalContext'>>,
+    & Partial<Pick<Mt5SignalInput, 'symbol' | 'source' | 'mtfLtfFibRequiredAtSignal' | 'engulfingType' | 'journalContext'>>,
 ): string | undefined {
   if (signal.source === 'MTF' && typeof config.mtfLtfFibRequired === 'boolean'
     && signal.mtfLtfFibRequiredAtSignal !== config.mtfLtfFibRequired) {
@@ -262,7 +263,7 @@ export function mt5SignalDisabledReason(
   }
   if (signal.tradeStyle === 'SCALP_1_1') return 'Scalp 1:1 automatic trading is disabled.';
   if (signal.tradeStyle === 'BOLLINGER_M5') return 'Bollinger M5 automatic trading is disabled.';
-  const scalping = signal.tradeStyle === 'SCALPING' || (signal.tradeStyle === undefined
+  const scalping = controlledTradeStyle(signal) === 'SCALPING' || (signal.tradeStyle === undefined
     && (signal.zoneTimeframe === 'M1' || signal.zoneTimeframe === 'M5'));
   return `${scalping ? 'Scalping' : 'Intraday'} automatic trading is disabled.`;
 }
@@ -323,7 +324,7 @@ export function shouldRemoveOpenMt5JournalRecord(status: Mt5SignalStatus): boole
   return MT5_TERMINAL_WITHOUT_RESULT_STATUSES.has(status);
 }
 
-export interface Mt5AutomationConfig {
+export interface Mt5AutomationConfig extends ScalpingControls {
   manualTradeTimeframes?: Record<string, TradeTimeframe>;
   enabled: boolean;
   tradingTimeEnabled: boolean;
@@ -470,6 +471,9 @@ export interface Mt5SignalInput {
   scalpOverlapSignalId?: string;
   intradayEntry?: import('./intradayPullback').IntradayPullbackEntry;
   intradaySetupRiskBudget?: number;
+  /** Server-owned setup allocation after a broker-confirmed scalp TP/SL. */
+  intradaySetupRiskMultiplier?: 1 | 0.5;
+  intradayAfterScalpSignalId?: string;
   zoneName: string;
   zoneTimeframe: TradeTimeframe;
   signalTimeframe: TradeTimeframe;
@@ -646,6 +650,7 @@ export function goldAutomationRepeatAreaBlocked(
   const lower = Math.min(signal.entry, signal.stopLoss);
   const upper = Math.max(signal.entry, signal.stopLoss);
   return previous.some((prior) => {
+    if (isClosedScalpForIntraday(signal, prior)) return false;
     if (prior.status !== 'SL' || prior.symbol !== signal.symbol
       || prior.direction !== signal.direction || !prior.closedAt
       || prior.closedAt >= signal.signalAt) return false;
@@ -709,6 +714,50 @@ export interface ZoneTradeRecord {
   brokerPosition?: number;
   tradeStyle?: Mt5SignalInput['tradeStyle'];
   intradayZoneReleasedAt?: number;
+  account?: string;
+  server?: string;
+  brokerSymbol?: string;
+  source?: string;
+  direction?: string;
+  status?: string;
+  result?: string;
+  closedAt?: number;
+  calculatedAt?: number;
+  intradayEntry?: Mt5SignalInput['intradayEntry'];
+}
+
+/** Only a later, independent M15 Intraday confirmation may reuse this scalp's zone. */
+export type ZoneEntryCandidate = Omit<ZoneTradeRecord, 'id'> & { id?: string };
+export function isClosedScalpForIntraday(candidate: ZoneEntryCandidate, prior: ZoneTradeRecord): boolean {
+  const key = tradeRecordZoneExecutionKey({ ...candidate, id: candidate.id ?? '' });
+  const direction = (value?: string) => value === 'bullish' ? 'BUY' : value === 'bearish' ? 'SELL' : value;
+  return candidate.symbol === 'XAUUSD' && candidate.tradeStyle === 'INTRADAY'
+    && !!candidate.intradayEntry
+    && candidate.source === 'ENGULFING' && candidate.zoneTimeframe === 'M15' && candidate.signalTimeframe === 'M15'
+    && !!key && key === tradeRecordZoneExecutionKey(prior)
+    && mt5ConnectionMatches(candidate, prior) && confirmedBrokerZoneEntry(prior)
+    && prior.tradeStyle === 'SCALPING' && (prior.status === 'TP' || prior.status === 'SL'
+      || prior.status === undefined && (prior.result === 'tp' || prior.result === 'sl'))
+    && direction(candidate.direction) !== undefined && direction(candidate.direction) === direction(prior.direction)
+    && Number.isFinite(prior.closedAt) && prior.closedAt! >= prior.openedAt!
+    && Number.isFinite(candidate.signalAt) && Number.isFinite(prior.signalAt) && prior.signalAt! < candidate.signalAt!
+    && prior.closedAt! <= (candidate.calculatedAt ?? candidate.signalAt!);
+}
+
+export function intradaySetupRiskAllocation(candidate: Mt5SignalInput, signals: readonly Mt5StoredSignal[],
+  connection: { account?: string; server?: string; brokerSymbol?: string; equity?: number } | undefined,
+  normalRiskPercent: number): Pick<Mt5SignalInput,
+    'intradaySetupRiskBudget' | 'intradaySetupRiskMultiplier' | 'intradayAfterScalpSignalId'> {
+  if (candidate.tradeStyle !== 'INTRADAY' || !candidate.intradayEntry) return {};
+  const sibling = signals.find(s => sameIntradayPullbackSetup(candidate, s) && mt5ConnectionMatches(connection, s));
+  if (sibling) return { intradaySetupRiskBudget: sibling.intradaySetupRiskBudget,
+    intradaySetupRiskMultiplier: sibling.intradaySetupRiskMultiplier ?? 1,
+    intradayAfterScalpSignalId: sibling.intradayAfterScalpSignalId };
+  const scoped = { ...candidate, account: connection?.account, server: connection?.server, brokerSymbol: connection?.brokerSymbol };
+  const prior = signals.filter(s => isClosedScalpForIntraday(scoped, s)).sort((a, b) => b.closedAt! - a.closedAt!)[0];
+  const multiplier = prior ? 0.5 : 1;
+  return { intradaySetupRiskMultiplier: multiplier, intradayAfterScalpSignalId: prior?.id,
+    intradaySetupRiskBudget: Number(connection?.equity) * normalRiskPercent / 100 * multiplier };
 }
 
 /** A simulated chart fill or an MT5 label alone is not proof of broker execution. */
@@ -732,13 +781,13 @@ export function tradeRecordZoneExecutionKey(record: ZoneTradeRecord): string | u
 }
 
 export function findEarlierZoneEntry(
-  candidate: { symbol: string; zoneTimeframe: string; zoneId?: string; setupId?: string; signalAt: number;
-    tradeStyle?: Mt5SignalInput['tradeStyle'] },
+  candidate: ZoneEntryCandidate & { symbol: string; zoneTimeframe: string; signalAt: number },
   records: readonly ZoneTradeRecord[],
 ): ZoneTradeRecord | undefined {
   const key = tradeZoneExecutionKey(candidate);
   if (!key) return undefined;
   return records.find((record) => confirmedBrokerZoneEntry(record)
+    && !isClosedScalpForIntraday(candidate, record)
     && Number.isFinite(record.signalAt) && record.signalAt! < candidate.signalAt
     && !(candidate.tradeStyle === 'INTRADAY' && record.tradeStyle === 'INTRADAY'
       && record.intradayZoneReleasedAt !== undefined && record.intradayZoneReleasedAt <= candidate.signalAt)
@@ -776,6 +825,7 @@ export function priorGoldMt5ZoneExecution<T extends Pick<Mt5SignalInput,
   return zoneKey === undefined ? undefined : signals.find((signal) => (
     consumedStatuses.has(signal.status)
     && goldMt5ZoneExecutionKey(signal) === zoneKey
+    && !isClosedScalpForIntraday(candidate as ZoneTradeRecord, signal as ZoneTradeRecord)
     && !(candidate.tradeStyle === 'INTRADAY' && signal.tradeStyle === 'INTRADAY'
       && signal.intradayZoneReleasedAt !== undefined && candidate.signalAt !== undefined
       && signal.intradayZoneReleasedAt <= candidate.signalAt

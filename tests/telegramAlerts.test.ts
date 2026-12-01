@@ -457,6 +457,37 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     const machineAllocation = await globalThis.fetch(`${base}/api/mt5/pullback-allocation`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer fake-bridge-test' }, body: allocationBody });
     assert.equal(machineAllocation.status, 409, 'bridge authentication passes but a nonexistent claim cannot reallocate risk');
+    const routeConfig = await dashboardFetch(`${base}/api/mt5/config?terminal=secondary`, { method: 'PUT',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ intradayEnabled: false,
+        scalpingEngulfingTimeframes: ['M1'], scalpingMtfTimeframes: ['M5'] }) });
+    assert.equal(routeConfig.status, 200);
+    await stop(); await start();
+    for (const terminal of ['primary', 'secondary']) {
+      const status = await (await dashboardFetch(`${base}/api/mt5/status?terminal=${terminal}`)).json();
+      assert.deepEqual(status.config.scalpingEngulfingTimeframes, ['M1']);
+      assert.deepEqual(status.config.scalpingMtfTimeframes, ['M5']);
+    }
+    const beforeRoutes = (await messages()).length;
+    await send([
+      entry('route-engulfing-m1', { source: 'ENGULFING', tradeStyle: 'SCALPING', signalTimeframe: 'M1', riskFree: 101 }),
+      entry('route-engulfing-m5', { source: 'ENGULFING', tradeStyle: 'SCALPING', signalTimeframe: 'M5', riskFree: 101 }),
+      entry('route-mtf-m1', { source: 'MTF', tradeStyle: 'SCALPING', signalTimeframe: 'M1', riskFree: 101 }),
+      entry('route-mtf-m5', { source: 'MTF', tradeStyle: 'INTRADAY', zoneTimeframe: 'H1', signalTimeframe: 'M5' }),
+    ]);
+    const routeMessages = (await messages()).slice(beforeRoutes);
+    assert.equal(routeMessages.length, 2, 'M1 engulfing and M5 MTF send; M1 MTF and M5 engulfing stay muted');
+    assert.ok(routeMessages.every(text => text.includes('SCALPING')));
+    const shortPending = entry('short-pending', { kind: 'pending', tradeKey: 'short-setup',
+      source: 'ENGULFING', tradeStyle: 'SCALPING', signalTimeframe: 'M1', riskFree: 101 });
+    const beforeShort = (await messages()).length;
+    await send([shortPending]);
+    const pendingNumber = (await messages()).at(-1)!.match(/Trade #(\d+)/)![1];
+    await stop(); await start();
+    const shortFill = { ...shortPending, id: 'short-filled', kind: 'entry', entry: 100.125 };
+    await writeFile(failOnceFile, 'fail');
+    await send([shortFill], 502); await send([shortFill]); await send([shortFill], 200, 'secondary');
+    assert.equal((await messages()).length, beforeShort + 2, 'pending and one fill survive retries and both accounts');
+    assert.equal((await messages()).at(-1), `Trade #${pendingNumber} — ✅ ORDER FILLED\nXAUUSD BUY · SCALPING\nEntry: 100.125`);
   } finally {
     await stop();
     assert.ok(path.resolve(workspace).startsWith(path.join(path.resolve(tmpdir()), 'telegram-numbering-test-')));

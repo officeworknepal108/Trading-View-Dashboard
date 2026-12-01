@@ -11,6 +11,7 @@ import { MultiTimeframeEntryTable, mtfTableHitExpired, isSlTpTradeDisplayFinishe
   selectChochStatusTableZones, ChochStatusTableRow, explainZoneEntry, ZoneEntryReadinessText, ZoneEntryReasonDetails,
   ManualTradeTimeframeControl, compactZoneTableStatus, firstZoneTapBarsAgo,
   latestZoneTapBarsAgo, ZoneTableTapAge } from '../src/components/OandaProChart';
+import { zoneTableSourceVisible } from '../src/components/OandaProChart';
 import type { Mt5AutomationStatus, Mt5StoredSignal } from '../src/services/mt5Automation';
 import type { JournalTradeRecord } from '../src/components/TradeJournal';
 import type { MtfRow } from '../src/services/mtf';
@@ -170,6 +171,22 @@ test('Gold tap windows reset with 20 bars for Tap 1 and 10 bars for later taps',
     }
   }
   assert.deepEqual(zone, original, 'table age must not alter tap or trading data');
+});
+
+test('scalp TP/SL results expire independently while the zone keeps its bounded 20/10 touch window', () => {
+  const zone = { active: true, status: 'valid' as const };
+  const candles = Array.from({ length: 30 }, (_, i) => bar(i * 900));
+  for (const result of ['tp', 'sl'] as const) {
+    const trade = { result, signalTimeframe: 'M15' as const, closedAt: 900 };
+    assert.equal(tradeDisplayExpired(trade, candles, 3600), true);
+    assert.equal(zoneTableSourceVisible(zone, 4, 1), true, 'the expired result cannot remove the zone row');
+    assert.equal(zoneTableSourceVisible(zone, 20, 1), true);
+    assert.equal(zoneTableSourceVisible(zone, 21, 1), false, 'first-touch retention must not become indefinite');
+    assert.equal(zoneTableSourceVisible(zone, 10, 2), true);
+    assert.equal(zoneTableSourceVisible(zone, 11, 2), false);
+  }
+  assert.equal(zoneTableSourceVisible({ ...zone, active: false }, 1), false);
+  assert.equal(zoneTableSourceVisible({ ...zone, status: 'invalidated' }, 1), false);
 });
 
 test('latest-tap age follows replay and actual candles across gaps and merged zones', () => {

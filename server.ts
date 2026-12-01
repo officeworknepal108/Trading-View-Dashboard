@@ -22,6 +22,8 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer as createViteServer } from 'vite';
 import { fetchTradingViewCandles } from './src/services/tradingViewDatafeed';
+import { controlledTradeStyle, normalizeScalpingTimeframes } from './src/services/scalpingControls';
+import { intradaySetupRiskAllocation } from './src/services/mt5Automation';
 import {
   reserveTelegramTradeNumber, bindTelegramAlertAliases, telegramSignalKey, mergeTelegramAlertHistories,
   type SentTelegramAlerts, type TelegramTradeNumber,
@@ -296,6 +298,7 @@ let configWriteQueue: Promise<unknown> = Promise.resolve();
 let telegramAlertQueue: Promise<unknown> = Promise.resolve();
 let sharedFibProfitAnalysis: { key: string; zones: OpposingFibProfitZone[]; at: number } | undefined;
 const sharedStrategyFields = ['tradingTimeEnabled', 'telegramMessagesEnabled', 'scalpingEnabled',
+  'scalpingEngulfingTimeframes', 'scalpingMtfTimeframes',
   'intradayEnabled', 'scalpOneToOneEnabled', 'mtfLtfFibRequired', 'enabledTimeframes', 'maximumSpreadPoints',
   'signalMaxAgeSeconds', 'pendingExpiryMinutes', 'moveStopToBreakEvenAtR'] as const;
 
@@ -443,7 +446,10 @@ function zoneJournalWithReleases(records: StoredJournalTrade[], signals: Mt5Stor
     const signal = signals.find(s => s.id === record.mt5SignalId
       || Number(record.brokerTicket) > 0 && s.brokerTicket === record.brokerTicket
       || Number(record.brokerPosition) > 0 && s.brokerPosition === record.brokerPosition);
-    return signal ? { ...record, tradeStyle: signal.tradeStyle, intradayZoneReleasedAt: signal.intradayZoneReleasedAt } : record;
+    return signal ? { ...record, tradeStyle: signal.tradeStyle, source: signal.source, direction: signal.direction,
+      status: signal.status, closedAt: signal.closedAt, signalAt: signal.signalAt,
+      account: signal.account, server: signal.server, brokerSymbol: signal.brokerSymbol,
+      intradayZoneReleasedAt: signal.intradayZoneReleasedAt } : record;
   });
 }
 
@@ -464,6 +470,8 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
       ...parsed,
       telegramMessagesEnabled: parsed?.telegramMessagesEnabled !== false,
       scalpingEnabled: parsed?.scalpingEnabled !== false,
+      scalpingEngulfingTimeframes: normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes),
+      scalpingMtfTimeframes: normalizeScalpingTimeframes(parsed?.scalpingMtfTimeframes),
       intradayEnabled: parsed?.intradayEnabled !== false,
       scalpOneToOneEnabled: parsed?.scalpOneToOneEnabled === true,
       bollingerM5Enabled: parsed?.bollingerM5Enabled === true,
@@ -625,6 +633,8 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
       ? current.telegramMessagesEnabled : candidate.telegramMessagesEnabled !== false,
     dryRun: candidate?.dryRun === undefined ? current.dryRun : candidate.dryRun !== false,
     scalpingEnabled: candidate?.scalpingEnabled === undefined ? current.scalpingEnabled : candidate.scalpingEnabled !== false,
+    scalpingEngulfingTimeframes: normalizeScalpingTimeframes(candidate?.scalpingEngulfingTimeframes, current.scalpingEngulfingTimeframes),
+    scalpingMtfTimeframes: normalizeScalpingTimeframes(candidate?.scalpingMtfTimeframes, current.scalpingMtfTimeframes),
     intradayEnabled: candidate?.intradayEnabled === undefined ? current.intradayEnabled : candidate.intradayEnabled !== false,
     scalpOneToOneEnabled: candidate?.scalpOneToOneEnabled === undefined
       ? current.scalpOneToOneEnabled === true : candidate.scalpOneToOneEnabled === true,
@@ -667,6 +677,7 @@ async function enqueueMt5Signal(
   if (error) throw new Error(error);
   // Release evidence comes exclusively from broker bars, never browser submissions.
   candidate = { ...candidate, intradayLegReleasedAt: undefined, intradayZoneReleasedAt: undefined,
+    intradaySetupRiskMultiplier: undefined, intradayAfterScalpSignalId: undefined,
     intradayZoneLimitPrice: scannerQualified ? candidate.intradayZoneLimitPrice : undefined };
   if ((candidate.tradeStyle === 'BOLLINGER_M5' || candidate.source === 'BOLLINGER') && !scannerQualified) {
     throw new Error('Bollinger M5 signals must be qualified by the server strategy scanner.');
@@ -699,6 +710,8 @@ async function enqueueMt5Signal(
     }
     const signals = await readMt5Signals();
     // Intraday siblings share one reservation; a fresh setup needs a released zone.
+    const scopedCandidate = { ...candidate, account: executionConnection?.account,
+      server: executionConnection?.server, brokerSymbol: executionConnection?.brokerSymbol };
     const consumedSetupStatuses = new Set<Mt5SignalStatus>([
       'QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF',
     ]);
@@ -746,8 +759,9 @@ async function enqueueMt5Signal(
       && ['TP', 'SL', 'RF', 'CLOSED'].includes(signal.status) && mt5ConnectionMatches(executionConnection, signal))) {
       throw new Error('Intraday setup already closed; remaining entries are cancelled.');
     }
-    const intradaySetupRiskBudget = candidate.intradayEntry ? intradaySibling?.intradaySetupRiskBudget
-      ?? Number(mt5Context().mt5BridgeHeartbeat?.equity) * mt5StrategyRiskPercent(config, 'INTRADAY') / 100 : undefined;
+    const intradayRisk = intradaySetupRiskAllocation(candidate, signals, executionConnection,
+      mt5StrategyRiskPercent(config, controlledTradeStyle(candidate)));
+    const { intradaySetupRiskBudget } = intradayRisk;
     if (candidate.intradayEntry && !(Number.isFinite(intradaySetupRiskBudget) && intradaySetupRiskBudget! > 0)) {
       throw new Error('Unable to freeze the Intraday setup risk budget.');
     }
@@ -757,10 +771,10 @@ async function enqueueMt5Signal(
         && signal.intradayZoneReleasedAt !== undefined && signal.intradayZoneReleasedAt <= candidate.signalAt
         && !sameIntradayPullbackSetup(candidate, signal))
     ));
-    const priorZoneAttempt = priorGoldMt5ZoneExecution(candidate, signals, consumedSetupStatuses);
+    const priorZoneAttempt = priorGoldMt5ZoneExecution(scopedCandidate, signals, consumedSetupStatuses);
     const missed = findMissedZoneEntry(candidate, signals, executionConnection ?? {});
     const existing = missed ?? exactExisting ?? priorZoneAttempt ?? priorSetupAttempts[0];
-    if (!existing && findEarlierZoneEntry(candidate, zoneJournalWithReleases(await readJournalTrades(), signals))) {
+    if (!existing && findEarlierZoneEntry(scopedCandidate, zoneJournalWithReleases(await readJournalTrades(), signals))) {
       throw new Error('This zone already had an entry; a second entry is blocked.');
     }
     if (existing) {
@@ -789,6 +803,8 @@ async function enqueueMt5Signal(
       scalpOverlapSignalId: scalpRisk.scalpOverlapSignalId,
       scalpSetupRiskBudget,
       intradaySetupRiskBudget,
+      intradaySetupRiskMultiplier: intradayRisk.intradaySetupRiskMultiplier,
+      intradayAfterScalpSignalId: intradayRisk.intradayAfterScalpSignalId,
       journalContext: candidate.journalContext && scalpRisk.scalpSetupRiskMultiplier === 0.5 ? {
         ...candidate.journalContext,
         autoReason: `${candidate.journalContext.autoReason} Overlapping scalp setup: 50% of selected setup risk; frozen ${candidate.scalpEntry?.version === 4 ? '40/60' : '60/40'} allocation.`,
@@ -1468,10 +1484,12 @@ async function scanMt5AutomationSignals(): Promise<number> {
       brokerSymbol: scanConnection?.brokerSymbol, mode, reasons });
   };
   for (const candidate of candidates) {
+    const scopedCandidate = { ...candidate, account: scanConnection?.account,
+      server: scanConnection?.server, brokerSymbol: scanConnection?.brokerSymbol };
     if (findMissedZoneEntry(candidate, previousSignals, scanConnection ?? {})) {
       explainCandidate(candidate, 'BLOCKED', ['ENTRY MISSED']); continue;
     }
-    if (findEarlierZoneEntry(candidate, previousZoneEntries)) {
+    if (findEarlierZoneEntry(scopedCandidate, previousZoneEntries)) {
       explainCandidate(candidate, 'BLOCKED', ['ZONE ALREADY USED']); continue;
     }
     const disabled = mt5SignalDisabledReason(config, candidate);
@@ -1480,7 +1498,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
     if (goldAutomationCountertrendBlocked(candidate)) waiting.push('TREND ALIGNMENT');
     if (goldAutomationFastMoveBlocked(candidate)) waiting.push('VOLATILITY TO SETTLE');
     if (goldAutomationOpposingZoneBlocked(candidate, opposingZones)) waiting.push('OPPOSING ZONE CLEARANCE');
-    if (goldAutomationRepeatAreaBlocked(candidate, previousSignals, m15Lines)) waiting.push('NEW 15M CHoCH AFTER SL');
+    if (goldAutomationRepeatAreaBlocked(scopedCandidate, previousSignals, m15Lines)) waiting.push('NEW 15M CHoCH AFTER SL');
     if ((scanConnection?.positions ?? []).filter(position => position.symbol === scanConnection?.brokerSymbol).length >= config.maximumOpenTrades) {
       waiting.push('OPEN TRADE LIMIT');
     }
@@ -1640,6 +1658,8 @@ async function updateMt5JournalRecord(
       zoneTimeframe: signal.zoneTimeframe,
       source: signal.source,
       tradeStyle: signal.tradeStyle,
+      intradaySetupRiskMultiplier: signal.intradaySetupRiskMultiplier,
+      intradayAfterScalpSignalId: signal.intradayAfterScalpSignalId,
       scalpEntry: signal.scalpEntry,
       intradayEntry: signal.intradayEntry,
       pullbackFallback: signal.pullbackFallback,
@@ -1751,7 +1771,8 @@ async function sendTelegramTradeAlert(alert: TelegramTradeAlert, number: Telegra
       ?? (signal?.source === 'MTF' ? signal.zoneId?.match(/^(.+)-\d{9,}-.+$/)?.[1] : signal?.zoneName),
     entryZoneName: alert.entryZoneName ?? context?.entryZone?.name
       ?? (signal?.source === 'MTF' ? signal.zoneName : undefined),
-  }, number, ['tp', 'sl', 'closed'].includes(alert.kind) ? telegramDailyResult(sent, alert, number) : undefined);
+  }, number, ['tp', 'sl', 'closed'].includes(alert.kind) ? telegramDailyResult(sent, alert, number) : undefined,
+  sent[alert.id]?.pending === true);
   await sendTelegramText(message);
 }
 
@@ -1848,7 +1869,7 @@ async function deliverTelegramAlerts(
         : alert.kind === 'entry2' ? { ...numberedState, entry2: true }
         : alert.kind === 'leg-result' ? { ...numberedState, legResults: { ...numberedState.legResults, [alert.legResult!.leg]: alert.legResult!.outcome } }
         : { ...numberedState, result: alert.kind as 'tp' | 'sl' | 'closed' };
-      Object.assign(sent[alert.id], { tradeStyle: alert.tradeStyle ?? (['M1', 'M5'].includes(alert.zoneTimeframe) ? 'SCALPING' : 'INTRADAY'),
+      Object.assign(sent[alert.id], { tradeStyle: controlledTradeStyle(alert) ?? (['M1', 'M5'].includes(alert.zoneTimeframe) ? 'SCALPING' : 'INTRADAY'),
         openedAt: numberedState.openedAt ?? alert.openedAt,
         ...(alert.kind === 'rf' ? { rfAt: alert.rfAt } : {}),
         ...((alert.kind === 'tp' || alert.kind === 'sl' || alert.kind === 'closed') ? { closedAt: alert.closedAt, entry: true,
@@ -2020,6 +2041,8 @@ async function startServer() {
       if (res.locals.dashboardUser?.role === 'client') {
         return res.json({ ok: true, config: {
           enabled: false, dryRun: true, scalpingEnabled: config.scalpingEnabled,
+          scalpingEngulfingTimeframes: config.scalpingEngulfingTimeframes,
+          scalpingMtfTimeframes: config.scalpingMtfTimeframes,
           intradayEnabled: config.intradayEnabled, tradingTimeEnabled: config.tradingTimeEnabled,
           scalpOneToOneEnabled: config.scalpOneToOneEnabled === true,
           bollingerM5Enabled: config.bollingerM5Enabled === true,
