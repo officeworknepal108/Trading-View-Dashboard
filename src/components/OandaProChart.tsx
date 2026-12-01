@@ -1772,7 +1772,8 @@ function candleCountdownSeconds(
 interface TrendTableRow {
   granularity: OandaGranularity;
   label: string;
-  trend: ReturnType<typeof analyzeMarketStructure>['trend'];
+  trend?: ReturnType<typeof analyzeMarketStructure>['trend'];
+  error?: string;
   closesAt?: number;
 }
 
@@ -1823,10 +1824,12 @@ const MultiTimeframeTrendTable: React.FC<{ rows: TrendTableRow[]; replayActive: 
                   <td className={`border-r border-slate-300 px-1 py-0.5 font-bold ${
                     isBullish ? 'text-emerald-600' : isBearish ? 'text-rose-600' : 'text-slate-500'
                   }`}>
-                    {isBullish ? '▲ BULLISH' : isBearish ? '▼ BEARISH' : '— NEUTRAL'}
+                    {row.trend === undefined
+                      ? <span role="status" title={row.error}>{row.error ? 'UNAVAILABLE' : 'LOADING…'}</span>
+                      : isBullish ? '▲ BULLISH' : isBearish ? '▼ BEARISH' : '— NEUTRAL'}
                   </td>
                   <td className="px-1 py-0.5 font-medium tabular-nums text-slate-600">
-                    {replayActive
+                    {replayActive || row.closesAt === undefined
                       ? '—'
                       : formatCandleCountdown(candleCountdownSeconds(
                         row.closesAt,
@@ -4386,13 +4389,14 @@ export const OandaProChart: React.FC<{
       return {
         granularity: tableGranularity,
         label: TREND_TABLE_LABELS[tableGranularity],
-        trend: timeframeData?.structure.trend ?? 'neutral',
+        trend: timeframeData?.structure.trend,
+        error: mtfCandleErrors[tableGranularity] ?? (tableGranularity === granularity ? error ?? undefined : undefined),
         closesAt: latestTimeframeCandle
           ? marketCandleCloseTime(latestTimeframeCandle.time, tableGranularity)
           : undefined,
       };
     })
-  ), [tableTimeframeData]);
+  ), [tableTimeframeData, mtfCandleErrors, granularity, error]);
 
   const extremeAPlusMtfBlockedZoneIds = useMemo(() => {
     const blockedByTimeframe = new Map<string, Set<string>>();
@@ -9576,6 +9580,15 @@ export const OandaProChart: React.FC<{
       direction: row.trade.signal.direction, trade: row.trade,
     })) || [...zoneTableRows, ...doubleChochRows].some(zone => zonePullback(zone)?.id === setup.id)
   ));
+  // Direct-zone rows also depend on confirmation and support candles. Do not
+  // publish restored/provisional trades while those feeds are still arriving.
+  // Existing candles keep the table visible during ordinary background refreshes.
+  const missingZoneTableTimeframes = [granularity, ...auxiliaryGranularities].filter(timeframe => (
+    !(timeframe === granularity ? displayCandles : vipCandles[timeframe])?.length
+  ));
+  const failedZoneTableTimeframes = missingZoneTableTimeframes.filter(timeframe => (
+    mtfCandleErrors[timeframe] || (timeframe === granularity && error)
+  ));
   const zoneTableContent = (
     <>
     {replayIndex === null && marketSymbol === 'XAUUSD' && intradayEnabled && <PullbackSetupRows
@@ -11990,8 +12003,20 @@ export const OandaProChart: React.FC<{
                 </tr>
               </thead>
               <tbody>
-                {zoneTableContent}
-                {!hasZoneTableContent && (
+                {missingZoneTableTimeframes.length > 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-2 py-2 text-center text-slate-500" role="status">
+                      {failedZoneTableTimeframes.length > 0
+                        ? `Unable to load zone candle data (${failedZoneTableTimeframes.join(', ')}).`
+                        : 'Loading zone data…'}
+                      {failedZoneTableTimeframes.length > 0 && (
+                        <button type="button" onClick={() => setRefreshKey(value => value + 1)}
+                          className="ml-2 rounded border border-slate-300 px-2 py-0.5 font-bold text-violet-700">Retry</button>
+                      )}
+                    </td>
+                  </tr>
+                ) : zoneTableContent}
+                {missingZoneTableTimeframes.length === 0 && !hasZoneTableContent && (
                   <tr>
                     <td colSpan={5} className="px-2 py-2 text-center text-slate-400">No active zone rows</td>
                   </tr>
