@@ -10,6 +10,7 @@ import { normalizeScalpOneToOneRisk, selectSecondOnlyPullback, mt5StrategyRiskPe
 import { DashboardAuth } from './src/server/authentication';
 import { denyPrivateFiles, privateFilePatterns } from './src/server/privateFiles';
 import { clientVisibleTrades } from './src/server/clientJournal';
+import { writeAtomicJsonFile } from './src/server/atomicJsonFile';
 import { allocateCapital, capitalAccountKey, capitalHistoryFrom, sanitizeCapitalSnapshot, summarizeCapital,
   type CapitalAccount, type CapitalSnapshot, type CapitalView } from './src/services/mt5Capital';
 import { telegramFetch } from './src/services/telegramTransport';
@@ -447,8 +448,7 @@ function zoneJournalWithReleases(records: StoredJournalTrade[], signals: Mt5Stor
 }
 
 async function writeMt5Signals(signals: Mt5StoredSignal[]): Promise<void> {
-  await mkdir(path.dirname(terminalFile(MT5_SIGNALS_FILE)), { recursive: true });
-  await writeFile(terminalFile(MT5_SIGNALS_FILE), `${JSON.stringify({ signals }, null, 2)}\n`, 'utf8');
+  await writeAtomicJsonFile(terminalFile(MT5_SIGNALS_FILE), { signals });
 }
 
 async function readMt5Config(): Promise<Mt5AutomationConfig> {
@@ -1556,8 +1556,7 @@ async function readJournalTrades(): Promise<StoredJournalTrade[]> {
 }
 
 async function writeJournalTrades(trades: StoredJournalTrade[]): Promise<void> {
-  await mkdir(path.dirname(terminalFile(JOURNAL_FILE)), { recursive: true });
-  await writeFile(terminalFile(JOURNAL_FILE), `${JSON.stringify({ trades }, null, 2)}\n`, 'utf8');
+  await writeAtomicJsonFile(terminalFile(JOURNAL_FILE), { trades });
 }
 
 function lifecycleEvent(status: string, at: number, details: Record<string, unknown>) {
