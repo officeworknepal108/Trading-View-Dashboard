@@ -1209,6 +1209,7 @@ export interface Mt5AutomationStatus {
   };
   counts: Record<string, number>;
   recentSignals: Mt5StoredSignal[];
+  scalpingHistorySignals?: import('./scalpingHistory').ScalpingExecutionSnapshot[];
   fibExitDisplaySignals?: import('./tradeOverlayIdentity').FibExitDisplaySignal[];
   missedEntries?: Mt5StoredSignal[];
 }

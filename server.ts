@@ -1,4 +1,5 @@
 import { buildBollingerM5Signals } from './src/services/bollingerM5';
+import { scalpingExecutionSnapshots } from './src/services/scalpingHistory';
 import { sanitizeTradeExitMetadata } from './src/services/tradeLevels';
 import 'dotenv/config';
 import { buildScalpOneToOneSignals } from './src/services/scalpOneToOne';
@@ -2172,6 +2173,7 @@ async function startServer() {
             .sort((a, b) => a - b)[0],
         },
         recentSignals: signals.slice(-25).reverse(),
+        scalpingHistorySignals: scalpingExecutionSnapshots(signals),
         // Keep closure authority after an execution leaves the recent-25 list.
         // Include live siblings so a partial exit never hides the remaining leg.
         fibExitDisplaySignals: signals.filter(signal =>

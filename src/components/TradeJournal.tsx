@@ -39,6 +39,8 @@ import { Mt5CapitalPanel } from './Mt5CapitalPanel';
 export interface JournalTradeRecord extends TradeExitMetadata {
   /** Display projection of a broker-confirmed Fib exit onto its original chart entry. */
   confirmedFibExit?: boolean;
+  confirmedScalpingExecution?: boolean;
+  executionTicket?: number;
   setupEntries?: JournalTradeRecord[];
   setupNetR?: number;
   pullbackFallback?: 'SECOND_ONLY';

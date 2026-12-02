@@ -523,8 +523,18 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
       status: 'CANCELLED', brokerTicket: 888, brokerPosition: 0 };
     const unrelatedCancellation = { ...cancelledSibling, id: 'unrelated-cancelled-order',
       signalAt: beforeMidnight - 1800 };
+    const retainedScalp = { ...entry('old-regular-scalp', {
+      tradeStyle: 'SCALPING', source: 'ENGULFING', signalTimeframe: 'M5',
+    }), status: 'SL', signalAt: beforeMidnight - 86400, calculatedAt: beforeMidnight - 86100,
+      openedAt: beforeMidnight - 86099, closedAt: beforeMidnight - 85000,
+      createdAt: beforeMidnight - 86100, updatedAt: beforeMidnight - 85000, expiresAt: beforeMidnight - 82000,
+      brokerTicket: 4242, brokerPosition: 4242, executionPrice: 100.1, closePrice: 98.9,
+      account: 'test-account', server: 'test-broker', brokerSymbol: 'XAUUSD' };
+    const historyPadding = Array.from({ length: 26 }, (_, index) => ({
+      ...fibSignals[0], id: `non-executed-history-${index}`, status: 'SIMULATED',
+    }));
     await writeFile(path.join(workspace, 'data', 'mt5-signals.json'), JSON.stringify({
-      signals: [...fibSignals, cancelledSibling, unrelatedCancellation],
+      signals: [retainedScalp, ...fibSignals, cancelledSibling, unrelatedCancellation, ...historyPadding],
     }));
     const fibChartKey = `CHART_SETUP:SCALP_1_1:${beforeMidnight - 900}:original`;
     const fibChart = { ...abhi, id: fibChartKey, tradeKey: fibChartKey };
@@ -570,6 +580,13 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     }
     const fibMessages = (await messages()).slice(beforeFib);
     const fibStatus = await (await dashboardFetch(`${base}/api/mt5/status`)).json();
+    assert.ok(!fibStatus.recentSignals.some((signal: { id: string }) => signal.id === retainedScalp.id));
+    const historicalScalp = fibStatus.scalpingHistorySignals.find((signal: { id: string }) => signal.id === retainedScalp.id);
+    assert.equal(historicalScalp.status, 'SL', 'old regular scalping results survive the recent-25 cutoff');
+    assert.equal(historicalScalp.executionPrice, 100.1);
+    assert.equal(historicalScalp.closePrice, 98.9);
+    assert.equal(historicalScalp.signalTimeframe, 'M5');
+    assert.equal(historicalScalp.zoneTimeframe, 'M15');
     const retainedFib = fibStatus.fibExitDisplaySignals.find((signal: { id: string }) => signal.id === 'fib-SCALP_1_1-10');
     assert.equal(retainedFib.closePrice, 101, 'historical Fib display snapshot retains actual closing price');
     assert.equal(retainedFib.realizedReturnR, 1);

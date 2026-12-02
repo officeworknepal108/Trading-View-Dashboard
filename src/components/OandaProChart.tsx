@@ -3,6 +3,7 @@ import { controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade
 import { intradaySetupRiskAllocation } from '../services/mt5Automation';
 import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbackSetups, chartArrowRecordLinks, chartOnlyTradeRecords, isBrokerChartRecord } from '../services/chartEntryData';
 import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../services/fibExitHistory';
+import { reconcileScalpingHistory } from '../services/scalpingHistory';
 import { BollingerStudy } from './BollingerStudy';
 import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
@@ -3900,6 +3901,7 @@ export const OandaProChart: React.FC<{
     };
   }, [displayCandles, granularity, marketSymbol, vipCandles]);
   const blockedGoldHistoricalTrade = useCallback((record: AccuracyTradeRecord) => {
+    if (record.tradeStyle === 'SCALPING' && record.confirmedScalpingExecution) return false;
     if (marketSymbol !== 'XAUUSD' || (record.symbol ?? 'XAUUSD') !== 'XAUUSD'
       || record.direction !== 'bullish') return false;
     const scalpCandle = record.source === 'ENGULFING' && record.tradeStyle === 'SCALPING';
@@ -5098,12 +5100,19 @@ export const OandaProChart: React.FC<{
   const sharedChartEntryHistory = useMemo(() => {
     const ids = new Set(rawChartEntryHistory.map(record => record.id));
     // A Fib exit can occur before candle simulation reaches its planned TP/SL.
-    const candidates = [...rawChartEntryHistory, ...[...scalpOneToOneChartRecords, ...openChartJournalTrades]
-      .filter(record => !ids.has(record.id))];
-    return applyConfirmedFibExits(candidates, mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [],
-      tradeDisplayAsOf, mt5Status?.bridge ?? {}).filter(record => (ids.has(record.id) || record.confirmedFibExit)
-        && (record.symbol ?? marketSymbol) === marketSymbol && tradeStyleEnabled(record) && !blockedGoldHistoricalTrade(record));
-  }, [rawChartEntryHistory, scalpOneToOneChartRecords, openChartJournalTrades, mt5Status, tradeDisplayAsOf,
+    const candidates = new Map<string, JournalTradeRecord>(rawChartEntryHistory.map(record => [record.id, record] as const));
+    for (const record of [...scalpOneToOneChartRecords, ...openChartJournalTrades,
+      ...sharedChartJournalTrades.filter(record => record.tradeStyle === 'SCALPING')]) {
+      if (!candidates.has(record.id)) candidates.set(record.id, record);
+    }
+    const scalping = reconcileScalpingHistory([...candidates.values()], mt5Status?.scalpingHistorySignals ?? [], {
+      marketSymbol, asOf: tradeDisplayAsOf, connection: mt5Status?.bridge ?? {},
+    });
+    return applyConfirmedFibExits(scalping, mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [],
+      tradeDisplayAsOf, mt5Status?.bridge ?? {}).filter(record => (ids.has(record.id) || record.confirmedFibExit || record.confirmedScalpingExecution)
+        && (record.symbol ?? marketSymbol) === marketSymbol
+        && (record.confirmedScalpingExecution || tradeStyleEnabled(record)) && !blockedGoldHistoricalTrade(record));
+  }, [rawChartEntryHistory, scalpOneToOneChartRecords, openChartJournalTrades, sharedChartJournalTrades, mt5Status, tradeDisplayAsOf,
     marketSymbol, tradeStyleEnabled, blockedGoldHistoricalTrade]);
 
   const visibleCanonicalTradeRecords = useMemo(() => canonicalTradeRecords.filter((record) => (
