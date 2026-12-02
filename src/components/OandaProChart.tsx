@@ -2761,10 +2761,10 @@ export const EngulfingAccuracyTable: React.FC<{
   const showTradeRows = showAllTrades || activeTab === 'MT5';
 
   return (
-    <div data-journal-exclude="true" className={`pointer-events-auto absolute z-30 overflow-hidden rounded-md border border-slate-300 bg-white/95 shadow-md ${
+    <div data-journal-exclude="true" className={`accuracy-panel pointer-events-auto absolute z-30 overflow-hidden rounded-md border border-slate-300 bg-white/95 shadow-md ${
       showTradeRows
-        ? 'bottom-3 left-3 top-3 flex w-fit max-w-[calc(100%_-_24px)] flex-col'
-        : 'left-3 top-1/2 flex max-h-[calc(100%_-_24px)] max-w-[calc(100%_-_24px)] -translate-y-1/2 flex-col'
+        ? 'bottom-3 left-3 right-3 top-3 flex max-w-[calc(100%_-_24px)] flex-col'
+        : 'left-3 top-1/2 flex w-[620px] max-h-[calc(100%_-_24px)] max-w-[calc(100%_-_24px)] -translate-y-1/2 flex-col'
     }`}>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-300 bg-indigo-50 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-indigo-700">
         <span>
@@ -2826,9 +2826,12 @@ export const EngulfingAccuracyTable: React.FC<{
           {summaryRecords.length} closed · {filteredAllRecords.length - summaryRecords.length} open · accuracy uses closed trades
         </span>}
       </div>
-      <div className={showTradeRows ? 'flex min-h-0 flex-1 flex-col md:flex-row' : 'min-h-0 overflow-auto'}>
-        <div className={showTradeRows ? 'max-h-[40%] w-full shrink-0 overflow-auto border-b border-slate-300 pr-1 [scrollbar-gutter:stable] md:max-h-none md:w-[360px] md:border-b-0 md:border-r' : ''}>
-          <table className="w-full border-collapse text-center text-[9px]">
+      <div className={showTradeRows ? 'accuracy-results-layout' : 'min-h-0 overflow-auto'}>
+        <div className={showTradeRows ? 'accuracy-summary-pane' : ''}>
+          <table className="accuracy-summary-table w-full border-collapse text-center text-[9px]">
+            <colgroup>
+              {[28, 5, 5, 5, 9, 7, 12, 15, 14].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+            </colgroup>
             <thead>{header('Timeframe')}</thead>
             <tbody>
               {resultRow(filters.timeframes === 'ALL'
@@ -2858,7 +2861,7 @@ export const EngulfingAccuracyTable: React.FC<{
           </table>
         </div>
         {showTradeRows && (
-          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <div className="accuracy-trade-pane min-h-0 min-w-0 overflow-auto">
             <div className="sticky left-0 top-0 z-20 border-b border-indigo-200 bg-indigo-50">
               <div className="bg-indigo-100 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-indigo-800">
                 {activeTab === 'MT5' ? 'MT5 broker executions' : 'All completed setups'} · {filteredAllRecords.length}/{activeTab === 'MT5' ? mt5Records.length : allRecords.length} shown · {entryArrowsVisible ? visibleArrowIds.size : 0} chart arrows · newest first
@@ -2979,7 +2982,7 @@ export const EngulfingAccuracyTable: React.FC<{
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{formatPrice(record.takeProfit)}</td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{record.closePrice === undefined ? '—' : formatPrice(record.closePrice)}</td>
                   <td className={`whitespace-nowrap px-1.5 py-1 font-bold ${journalResultColor(record)}`}>{tradeResultR(record) === undefined ? '—' : `${tradeResultR(record)! > 0 ? '+' : ''}${tradeResultR(record)!.toFixed(2)}R`}</td>
-                  <td className="px-1.5 py-1 font-bold text-slate-700">1:{record.rewardRisk}</td>
+                  <td className="whitespace-nowrap px-1.5 py-1 font-bold text-slate-700">{Number.isFinite(record.rewardRisk) ? `1:${record.rewardRisk.toFixed(2)}` : '—'}</td>
                   {activeTab === 'MT5' && <>
                     <td className="px-1.5 py-1 font-bold text-indigo-700">{(record.setupEntries ?? [record]).map(entry => `#${entry.brokerTicket}`).join(' / ')}</td>
                     <td className="px-1.5 py-1 text-slate-700">{record.volume ?? '—'}</td>
