@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel } from '../src/services/fibExitHistory';
+import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../src/services/fibExitHistory';
 import { chartArrowRecordLinks, chartOnlyTradeRecords } from '../src/services/chartEntryData';
 import { accuracyCounts, EngulfingAccuracyTable } from '../src/components/OandaProChart';
 import { TradeJournal, combineJournalTradeSetups, journalNetResultLabel, journalOutcome, journalResultColor, journalResultLabel, tradeResultR, type JournalTradeRecord } from '../src/components/TradeJournal';
@@ -140,4 +140,67 @@ test('unknown R in a grouped Fib exit remains unknown rather than borrowing anot
   const group = combineJournalTradeSetups([record(10), missing])[0];
   assert.equal(tradeResultR(group), undefined);
   assert.equal(journalOutcome(group), undefined);
+});
+
+// Trade #1 on 2 December: only the cancelled P25 simulation survived in chart
+// history. P10's actual +0.30R Fib close existed solely in broker history.
+test('missing chart entry is restored from Fib execution and cancelled sibling cannot remain a simulated SL', () => {
+  const filled: FibExitDisplaySignal = { ...exit(10, .30150753768844224),
+    signalAt: 1796175900, calculatedAt: 1796176800, openedAt: 1796176828, closedAt: 1796176852,
+    zoneTimeframe: 'M15', zoneName: 'Abhi Scalp Logic', source: 'ENGULFING', engulfingType: 'T1',
+    executionPrice: 3583.98, initialStopLoss: 3595.92, closePrice: 3580.38,
+    takeProfit: 3568.111, rewardRisk: 1.25, realizedProfit: 3.6,
+    scalpEntry: { ...record(10).scalpEntry!, referenceEntry: 3582.885, nextOpen: 3582.955,
+      confirmationClose: 3582.955, confirmationBody: 6.055, setupKey: 'ABHI_SCALP:1796175900:bearish' } };
+  const cancelled: FibExitDisplaySignal = { ...filled, id: 'cancelled-P25', status: 'CANCELLED',
+    brokerTicket: 107882657, brokerPosition: 0, openedAt: 1796176812, updatedAt: 1796176865,
+    closedAt: undefined, closePrice: undefined, exitReason: undefined, realizedProfit: undefined,
+    realizedReturnR: undefined, scalpEntry: { ...filled.scalpEntry, leg: 25, riskShare: .6 } };
+  const stale = { ...record(25), signalAt: filled.signalAt,
+    id: 'SCALP_1_1:CHART:1796175900:P25', scalpEntry: { ...record(25).scalpEntry!, setupKey: filled.scalpEntry!.setupKey! } };
+  const actual = applyConfirmedFibExits([stale], [filled, cancelled], 1796176900, connection);
+  assert.equal(actual.length, 1);
+  assert.equal(actual[0].id, 'SCALP_1_1:CHART:1796175900:P10');
+  assert.equal(actual[0].result, 'closed');
+  assert.equal(actual[0].realizedReturnR, filled.realizedReturnR);
+  assert.equal(actual[0].closePrice, 3580.38);
+  assert.equal(actual[0].realizedProfit, 3.6);
+  assert.equal(journalOutcome(actual[0]), 'win');
+  assert.equal(accuracyCounts(actual).sl, 0);
+  assert.equal(accuracyCounts(actual).wins, 1);
+  assert.equal(chartOnlyTradeRecords(actual).length, 1);
+  const html = renderToStaticMarkup(React.createElement(EngulfingAccuracyTable, {
+    records: actual, allRecords: actual, mt5Records: [], timeframe: 'M15', marketSymbol: 'XAUUSD',
+    historyAsOf: 1796176900, timeZone: 'Asia/Kathmandu', showAllTrades: true,
+    entryArrowsVisible: true, entryArrows: [{ id: actual[0].id }], onClose: () => {},
+    selectedStrategies: ['SCALP_1_1'], onStrategiesChange: () => {},
+  }));
+  assert.match(html, /FIB EXIT/); assert.match(html, /100%/); assert.match(html, /\+0.12R/);
+  assert.doesNotMatch(html, /SL HIT|TP HIT/);
+  assert.equal(applyConfirmedFibExits(actual, [filled, cancelled], 1796176900, connection).length, 1, 'repeated refreshes do not duplicate the restored entry');
+  assert.equal(applyConfirmedFibExits([stale], [filled, cancelled], 1796176800, connection)[0], stale,
+    'replay before broker closure retains the original historical view');
+  const identity = { ...stale, leg: 25 as const };
+  assert.equal(isCancelledFibSibling(identity, [filled, { ...cancelled, brokerPosition: 500 }], 1796176900, connection), false,
+    'cancellation cannot hide a proven broker fill');
+  assert.equal(isCancelledFibSibling(identity, [cancelled], 1796176900, connection), false,
+    'unrelated cancellations do not change chart-only study results');
+});
+
+test('cancelled sibling is removed from arrow outcomes while the actual Fib entry remains linked', () => {
+  const filled = exit(10);
+  const cancelled: FibExitDisplaySignal = { ...exit(25), status: 'CANCELLED', brokerPosition: 0,
+    closedAt: undefined, closePrice: undefined, exitReason: undefined, updatedAt: closeAt };
+  const original = setup();
+  original.legs[1].outcome = 'sl';
+  original.legs[1].chartOutcome = 'sl';
+  const actual = applyFibExitsToSetups([original], [filled, cancelled], closeAt, connection)[0];
+  assert.equal(actual.trade.result, 'closed');
+  assert.match(actual.markerText, /FIB EXIT/);
+  assert.doesNotMatch(actual.markerText, /SL|ACTIVE/);
+  assert.equal(actual.legs[1].brokerCancelled, true);
+  assert.equal(actual.legs[1].filled, false);
+  assert.equal(actual.legs[1].outcome, undefined);
+  assert.ok(Math.abs(actual.netReturnR! - .12) < 1e-9);
+  assert.ok(actual.memberIds.includes(record(10).id));
 });

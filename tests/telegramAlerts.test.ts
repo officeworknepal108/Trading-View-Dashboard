@@ -519,7 +519,13 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
         referenceEntry: 100, nextOpen: 100, confirmationBody: 1, setupKey: `fib-setup-${tradeStyle}`,
       },
     })));
-    await writeFile(path.join(workspace, 'data', 'mt5-signals.json'), JSON.stringify({ signals: fibSignals }));
+    const cancelledSibling = { ...fibSignals.at(-1)!, id: 'cancelled-fib-sibling',
+      status: 'CANCELLED', brokerTicket: 888, brokerPosition: 0 };
+    const unrelatedCancellation = { ...cancelledSibling, id: 'unrelated-cancelled-order',
+      signalAt: beforeMidnight - 1800 };
+    await writeFile(path.join(workspace, 'data', 'mt5-signals.json'), JSON.stringify({
+      signals: [...fibSignals, cancelledSibling, unrelatedCancellation],
+    }));
     const fibChartKey = `CHART_SETUP:SCALP_1_1:${beforeMidnight - 900}:original`;
     const fibChart = { ...abhi, id: fibChartKey, tradeKey: fibChartKey };
     await send([fibChart]);
@@ -569,6 +575,13 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     assert.equal(retainedFib.realizedReturnR, 1);
     assert.equal(retainedFib.exitReason, 'FIB_TOUCH');
     assert.equal(retainedFib.entry, 100);
+    assert.equal(retainedFib.scalpEntry.version, 4, 'missing chart history can recover the original strategy metadata');
+    assert.equal(retainedFib.scalpEntry.riskShare, .4);
+    assert.equal(retainedFib.zoneTimeframe, 'M15');
+    assert.ok(fibStatus.fibExitDisplaySignals.some((signal: { id: string }) => signal.id === cancelledSibling.id),
+      'cancelled sibling remains available after it leaves recent signals');
+    assert.ok(!fibStatus.fibExitDisplaySignals.some((signal: { id: string }) => signal.id === unrelatedCancellation.id),
+      'unrelated cancelled chart studies stay separate');
     assert.equal(fibMessages.length, 5, 'each split entry sends its confirmed close exactly once, plus the active sibling result');
     assert.equal(fibMessages.filter(text => text.includes('CLOSED — FIB EXIT')).length, 4);
     assert.equal(fibMessages.filter(text => text.includes('Net result: +1.00R')).length, 2);

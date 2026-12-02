@@ -2,7 +2,7 @@ import { telegramAlertEventKey } from '../services/telegramMessages';
 import { controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
 import { intradaySetupRiskAllocation } from '../services/mt5Automation';
 import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbackSetups, chartArrowRecordLinks, chartOnlyTradeRecords, isBrokerChartRecord } from '../services/chartEntryData';
-import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel } from '../services/fibExitHistory';
+import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../services/fibExitHistory';
 import { BollingerStudy } from './BollingerStudy';
 import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
@@ -5101,8 +5101,10 @@ export const OandaProChart: React.FC<{
     const candidates = [...rawChartEntryHistory, ...[...scalpOneToOneChartRecords, ...openChartJournalTrades]
       .filter(record => !ids.has(record.id))];
     return applyConfirmedFibExits(candidates, mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [],
-      tradeDisplayAsOf, mt5Status?.bridge ?? {}).filter(record => ids.has(record.id) || record.confirmedFibExit);
-  }, [rawChartEntryHistory, scalpOneToOneChartRecords, openChartJournalTrades, mt5Status, tradeDisplayAsOf]);
+      tradeDisplayAsOf, mt5Status?.bridge ?? {}).filter(record => (ids.has(record.id) || record.confirmedFibExit)
+        && (record.symbol ?? marketSymbol) === marketSymbol && tradeStyleEnabled(record) && !blockedGoldHistoricalTrade(record));
+  }, [rawChartEntryHistory, scalpOneToOneChartRecords, openChartJournalTrades, mt5Status, tradeDisplayAsOf,
+    marketSymbol, tradeStyleEnabled, blockedGoldHistoricalTrade]);
 
   const visibleCanonicalTradeRecords = useMemo(() => canonicalTradeRecords.filter((record) => (
     tradeStyleEnabled(record) && !blockedGoldHistoricalTrade(record)
@@ -6077,7 +6079,14 @@ export const OandaProChart: React.FC<{
       });
     };
     const historyDisplays = marketSymbol === 'XAUUSD' && granularity === 'M15'
-      ? scalpHistoryFillDisplays(scalpOneToOneChartFills, tradeDisplayAsOf) : [];
+      ? scalpHistoryFillDisplays(scalpOneToOneChartFills, tradeDisplayAsOf).filter(item => {
+        const identity = { symbol: marketSymbol, tradeStyle: item.style, signalAt: item.trade.signal.time,
+          signalTimeframe: item.trade.signal.timeframe, direction: item.trade.signal.direction, leg: item.entryLeg };
+        return !isCancelledFibSibling(identity, mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [],
+          tradeDisplayAsOf, mt5Status?.bridge ?? {})
+          && !chartEntryRecords.some(record => record.confirmedFibExit && record.signalAt === identity.signalAt
+            && record.direction === identity.direction && record.scalpEntry?.leg === identity.leg);
+      }) : [];
     for (const item of historyDisplays) {
       add(item.id, item.trade, item.statusText, 'Scalp 1:1 chart fill', 'Not recorded', item.style, false, item.markerTime, item);
     }
@@ -6170,7 +6179,7 @@ export const OandaProChart: React.FC<{
       !chartPullbackSetups.some(setup => belongsToPullbackSetup(setup, entry.trade, entry.style, entry)));
     return [...sharedEntries, ...grouped];
   }, [chartPullbackSetups, scalpOneToOneChartFills, tradeDisplayAsOf, blockedGoldHistoricalTrade, chartEntryRecords, displayCandles, granularity, marketSymbol, replayIndex,
-    directTradeStyleEnabled, directZoneEntryDecisions, displayZones, retainedDirectChartTradesForTimeframe, tradingTimeEnabled]);
+    directTradeStyleEnabled, directZoneEntryDecisions, displayZones, retainedDirectChartTradesForTimeframe, tradingTimeEnabled, mt5Status]);
   const visibleEntryHovers = useMemo(() => entryHovers.filter(entry => (
     matchesTradeStrategies(entry.style, historyStrategies)
   )), [entryHovers, historyStrategies]);
@@ -11704,8 +11713,8 @@ export const OandaProChart: React.FC<{
                 {entry.pullbackSetup.legs.map(leg => <div key={leg.leg} className="mb-2">
                   <div><b>{leg.leg === 10 ? '1st Entry' : '2nd Entry'} ({leg.leg}%): {formatPrice(leg.entry)}</b></div>
                   <div>SL: {leg.riskPips.toFixed(2)} pips · TP: {formatPrice(leg.takeProfit ?? trade.takeProfit)} · Risk share: {entry.pullbackSetup!.secondOnly ? leg.leg === 25 ? '100%' : '0%' : `${Math.round((leg.riskShare ?? (leg.leg === 10 ? .6 : .4))*100)}%`}</div>
-                  <div>CHART: {entry.pullbackSetup!.secondOnly && leg.leg === 10 ? 'Skipped — split lot below minimum' : leg.filled ? '✓ Filled' : leg.uncertain ? 'Fill uncertain — insufficient candle evidence' : 'Not filled'}</div>
-                  <div>Execution: {leg.closedAt !== undefined ? 'Confirmed Fib exit' : 'Chart simulation'}</div>
+                  <div>CHART: {leg.brokerCancelled ? 'Cancelled without a broker fill' : entry.pullbackSetup!.secondOnly && leg.leg === 10 ? 'Skipped — split lot below minimum' : leg.filled ? '✓ Filled' : leg.uncertain ? 'Fill uncertain — insufficient candle evidence' : 'Not filled'}</div>
+                  <div>Execution: {leg.brokerCancelled ? 'Broker order cancelled · excluded from results' : leg.closedAt !== undefined ? 'Confirmed Fib exit' : 'Chart simulation'}</div>
                   {fibExitLegLabel(leg) ? <div>Outcome: <b>{fibExitLegLabel(leg)}</b> · Exit: {formatPrice(leg.closePrice!)}</div>
                     : leg.outcome && <div>Outcome: {leg.outcome === 'both' ? 'SL / TP order uncertain' : leg.outcome.toUpperCase()}</div>}
                   {leg.filledAt !== undefined && <div>Filled: {formatAccuracyTradeTime(leg.filledAt, chartTimeZone)}</div>}

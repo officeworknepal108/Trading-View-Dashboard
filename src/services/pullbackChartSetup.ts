@@ -12,6 +12,7 @@ import type { ScalpOneToOneChartFill } from './scalpOneToOne';
 import { chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, groupPullbackTableSignals, type PullbackTableSignal } from './pullbackEntryDisplay';
 
 export interface PullbackChartLeg extends TradeExitMetadata {
+  brokerCancelled?: boolean;
   closedAt?: number;
   brokerRunning?: boolean;
   leg: 10 | 25; entry: number; riskPips: number;

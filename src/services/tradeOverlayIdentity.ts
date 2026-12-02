@@ -1,4 +1,6 @@
 import type { TradeExitMetadata } from './tradeLevels';
+import type { ScalpPullbackEntry } from './mt5Automation';
+import type { IntradayPullbackEntry } from './intradayPullback';
 
 const DASHBOARD_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D']);
 
@@ -9,9 +11,13 @@ export interface FibExitDisplayIdentity {
 
 export type FibExitDisplaySignal = FibExitDisplayIdentity & Omit<TradeExitMetadata, 'exitReason'> & {
   entry?: number; executionPrice?: number; stopLoss?: number; initialStopLoss?: number;
+  zoneName?: string; zoneTimeframe?: string; source?: string; engulfingType?: string;
+  takeProfit?: number; rewardRisk?: number; riskPips?: number; updatedAt?: number;
+  pullbackFallback?: 'SECOND_ONLY';
   status: string; exitReason?: string; account?: string; server?: string; brokerSymbol?: string;
   brokerTicket?: number; brokerPosition?: number; openedAt?: number; closedAt?: number;
-  calculatedAt?: number; scalpEntry?: { leg: 10 | 25 }; intradayEntry?: { leg: 10 | 25 };
+  calculatedAt?: number; scalpEntry?: Partial<ScalpPullbackEntry> & { leg: 10 | 25 };
+  intradayEntry?: Partial<IntradayPullbackEntry> & { leg: 10 | 25 };
 };
 
 /** A fill/price revision must not resurrect a fully Fib-exited setup. */

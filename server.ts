@@ -2100,6 +2100,10 @@ async function startServer() {
         : Number.POSITIVE_INFINITY;
       const connected = heartbeatAge < 15_000 && mt5Context().mt5BridgeHeartbeat?.terminalConnected !== false;
       const managedProcessId = mt5Context().managedMt5Bridge?.pid ?? mt5Context().managedMt5BridgeProcessId;
+      const fibEventKey = (signal: Mt5StoredSignal) => JSON.stringify([signal.account, signal.server,
+        signal.brokerSymbol, signal.symbol, signal.tradeStyle, signal.signalTimeframe, signal.signalAt, signal.direction]);
+      const fibExitEvents = new Set(signals.filter(signal => signal.exitReason === 'FIB_TOUCH'
+        || signal.exitReason === 'FIB_ENGULFING').map(fibEventKey));
       const positions = (mt5Context().mt5BridgeHeartbeat?.positions ?? []).map((position) => {
         const signal = signals.find((candidate) => (
           mt5ConnectionMatches(mt5Context().mt5BridgeHeartbeat, candidate)
@@ -2172,10 +2176,15 @@ async function startServer() {
         // Include live siblings so a partial exit never hides the remaining leg.
         fibExitDisplaySignals: signals.filter(signal =>
           signal.exitReason === 'FIB_TOUCH' || signal.exitReason === 'FIB_ENGULFING'
-          || ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(signal.status))
+          || ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(signal.status)
+          || signal.status === 'CANCELLED' && signal.brokerPosition === 0 && (signal.brokerTicket ?? 0) > 0
+            && fibExitEvents.has(fibEventKey(signal)))
           .map(signal => ({ ...sanitizeTradeExitMetadata(signal),
             entry: signal.entry, executionPrice: signal.executionPrice,
             stopLoss: signal.stopLoss, initialStopLoss: signal.initialStopLoss,
+            zoneName: signal.zoneName, zoneTimeframe: signal.zoneTimeframe, source: signal.source,
+            engulfingType: signal.engulfingType, takeProfit: signal.takeProfit, rewardRisk: signal.rewardRisk,
+            riskPips: signal.riskPips, updatedAt: signal.updatedAt, pullbackFallback: signal.pullbackFallback,
             id: signal.id, setupId: signal.setupId, zoneId: signal.zoneId,
             symbol: signal.symbol, tradeStyle: signal.tradeStyle, signalAt: signal.signalAt,
             signalTimeframe: signal.signalTimeframe, direction: signal.direction,
@@ -2183,8 +2192,8 @@ async function startServer() {
             server: signal.server, brokerSymbol: signal.brokerSymbol, brokerTicket: signal.brokerTicket,
             brokerPosition: signal.brokerPosition, calculatedAt: signal.calculatedAt,
             openedAt: signal.openedAt, closedAt: signal.closedAt,
-            scalpEntry: signal.scalpEntry ? { leg: signal.scalpEntry.leg } : undefined,
-            intradayEntry: signal.intradayEntry ? { leg: signal.intradayEntry.leg } : undefined })),
+            scalpEntry: signal.scalpEntry,
+            intradayEntry: signal.intradayEntry })),
         missedEntries: signals.filter(signal => findMissedZoneEntry(signal, [signal], mt5Context().mt5BridgeHeartbeat ?? {})),
       });
     } catch (error) {
