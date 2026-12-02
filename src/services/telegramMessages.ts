@@ -22,6 +22,7 @@ export interface TelegramTradeAlert extends TradeExitMetadata {
   tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5'; riskFree?: number; openedAt: number;
   rfAt?: number; partialClosedVolume?: number; remainingVolume?: number;
   closedAt?: number; exitPrice?: number; returnR?: number;
+  closedEntryLeg?: 10 | 25;
 }
 
 const timeframes: Record<TradeTimeframe, string> = {
@@ -115,7 +116,22 @@ function formatAbhiMessage(alert: TelegramTradeAlert, number: TelegramTradeNumbe
 
 export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: TelegramTradeNumber, daily?: TelegramDailyResult,
   pendingWasSent = false): string {
-  if (alert.kind === 'closed') return `${alert.symbol} ${alert.direction}\n${tradeExitLabel({ ...alert, status: 'CLOSED' })}\nExit: ${price(alert.exitPrice ?? alert.closePrice ?? alert.entry)}`;
+  if (alert.kind === 'closed') {
+    const fib = alert.exitReason === 'FIB_TOUCH' || alert.exitReason === 'FIB_ENGULFING';
+    if (!fib) return `${alert.symbol} ${alert.direction}\n${tradeExitLabel({ ...alert, status: 'CLOSED' })}\nExit: ${price(alert.exitPrice ?? alert.closePrice ?? alert.entry)}`;
+    const exit = alert.exitPrice ?? alert.closePrice;
+    const netR = alert.pullback?.netReturnR ?? alert.realizedReturnR ?? alert.returnR;
+    const exitZone = alert.exitZone;
+    const zone = exitZone ? `${exitZone.timeframe} ${exitZone.name ?? 'opposing'} zone` : 'Opposing zone';
+    const fibDetails = [...new Set(exitZone?.fibQualifications?.map(q => `${q.source} Fib ${q.band}`) ?? [])];
+    const reason = `${zone} · ${fibDetails.length ? fibDetails.join(', ') : 'Fib details unavailable'}`;
+    const closePrice = (value: number) => alert.symbol === 'XAUUSD'
+      ? value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : price(value);
+    return [`🔔 Trade #${number.tradeNumber} CLOSED — FIB EXIT`, `${alert.symbol} | ${alert.direction}`, '',
+      `Entry: ${closePrice(alert.entry)}`, `Exit: ${exit === undefined ? 'Unavailable' : closePrice(exit)}`,
+      `Net result: ${Number.isFinite(netR) ? signedR(netR!) : 'Unavailable'}`, '',
+      `Reason: ${reason}`, '', '✅ Trade ended. No need to wait for TP or SL.'].join('\n');
+  }
   const abhi = formatAbhiMessage(alert, number, daily);
   if (abhi !== undefined) return abhi;
   if (alert.kind === 'entry2' && alert.pullback) return `2nd Entry: ${price(alert.pullback.secondEntry)} ✓ Filled${alert.pullback.abhi ? ` · TP: ${price(alert.pullback.secondTarget!)} · 60% setup risk` : ''}`;
@@ -172,7 +188,7 @@ export function formatTelegramTradeMessage(alert: TelegramTradeAlert, number: Te
 }
 
 export interface DailyTradeCounts { date: string; total: number; wins: number; losses: number; riskFree: number;
-  open?: number; netR?: number; missingR?: number; otherClosed?: number;
+  open?: number; netR?: number; missingR?: number; otherClosed?: number; missedEntries?: number;
   strategies?: Record<string, { total: number; wins: number; losses: number; riskFree: number; open: number; netR?: number; missingR?: number; otherClosed?: number }> }
 
 export function countTelegramSetups(sent: SentTelegramAlerts, now: number): DailyTradeCounts {
@@ -191,6 +207,7 @@ export function countTelegramSetups(sent: SentTelegramAlerts, now: number): Dail
     const row = summary.strategies![state.tradeStyle!];
     if (!row) continue;
     row.total++;
+    if (state.entryAlertSent === false) summary.missedEntries = (summary.missedEntries ?? 0) + 1;
     // Preserve the existing entry-day grouping and day-end result cutoff.
     const result = (state.closedAt ?? Infinity) < day.end ? state.result : undefined;
     const category = result === 'tp' ? 'wins' : result === 'sl' ? 'losses' : 'open';
@@ -246,6 +263,7 @@ export function formatDailyTradeSummary(summary: DailyTradeCounts): string {
     ...(summary.riskFree ? [`🟡 Risk-free: ${summary.riskFree}`] : []),
     ...(summary.otherClosed ? [`Other exits: ${summary.otherClosed}`] : []),
     `📈 Total R: ${summaryR(summary.netR, summary.missingR, summary.wins + summary.losses)}`,
+    `Entry alerts missed: ${summary.missedEntries ?? 0}`,
     ...Object.entries(summary.strategies).flatMap(([style, row]) => ['', style === 'SCALP_1_1' ? 'SCALP 1:1' : style,
       `Trades: ${row.total} · TP: ${row.wins} · SL: ${row.losses} · Open: ${row.open}${row.riskFree ? ` · RF: ${row.riskFree}` : ''}${row.otherClosed ? ` · Other exits: ${row.otherClosed}` : ''}`,
       `Result: ${summaryR(row.netR, row.missingR, row.wins + row.losses)}`]), '',

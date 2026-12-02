@@ -973,11 +973,37 @@ class BrokerTickFreshnessTests(BridgeTestCase):
              patch.object(bridge, "api", return_value={"signal": None}) as api:
             bridge.process_bridge_cycle(status, {}, 0)
             self.assertEqual(heartbeat.call_args.kwargs["message"], "Bridge ready")
+            self.assertTrue(heartbeat.call_args.kwargs["trades_synchronized"])
             manage.assert_called_once()
             api.assert_called_once()
 
 
 class TradingTimeDefaultTests(BridgeTestCase):
+    def test_single_entry_recovery_uses_broker_timestamps_after_downtime(self):
+        entered = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_IN, price=100, volume=.02, time=1805)
+        exited = SimpleNamespace(entry=bridge.mt5.DEAL_ENTRY_OUT, price=102, volume=.02,
+                                 time=1900, reason=bridge.mt5.DEAL_REASON_TP, profit=4)
+        with patch.object(bridge.mt5, 'history_deals_get', return_value=[entered, exited]), \
+             patch.object(bridge, 'BROKER_TIME_OFFSET', 3600):
+            details = bridge.closed_trade_details({'brokerTicket': 1, 'tradeStyle': 'SCALPING'}, False)
+        self.assertEqual(details['openedAt'], 1805 - 3600)
+        self.assertEqual(details['closedAt'], 1900 - 3600)
+        self.assertEqual(details['executionPrice'], 100)
+
+    def test_failed_history_read_does_not_discard_an_unrecovered_trade(self):
+        with patch.object(bridge.mt5, 'history_deals_get', return_value=None):
+            with self.assertRaisesRegex(RuntimeError, 'waiting to recover'):
+                bridge.closed_trade_details({'brokerTicket': 1}, False)
+
+    def test_failed_trade_sync_never_marks_the_bridge_ready_for_a_daily_summary(self):
+        with patch.object(bridge, 'publish_mt5_market_data', return_value=0), \
+             patch.object(bridge, 'heartbeat') as heartbeat, \
+             patch.object(bridge, 'manage_opposing_fib_profit'), \
+             patch.object(bridge, 'manage_open_signals', side_effect=RuntimeError('History unavailable')):
+            with self.assertRaisesRegex(RuntimeError, 'History unavailable'):
+                bridge.process_bridge_cycle({'config': {}, 'recentSignals': []}, {}, 0)
+        self.assertTrue(all(not call.kwargs.get('trades_synchronized') for call in heartbeat.call_args_list))
+
     def test_outside_session_signals_are_not_blocked_when_setting_is_missing_or_off(self) -> None:
         signal = {"id": "session-default-test", "direction": "BUY", "zoneTimeframe": "M15", "zoneName": "DB"}
         with patch.object(bridge, "is_nepal_trading_time", return_value=False), \

@@ -5,6 +5,7 @@ import { buildScalpOneToOneSignals } from './src/services/scalpOneToOne';
 import { abhiScalpM15FibDecision } from './src/services/abhiScalpM15Fib';
 import { buildPullbackChartSetups } from './src/services/pullbackChartSetup';
 import { pullbackTelegramAlerts } from './src/services/pullbackTelegram';
+import { recoverDailyTradeHistory } from './src/services/dailyTradeRecovery';
 import { buildIntradayPullbackSignals, intradayPullbackSignalError, sameIntradayPullbackSetup } from './src/services/intradayPullback';
 import { normalizeScalpOneToOneRisk, selectSecondOnlyPullback, mt5StrategyRiskPercent, sameScalpPullbackSetup } from './src/services/mt5Automation';
 import { DashboardAuth } from './src/server/authentication';
@@ -225,6 +226,7 @@ async function goldNewsPauseUntil(now: number): Promise<number | undefined> {
 }
 
 interface Mt5BridgeHeartbeat {
+  tradeHistorySynchronized?: boolean;
   fibProfitEvents?: Mt5FibProfitEvent[];
   capitalAvailable?: boolean;
   bridgeId: string;
@@ -1864,7 +1866,7 @@ async function deliverTelegramAlerts(
       sent[alert.id] = alert.kind === 'pending' ? { ...numberedState, pending: true }
         : alert.kind === 'cancelled' ? { ...numberedState, cancelled: true }
         : alert.kind === 'rf' ? { ...numberedState, rf: true }
-        : alert.kind === 'entry' ? { ...numberedState, entry: true,
+        : alert.kind === 'entry' ? { ...numberedState, entry: true, entryAlertSent: true,
           ...(alert.pullback?.abhi && ['open', 'tp', 'sl'].includes(alert.pullback.secondStatus ?? '') ? { entry2: true } : {}) }
         : alert.kind === 'entry2' ? { ...numberedState, entry2: true }
         : alert.kind === 'leg-result' ? { ...numberedState, legResults: { ...numberedState.legResults, [alert.legResult!.leg]: alert.legResult!.outcome } }
@@ -1873,6 +1875,7 @@ async function deliverTelegramAlerts(
         openedAt: numberedState.openedAt ?? alert.openedAt,
         ...(alert.kind === 'rf' ? { rfAt: alert.rfAt } : {}),
         ...((alert.kind === 'tp' || alert.kind === 'sl' || alert.kind === 'closed') ? { closedAt: alert.closedAt, entry: true,
+          entryAlertSent: numberedState.entryAlertSent ?? (numberedState.entry === true),
           ...(Number.isFinite(alert.pullback?.netReturnR ?? alert.returnR)
             ? { returnR: alert.pullback?.netReturnR ?? alert.returnR } : {}) } : {}) });
       for (const alias of aliases) sent[alias] = sent[alert.id];
@@ -1922,6 +1925,8 @@ async function deliverDailyTelegramSummary(): Promise<void> {
     const connection = mt5Context().mt5BridgeHeartbeat;
     const now = Date.now() / 1000;
     const day = previousNepalDay(now);
+    if (!connection?.terminalConnected || !connection.tradeHistorySynchronized
+      || Date.now() - connection.lastHeartbeatAt >= 15_000) return;
     // Allow the bridge to synchronize trades closed in the final seconds of the day.
     if (now < day.end + 60 || !(await readMt5Config()).telegramMessagesEnabled) return;
     let sent: SentTelegramAlerts = {};
@@ -1931,7 +1936,9 @@ async function deliverDailyTelegramSummary(): Promise<void> {
     // Honor reports already sent by earlier versions, including account-specific keys.
     if (Object.entries(sent).some(([savedKey, state]) => savedKey.startsWith('DAILY:')
       && savedKey.endsWith(`:${day.date}`) && state?.summarySent)) return;
-    const counts = countTelegramSetups(sent, now);
+    const recoveredSignals = (await Promise.all((['primary', 'secondary'] as const).map(id =>
+      terminalScope.run(id, () => readMt5Signals(false))))).flat();
+    const counts = countTelegramSetups(recoverDailyTradeHistory(sent, recoveredSignals, now), now);
     await sendTelegramText(formatDailyTradeSummary(counts));
     sent[key] = { summarySent: true };
     await mkdir(path.dirname(terminalFile(TELEGRAM_ALERTS_FILE)), { recursive: true });
@@ -2282,6 +2289,7 @@ async function startServer() {
     const previousConnection = mt5Context().mt5BridgeHeartbeat;
     const capitalSnapshot = sanitizeCapitalSnapshot(req.body?.capitalHistory);
     mt5Context().mt5BridgeHeartbeat = {
+      tradeHistorySynchronized: req.body?.tradeHistorySynchronized === true,
       fibProfitEvents: sanitizeMt5FibProfitEvents(req.body?.fibProfitEvents),
       capitalAvailable: !!capitalSnapshot,
       bridgeId,
@@ -2519,6 +2527,9 @@ async function startServer() {
           && (updated.remainingVolume ?? 0) > 0;
         const confirmedResult = (status === 'TP' || status === 'SL' || status === 'RF' || status === 'CLOSED')
           && (updated.closedAt ?? 0) > 0 && (updated.closePrice ?? 0) > 0;
+        const confirmedFibClose = confirmedResult && status === 'CLOSED'
+          && (updated.exitReason === 'FIB_TOUCH' || updated.exitReason === 'FIB_ENGULFING');
+        const closedEntry = updated.scalpEntry ?? updated.intradayEntry;
         const filledEntry = updated.executionPrice ?? updated.entry;
         const initialStopLoss = updated.initialStopLoss ?? updated.stopLoss;
         const returnR = confirmedResult ? (updated.realizedReturnR ?? mt5ClosedReturnR({
@@ -2530,7 +2541,7 @@ async function startServer() {
           partialClosedVolume: updated.exitAveragePrice === undefined ? updated.partialClosedVolume : undefined,
           partialClosePrice: updated.exitAveragePrice === undefined ? updated.partialClosePrice : undefined,
         })) : 0;
-        if (!(updated.scalpEntry || updated.intradayEntry) && (status === 'PLACED' || status === 'ACTIVE' || cancelledBeyondOneAndHalfR
+        if ((!(updated.scalpEntry || updated.intradayEntry) || confirmedFibClose) && (status === 'PLACED' || status === 'ACTIVE' || cancelledBeyondOneAndHalfR
           || confirmedRf || confirmedResult)
           && (await readMt5Config()).telegramMessagesEnabled) {
           const telegramAlert: TelegramTradeAlert = {
@@ -2580,6 +2591,12 @@ async function startServer() {
               returnR: Math.round(returnR * 100) / 100,
             } : {}),
             ...(cancelledBeyondOneAndHalfR ? { closedAt: updated.updatedAt } : {}),
+            ...(confirmedFibClose && closedEntry ? {
+              // Each filled entry closes independently; account copies and retries share one key.
+              id: updated.id,
+              tradeKey: `FIB_ENTRY:${updated.tradeStyle}:${updated.symbol}:${updated.direction}:${updated.signalTimeframe}:${updated.signalAt}:${(closedEntry.setupKey ?? updated.setupId ?? '').replace(/:secondary$/, '').replace(/:P(?:10|25)$/, '')}:P${closedEntry.leg}`,
+              closedEntryLeg: closedEntry.leg,
+            } : {}),
           };
           if (validTelegramTradeAlert(telegramAlert)) {
             try {

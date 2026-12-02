@@ -195,7 +195,7 @@ def assert_execution_account() -> None:
         raise RuntimeError("MT5 account changed or disconnected; waiting for connection synchronization.")
 
 
-def heartbeat(config: dict[str, Any], message: str = "Bridge ready") -> dict[str, Any]:
+def heartbeat(config: dict[str, Any], message: str = "Bridge ready", trades_synchronized: bool = False) -> dict[str, Any]:
     global CONNECTED_ACCOUNT, CONNECTED_SERVER
     account = mt5.account_info()
     terminal = mt5.terminal_info()
@@ -222,6 +222,7 @@ def heartbeat(config: dict[str, Any], message: str = "Bridge ready") -> dict[str
         "account": CONNECTED_ACCOUNT if connected else "",
         "server": CONNECTED_SERVER if connected else "",
         "terminalConnected": connected,
+        "tradeHistorySynchronized": connected and bool(symbol) and trades_synchronized,
         "symbolResolved": connected and bool(symbol),
         "symbolCandidates": SYMBOL_CANDIDATES,
         "balance": float(account.balance) if account else None,
@@ -1611,7 +1612,9 @@ def closed_result(record: dict[str, Any], was_risk_free: bool, deals: Any = None
 
 def closed_trade_details(record: dict[str, Any], was_risk_free: bool) -> dict[str, Any]:
     position_ticket = int(record.get("brokerPosition") or record.get("brokerTicket") or 0)
-    deals = mt5.history_deals_get(position=position_ticket) or []
+    deals = mt5.history_deals_get(position=position_ticket)
+    if deals is None:
+        raise RuntimeError('Trade history is unavailable; waiting to recover the broker result.')
     exits = [deal for deal in deals if deal.entry == mt5.DEAL_ENTRY_OUT]
     details: dict[str, Any] = {
         "status": closed_result(record, was_risk_free, deals),
@@ -1655,16 +1658,16 @@ def closed_trade_details(record: dict[str, Any], was_risk_free: bool) -> dict[st
                         'id': match.get('zoneId'), 'name': match.get('zoneName'), 'timeframe': match.get('zoneTimeframe')}
             except (OSError, ValueError, TypeError, AttributeError):
                 pass  # Keep a verified broker exit even when optional zone metadata is unavailable.
-        if pullback_entry(record):
-            entries = [deal for deal in deals if deal.entry == mt5.DEAL_ENTRY_IN]
-            total_volume = sum(float(deal.volume) for deal in entries)
-            if total_volume > 0:
-                details['executionPrice'] = sum(float(deal.price) * float(deal.volume) for deal in entries) / total_volume
-                details['volume'] = total_volume
-                # Deal history uses the broker clock, just like position/candle
-                # timestamps. The dashboard compares these values against UTC.
-                details['openedAt'] = int(min(deal.time for deal in entries)) - BROKER_TIME_OFFSET
-                details['closedAt'] = int(max(deal.time for deal in exits)) - BROKER_TIME_OFFSET
+        entries = [deal for deal in deals if deal.entry == mt5.DEAL_ENTRY_IN]
+        total_volume = sum(float(getattr(deal, 'volume', 0)) for deal in entries)
+        if total_volume > 0:
+            details['executionPrice'] = sum(float(deal.price) * float(deal.volume) for deal in entries) / total_volume
+            details['volume'] = total_volume
+            # Recover actual UTC fill/close times, including single-entry trades
+            # that completed while the dashboard was offline.
+            details['openedAt'] = int(min(deal.time for deal in entries)) - BROKER_TIME_OFFSET
+            details['closedAt'] = int(max(deal.time for deal in exits)) - BROKER_TIME_OFFSET
+            if pullback_entry(record):
                 try:
                     risk_cash = mt5.order_calc_profit(
                         mt5.ORDER_TYPE_BUY if record.get('direction') == 'BUY' else mt5.ORDER_TYPE_SELL,
@@ -1728,7 +1731,7 @@ def manage_open_signals(
         elif (pullback_entry(record) and record.get('status') == 'PLACED'
               and status in {'CANCELLED', 'EXPIRED'}):
             closed = closed_trade_details(record, False)
-            if closed.get('status') in {'TP', 'SL', 'RF'} and closed.get('closePrice'):
+            if closed.get('status') in {'TP', 'SL', 'RF', 'CLOSED'} and closed.get('closePrice'):
                 update_status(signal_id, closed.pop('status'), **closed)
                 state.pop(signal_id, None)
                 continue
@@ -1950,8 +1953,10 @@ def process_bridge_cycle(
             if not history.get("count"):
                 LAST_MARKET_BAR_TIME.pop(label, None)
     # Synchronize account and symbol before publishing any candles or accepting a signal.
+    heartbeat_sent = False
     if time.time() - last_heartbeat >= 5 or status_payload.get("bridge", {}).get("account") != str(account.login):
         heartbeat(config, message="Bridge ready")
+        heartbeat_sent = True
         last_heartbeat = time.time()
     assert_execution_account()
     try:
@@ -1965,6 +1970,7 @@ def process_bridge_cycle(
     if market_data_issue is not None or time.time() - last_heartbeat >= 5:
         message = f"Market data paused: {market_data_issue}" if market_data_issue else "Bridge ready"
         heartbeat(config, message=message)
+        heartbeat_sent = True
         last_heartbeat = time.time()
     recent_signals = [record for record in status_payload.get("recentSignals", [])
                       if (record.get("account"), record.get("server")) == ACTIVE_ACCOUNT]
@@ -1994,6 +2000,9 @@ def process_bridge_cycle(
     save_state(state)
     if market_data_issue is not None:
         return last_heartbeat
+    if heartbeat_sent:
+        heartbeat(config, message="Bridge ready", trades_synchronized=True)
+        last_heartbeat = time.time()
     assert_execution_account()
     claim = api("POST", "/api/mt5/signals/claim", json={
         "bridgeId": BRIDGE_ID, "account": str(account.login), "server": str(account.server),

@@ -251,7 +251,7 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
       symbol: 'EURUSD', direction: 'SELL', openedAt: beforeMidnight + 1,
     })]);
     assert.equal((await messages()).length, beforeMany + 5, 'delivery history from additional terminals prevents replay');
-    // The day-end report reads real terminal signals only and survives restart.
+    // The day-end report recovers real trades missed by Telegram and survives restart.
     await writeFile(clockFile, String(beforeMidnight + 62));
     const closedSignal = { id: 'closed', account: 'account-A', server: 'Broker', status: 'SL',
       closedAt: beforeMidnight, updatedAt: beforeMidnight, brokerTicket: 123 };
@@ -259,11 +259,16 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
       closedSignal, { ...closedSignal, id: 'price-copy' },
       { ...closedSignal, id: 'another-account', account: 'account-B', brokerTicket: 124 },
       { ...closedSignal, id: 'simulated', status: 'SIMULATED', brokerTicket: 125 },
+      { ...entry('missed-entry'), account: 'account-A', server: 'Broker',
+        signalAt: beforeMidnight - 900, calculatedAt: beforeMidnight - 1,
+        status: 'TP', brokerTicket: 126, updatedAt: beforeMidnight + 1,
+        closedAt: beforeMidnight, closePrice: 102 },
     ] }));
     const heartbeat = async () => {
       const response = await dashboardFetch(`${base}/api/mt5/heartbeat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer fake-bridge-test' },
-        body: JSON.stringify({ bridgeId: 'test-summary-bridge', account: 'account-A', server: 'Broker', terminalConnected: true }),
+        body: JSON.stringify({ bridgeId: 'test-summary-bridge', account: 'account-A', server: 'Broker',
+          terminalConnected: true, tradeHistorySynchronized: true }),
       });
       assert.equal(response.status, 200, await response.text());
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -283,10 +288,19 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     await secondaryHeartbeat();
     assert.equal((await messages()).filter(text => text.includes('DAILY SUMMARY')).length, 0,
       'Account 2 must not send a report even if it connects before Account 1');
+    const unsynchronized = await dashboardFetch(`${base}/api/mt5/heartbeat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer fake-bridge-test' },
+      body: JSON.stringify({ bridgeId: 'test-summary-bridge', account: 'account-A', server: 'Broker', terminalConnected: true }),
+    });
+    assert.equal(unsynchronized.status, 200);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await messages()).filter(text => text.includes('DAILY SUMMARY')).length, 0,
+      'the summary waits for bridge trade recovery after reconnecting');
     await heartbeat();
     assert.equal((await messages()).filter(text => text.includes('DAILY SUMMARY')).length, 1);
     assert.match((await messages()).at(-1)!, /Total trades: \d+/);
     const reportText = (await messages()).at(-1)!;
+    assert.match(reportText, /Entry alerts missed: 1/);
     assert.ok(['SCALP 1:1', 'INTRADAY', 'SCALPING'].every(style => reportText.includes(style)));
     assert.ok(!(await messages()).at(-1)!.includes('$'));
     const reportFile = path.join(workspace, 'data', 'telegram-alerts.json');
@@ -488,6 +502,50 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     await send([shortFill], 502); await send([shortFill]); await send([shortFill], 200, 'secondary');
     assert.equal((await messages()).length, beforeShort + 2, 'pending and one fill survive retries and both accounts');
     assert.equal((await messages()).at(-1), `Trade #${pendingNumber} — ✅ ORDER FILLED\nXAUUSD BUY · SCALPING\nEntry: 100.125`);
+
+    // Broker-confirmed Fib closes must send even for split entries whose normal
+    // broker alerts are suppressed in favour of chart setup messages.
+    const fibConfig = await dashboardFetch(`${base}/api/mt5/config`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabledTimeframes, scalpOneToOneEnabled: true, intradayEnabled: true }),
+    });
+    assert.equal(fibConfig.status, 200, await fibConfig.text());
+    const fibSignals = ['INTRADAY', 'SCALP_1_1'].flatMap((tradeStyle, index) => [10, 25].map(leg => ({
+      ...entry(`fib-${tradeStyle}-${leg}`), status: 'ACTIVE', tradeStyle,
+      source: 'MTF', zoneId: 'fib-zone', signalAt: beforeMidnight - index * 900,
+      openedAt: beforeMidnight, updatedAt: beforeMidnight,
+      [tradeStyle === 'INTRADAY' ? 'intradayEntry' : 'scalpEntry']: {
+        version: tradeStyle === 'INTRADAY' ? 1 : 4, leg, riskShare: leg === 10 ? .4 : .6,
+        referenceEntry: 100, nextOpen: 100, confirmationBody: 1, setupKey: `fib-setup-${tradeStyle}`,
+      },
+    })));
+    await writeFile(path.join(workspace, 'data', 'mt5-signals.json'), JSON.stringify({ signals: fibSignals }));
+    const closeFib = async (id: string, leg: number) => {
+      const response = await dashboardFetch(`${base}/api/mt5/signals/${id}/status`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer fake-bridge-test' },
+        body: JSON.stringify({ status: 'CLOSED', closedAt: beforeMidnight + 62,
+          closePrice: leg === 10 ? 101 : 99.5, realizedReturnR: leg === 10 ? 1 : -.5,
+          exitReason: leg === 10 ? 'FIB_TOUCH' : 'FIB_ENGULFING',
+          exitZone: { id: 'fib-exit-zone', name: 'QML', timeframe: 'M15',
+            fibQualifications: [{ source: 'structure', band: 'deep' }] } }),
+      });
+      assert.equal(response.status, 200, await response.text());
+    };
+    const beforeFib = (await messages()).length;
+    for (const signal of fibSignals) {
+      const leg = signal.id.endsWith('-10') ? 10 : 25;
+      await closeFib(signal.id, leg);
+      await closeFib(signal.id, leg);
+    }
+    const fibMessages = (await messages()).slice(beforeFib);
+    assert.equal(fibMessages.length, 4, 'each split entry sends its confirmed close exactly once');
+    assert.ok(fibMessages.every(text => text.includes('CLOSED — FIB EXIT')));
+    assert.equal(fibMessages.filter(text => text.includes('Net result: +1.00R')).length, 2);
+    assert.equal(fibMessages.filter(text => text.includes('Net result: -0.50R')).length, 2);
+    assert.ok(fibMessages.every(text => text.includes('Reason: M15 QML zone · structure Fib deep')));
+    await stop(); await start();
+    await closeFib(fibSignals[0].id, 10);
+    assert.equal((await messages()).length, beforeFib + 4, 'Fib close delivery survives restart');
   } finally {
     await stop();
     assert.ok(path.resolve(workspace).startsWith(path.join(path.resolve(tmpdir()), 'telegram-numbering-test-')));

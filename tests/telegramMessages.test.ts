@@ -63,8 +63,8 @@ test('running R counts each closed setup once, survives saved history and resets
 test('Fib closures never become TP/SL alerts or daily stop-loss counts', () => {
   const text = formatTelegramTradeMessage({ ...alert, kind: 'closed', exitReason: 'FIB_TOUCH',
     exitOutcome: 'breakeven', exitPrice: 3664.94, realizedProfit: 0 }, number);
-  assert.ok(text.includes('FIB EXIT · BREAKEVEN'));
-  assert.ok(text.includes('3,664.940'));
+  assert.ok(text.includes('CLOSED — FIB EXIT'));
+  assert.ok(text.includes('3,664.94'));
   assert.ok(!text.includes('STOP LOSS HIT') && !text.includes('TAKE PROFIT HIT'));
   const at = Date.parse('2026-10-26T10:00:00Z') / 1000;
   const counts = countDailyTrades([{ id: 'fib', brokerTicket: 107335803, account: 'test', server: 'test',
@@ -74,6 +74,32 @@ test('Fib closures never become TP/SL alerts or daily stop-loss counts', () => {
   assert.equal(counts.losses, 0);
   assert.equal(counts.otherClosed, 1);
   assert.ok(formatDailyTradeSummary(counts).includes('Other exits: 1'));
+});
+
+test('Fib close messages use the short format with actual signed R and exit zone qualifications', () => {
+  for (const exitReason of ['FIB_TOUCH', 'FIB_ENGULFING'] as const) {
+    for (const direction of ['BUY', 'SELL'] as const) {
+      for (const netR of [-.5, 0, .35]) {
+        const text = formatTelegramTradeMessage({ ...alert, kind: 'closed', exitReason,
+          direction, entry: 3583.98, exitPrice: 3580.38, realizedReturnR: netR,
+          returnR: 99, realizedProfit: 3.6, closedEntryLeg: 25,
+          exitZone: { id: 'exit-zone', name: 'QML', timeframe: 'M15',
+            fibQualifications: [{ source: 'structure', band: '0.5–0.618' }] } }, number);
+        assert.equal(text, `🔔 Trade #1 CLOSED — FIB EXIT\nXAUUSD | ${direction}\n\n`
+          + `Entry: 3,583.98\nExit: 3,580.38\nNet result: ${netR > 0 ? '+' : ''}${netR.toFixed(2)}R\n\n`
+          + 'Reason: M15 QML zone · structure Fib 0.5–0.618\n\n✅ Trade ended. No need to wait for TP or SL.');
+        assert.doesNotMatch(text, /Net P\/L|account currency|points|2nd|Position:|Broker ticket|Closed:/);
+      }
+    }
+  }
+  const missing = formatTelegramTradeMessage({ ...alert, kind: 'closed', exitReason: 'FIB_TOUCH' }, number);
+  assert.match(missing, /Net result: Unavailable/);
+  assert.match(missing, /Fib details unavailable/);
+  const saved = formatTelegramTradeMessage({ ...alert, kind: 'closed', exitReason: 'FIB_TOUCH', returnR: .3,
+    exitZone: { id: 'exit-zone', name: 'Internal RBS', timeframe: 'M15',
+      fibQualifications: [{ source: 'structure', band: 'deep' }] } }, number);
+  assert.match(saved, /Net result: \+0.30R/);
+  assert.match(saved, /Reason: M15 Internal RBS zone · structure Fib deep/);
 });
 
 test('MTF entries name both source zones and round risk pips', () => {

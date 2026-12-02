@@ -14,6 +14,8 @@ export interface SentTelegramTradeState extends Partial<TelegramTradeNumber> {
   pending?: boolean;
   cancelled?: boolean;
   entry?: boolean;
+  /** Actual entry delivery; false when only a closing alert was delivered. */
+  entryAlertSent?: boolean;
   rf?: boolean;
   result?: 'tp' | 'sl' | 'closed';
   returnR?: number;
@@ -36,6 +38,8 @@ export function mergeTelegramAlertHistories(histories: SentTelegramAlerts[]): Se
         pending: previous?.pending || state.pending,
         cancelled: previous?.cancelled || state.cancelled,
         entry: previous?.entry || state.entry,
+        entryAlertSent: previous?.entryAlertSent === true || state.entryAlertSent === true ? true
+          : previous?.entryAlertSent === false || state.entryAlertSent === false ? false : undefined,
         entry2: previous?.entry2 || state.entry2,
         legResults: { ...state.legResults, ...previous?.legResults },
         rf: previous?.rf || state.rf,
@@ -69,6 +73,8 @@ export function bindTelegramAlertAliases(sent: SentTelegramAlerts, id: string, t
     pending: states.some(state => state.pending),
     cancelled: states.some(state => state.cancelled),
     entry: states.some(state => state.entry),
+    entryAlertSent: states.some(state => state.entryAlertSent === true) ? true
+      : states.some(state => state.entryAlertSent === false) ? false : undefined,
     entry2: states.some(state => state.entry2),
     legResults: states.reduce((results, state) => ({ ...state.legResults, ...results }), {} as NonNullable<SentTelegramTradeState['legResults']>),
     rf: states.some(state => state.rf),
