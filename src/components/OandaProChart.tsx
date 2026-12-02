@@ -6400,7 +6400,7 @@ export const OandaProChart: React.FC<{
     return entries;
   }, [directTradeStyleEnabled, displayCandles, displayZones, expiredGoldZoneBeforeSignal, extremeAPlusTjl2Selection.blockedZoneIds, granularity, marketSymbol, pendingM15DbBlocksSignal, redundantStandaloneZoneIds, replayIndex, replayResultCutoff, tradingTimeEnabled]);
   // Keep completed SL/TP entry arrows and hover details in the same visible history.
-  entryHoversRef.current = visibleEntryHovers;
+  entryHoversRef.current = showEntryArrows ? visibleEntryHovers : [];
   const entryMarkers = useMemo(() => visibleEntryHovers.map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
     const bullish = trade.signal.direction === 'bullish';
     const projectedScalp = (granularity === 'M15' || granularity === 'H1') && style === 'SCALPING'
@@ -8618,9 +8618,13 @@ export const OandaProChart: React.FC<{
     markersRef.current?.setMarkers([
       ...(showStructure ? structure.markers : []),
       ...(showInternal ? structure.internalMarkers : []),
-      ...entryMarkers,
+      ...(showEntryArrows ? entryMarkers : []),
     ].sort((a: any, b: any) => Number(a.time) - Number(b.time)));
   }, [entryMarkers, showEntryArrows, showInternal, showStructure, structure.internalMarkers, structure.markers]);
+
+  useEffect(() => {
+    if (!showEntryArrows) setHoveredEntry(null);
+  }, [showEntryArrows]);
 
   useEffect(() => {
     const label = livePriceLabelRef.current;
@@ -11680,7 +11684,7 @@ export const OandaProChart: React.FC<{
             chartRef={chartRef} seriesRef={candleSeriesRef} hostRef={hostRef}
             onClose={() => setShowTrendlineStudy(false)}
           /></div>}
-          {hoveredEntry && visibleEntryHovers.some(entry => entry.id === hoveredEntry.entry.id) && (() => {
+          {showEntryArrows && hoveredEntry && visibleEntryHovers.some(entry => entry.id === hoveredEntry.entry.id) && (() => {
             const { entry, x, y } = hoveredEntry;
             const { trade } = entry;
             const record = chartEntryRecords.find((candidate) => candidate.id === entry.id);
