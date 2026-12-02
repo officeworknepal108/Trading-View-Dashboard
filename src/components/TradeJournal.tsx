@@ -37,6 +37,8 @@ import { TradeMultiSelect, TradeStrategyCheckboxes } from './TradeMultiSelect';
 import { Mt5CapitalPanel } from './Mt5CapitalPanel';
 
 export interface JournalTradeRecord extends TradeExitMetadata {
+  /** Display projection of a broker-confirmed Fib exit onto its original chart entry. */
+  confirmedFibExit?: boolean;
   setupEntries?: JournalTradeRecord[];
   setupNetR?: number;
   pullbackFallback?: 'SECOND_ONLY';
@@ -242,8 +244,9 @@ export function calculateJournalCashSummary(trades: JournalTradeRecord[]): Journ
   };
 }
 
-function tradeResultR(trade: JournalTradeRecord): number | undefined {
+export function tradeResultR(trade: JournalTradeRecord): number | undefined {
   if (!['tp', 'sl', 'rf', 'closed'].includes(trade.result)) return undefined;
+  if (trade.setupEntries) return trade.setupNetR;
   if (trade.setupNetR !== undefined) return trade.setupNetR;
   if (trade.tradeStyle === 'BOLLINGER_M5' && Number.isFinite(trade.closePrice)
     && Math.abs(trade.entry - trade.stopLoss) > 0) return (trade.closePrice! - trade.entry)
@@ -265,6 +268,23 @@ function tradeResultR(trade: JournalTradeRecord): number | undefined {
   return calculateHalfAtOneRResult(trade.result as TradeResult, trade.rewardRisk) * share;
 }
 
+export function journalOutcome(trade: JournalTradeRecord): 'win' | 'loss' | 'breakeven' | undefined {
+  const value = tradeResultR(trade);
+  return value === undefined ? undefined : value > 1e-9 ? 'win' : value < -1e-9 ? 'loss' : 'breakeven';
+}
+
+export function journalResultColor(trade: JournalTradeRecord): string {
+  const outcome = journalOutcome(trade);
+  return outcome === 'win' ? 'text-emerald-700' : outcome === 'loss' ? 'text-rose-700'
+    : outcome === 'breakeven' ? 'text-amber-600' : trade.result === 'open' ? 'text-blue-700' : 'text-slate-600';
+}
+
+export function journalNetResultLabel(trade: JournalTradeRecord): string {
+  const r = tradeResultR(trade);
+  return [Number.isFinite(trade.realizedProfit) ? formatMoney(trade.realizedProfit!) : undefined,
+    r === undefined ? undefined : `${r > 0 ? '+' : ''}${r.toFixed(2)}R`].filter(Boolean).join(' · ') || '—';
+}
+
 /** Presentation only: retain the original executions for notes and broker history. */
 export function combineJournalTradeSetups(trades: JournalTradeRecord[]): JournalTradeRecord[] {
   const groups = new Map<string, JournalTradeRecord[]>();
@@ -283,7 +303,8 @@ export function combineJournalTradeSetups(trades: JournalTradeRecord[]): Journal
     if (entries.length === 1) return entries[0];
     const first = entries[0];
     const active = entries.filter(entry => entry.result === 'open' || entry.result === 'risk-free');
-    const netR = entries.reduce((sum, entry) => sum + (tradeResultR(entry) ?? 0), 0);
+    const returns = entries.map(tradeResultR);
+    const netR = returns.every(value => value !== undefined) ? returns.reduce<number>((sum, value) => sum + value!, 0) : undefined;
     const weights = entries.map(entry => entry.pullbackFallback === 'SECOND_ONLY' ? 1
       : entry.scalpEntry?.riskShare ?? entry.intradayEntry?.riskShare ?? 1);
     const weight = weights.reduce((sum, value) => sum + value, 0);
@@ -295,11 +316,11 @@ export function combineJournalTradeSetups(trades: JournalTradeRecord[]): Journal
     return { ...first, setupEntries: entries, setupNetR: netR,
       result: active.length ? (active.every(entry => entry.result === 'risk-free') ? 'risk-free' : 'open')
         : entries.some(entry => entry.result === 'closed') ? 'closed'
-        : netR > 1e-9 ? 'tp' : netR < -1e-9 ? 'sl' : 'rf',
+        : (netR ?? 0) > 1e-9 ? 'tp' : (netR ?? 0) < -1e-9 ? 'sl' : 'rf',
       ...(entries.some(entry => entry.result === 'closed') ? {
-        exitReason: entries.every(entry => entry.exitReason === first.exitReason) ? first.exitReason : 'OTHER',
-        exitOutcome: (sumOptional('realizedProfit') ?? netR) > .005 ? 'profit'
-          : (sumOptional('realizedProfit') ?? netR) < -.005 ? 'loss' : 'breakeven',
+        exitReason: entries.find(entry => entry.exitReason === 'FIB_TOUCH' || entry.exitReason === 'FIB_ENGULFING')?.exitReason
+          ?? (entries.every(entry => entry.exitReason === first.exitReason) ? first.exitReason : 'OTHER'),
+        exitOutcome: netR === undefined ? undefined : netR > 1e-9 ? 'profit' : netR < -1e-9 ? 'loss' : 'breakeven',
       } : {}),
       completedAt: Math.max(...entries.map(entry => entry.completedAt)),
       openedAt: opened.length ? Math.min(...opened) : undefined,
@@ -760,9 +781,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
     [filteredTrades],
   );
   const counts = useMemo(() => ({
-    tp: filteredTrades.filter((trade) => trade.result === 'tp').length,
-    sl: filteredTrades.filter((trade) => trade.result === 'sl').length,
-    rf: filteredTrades.filter((trade) => trade.result === 'rf').length,
+    tp: filteredTrades.filter((trade) => journalOutcome(trade) === 'win').length,
+    sl: filteredTrades.filter((trade) => journalOutcome(trade) === 'loss').length,
+    rf: filteredTrades.filter((trade) => journalOutcome(trade) === 'breakeven').length,
   }), [filteredTrades]);
   const accuracy = completedTrades.length > 0 ? Math.round((counts.tp * 10_000) / completedTrades.length) / 100 : 0;
   const totalR = calculateTotalR(completedTrades);
@@ -857,9 +878,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
       const workbook = XLSX.utils.book_new();
       const summary = [{
         'Total Trades': filteredTrades.length,
-        TP: counts.tp,
-        SL: counts.sl,
-        'Risk Free': counts.rf,
+        Wins: counts.tp,
+        Losses: counts.sl,
+        Breakeven: counts.rf,
         'Accuracy %': accuracy,
         'Total R': totalR,
       }];
@@ -884,6 +905,8 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
         'Risk Pips': trade.riskPips,
         'R:R': `1:${trade.rewardRisk}`,
         Result: journalResultLabel(trade),
+        Exit: trade.closePrice ?? '',
+        'Net R': tradeResultR(trade) ?? '',
         'Bias M1': trendLabel(trade.biasAtEntry?.M1),
         'Bias M5': trendLabel(trade.biasAtEntry?.M5),
         'Bias M15': trendLabel(trade.biasAtEntry?.M15),
@@ -923,7 +946,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
       const summaryTable = new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         rows: [
-          new TableRow({ children: ['Total Trades', 'TP', 'SL', 'Risk Free', 'Accuracy', 'Total R'].map((text) => (
+          new TableRow({ children: ['Total Trades', 'Wins', 'Losses', 'Breakeven', 'Accuracy', 'Total R'].map((text) => (
             new TableCell({ children: [new Paragraph({ children: [new TextRun({ text, bold: true })] })] })
           )) }),
           new TableRow({ children: [filteredTrades.length, counts.tp, counts.sl, counts.rf, `${accuracy}%`, totalR]
@@ -1132,9 +1155,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
 
           <section className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-5">
             {[
-              ['TP', counts.tp, 'text-emerald-700', 'bg-emerald-50 border-emerald-200'],
-              ['SL', counts.sl, 'text-rose-700', 'bg-rose-50 border-rose-200'],
-              ['RISK FREE', counts.rf, 'text-amber-700', 'bg-amber-50 border-amber-200'],
+              ['WINS', counts.tp, 'text-emerald-700', 'bg-emerald-50 border-emerald-200'],
+              ['LOSSES', counts.sl, 'text-rose-700', 'bg-rose-50 border-rose-200'],
+              ['BREAKEVEN', counts.rf, 'text-amber-700', 'bg-amber-50 border-amber-200'],
               ['TOTAL R', `${performance.totalR >= 0 ? '+' : ''}${performance.totalR.toFixed(2)}R`, performance.totalR >= 0 ? 'text-emerald-700' : 'text-rose-700', 'bg-white border-slate-200'],
               ['ACCURACY', `${accuracy}%`, 'text-indigo-700', 'bg-indigo-50 border-indigo-200'],
             ].map(([label, value, color, background]) => (
@@ -1161,8 +1184,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
                     <td className="px-3 py-2">{trade.volume ?? '—'}</td>
                     <td className="px-3 py-2">{formatPrice(trade.entry)}</td>
                     <td className="px-3 py-2">{trade.closePrice === undefined ? '—' : formatPrice(trade.closePrice)}</td>
-                    <td className={`px-3 py-2 font-black ${(trade.realizedProfit ?? resultR ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {Number.isFinite(trade.realizedProfit) ? formatMoney(trade.realizedProfit ?? 0) : resultR === undefined ? journalResultLabel(trade) : `${resultR >= 0 ? '+' : ''}${resultR}R`}
+                    <td className={`px-3 py-2 font-black ${journalResultColor(trade)}`}>
+                      {resultR === undefined && trade.realizedProfit === undefined ? journalResultLabel(trade) : journalNetResultLabel(trade)}
+                      {trade.result === 'closed' && <div className="text-[8px]">{journalResultLabel(trade)}</div>}
                     </td>
                   </tr>;
                 })}</tbody>
@@ -1263,10 +1287,15 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
                   <td className="px-2 py-1.5">{trade.closePrice === undefined ? '—' : formatPrice(trade.closePrice)}</td>
                   <td className="px-2 py-1.5">{formatPrice(trade.stopLoss)}</td><td className="px-2 py-1.5">{formatPrice(trade.takeProfit)}</td>
                   <td className="px-2 py-1.5 font-bold">1:{trade.rewardRisk}</td>
-                  <td className={`px-2 py-1.5 font-black ${(trade.realizedProfit ?? tradeResultR(trade) ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                    {Number.isFinite(trade.realizedProfit) ? formatMoney(trade.realizedProfit ?? 0) : tradeResultR(trade) === undefined ? '—' : `${(tradeResultR(trade) ?? 0) >= 0 ? '+' : ''}${tradeResultR(trade)}R`}
+                  <td className={`px-2 py-1.5 font-black ${journalResultColor(trade)}`}>
+                    {journalNetResultLabel(trade)}
                   </td>
-                  <td className={`px-2 py-1.5 font-black ${trade.result === 'tp' ? 'text-emerald-700' : trade.result === 'sl' ? 'text-rose-700' : trade.result === 'open' ? 'text-blue-700' : 'text-amber-600'}`}>{journalResultLabel(trade)}</td>
+                  <td className={`px-2 py-1.5 font-black ${journalResultColor(trade)}`}>{journalResultLabel(trade)}
+                    {trade.setupEntries?.map(entry => <div key={entry.id} className={`text-[8px] ${journalResultColor(entry)}`}>
+                      {entry.scalpEntry?.leg === 10 || entry.intradayEntry?.leg === 10 ? '1st' : '2nd'}: {journalResultLabel(entry)}
+                      {tradeResultR(entry) !== undefined && ` · ${tradeResultR(entry)! > 0 ? '+' : ''}${tradeResultR(entry)!.toFixed(2)}R`}
+                    </div>)}
+                  </td>
                 </tr>
               </React.Fragment>)}
               {filteredTrades.length === 0 && <tr><td colSpan={17} className="p-6 text-slate-400">No journal trades match these filters.</td></tr>}

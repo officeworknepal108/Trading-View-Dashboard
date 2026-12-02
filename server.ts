@@ -2173,7 +2173,10 @@ async function startServer() {
         fibExitDisplaySignals: signals.filter(signal =>
           signal.exitReason === 'FIB_TOUCH' || signal.exitReason === 'FIB_ENGULFING'
           || ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(signal.status))
-          .map(signal => ({ id: signal.id, setupId: signal.setupId, zoneId: signal.zoneId,
+          .map(signal => ({ ...sanitizeTradeExitMetadata(signal),
+            entry: signal.entry, executionPrice: signal.executionPrice,
+            stopLoss: signal.stopLoss, initialStopLoss: signal.initialStopLoss,
+            id: signal.id, setupId: signal.setupId, zoneId: signal.zoneId,
             symbol: signal.symbol, tradeStyle: signal.tradeStyle, signalAt: signal.signalAt,
             signalTimeframe: signal.signalTimeframe, direction: signal.direction,
             status: signal.status, exitReason: signal.exitReason, account: signal.account,

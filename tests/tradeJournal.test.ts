@@ -33,7 +33,7 @@ test('Fib profits/losses use actual execution R and grouped setups keep their ex
     realizedReturnR: -.25, exitReason: 'SL' };
   const group = combineJournalTradeSetups([fib, stop])[0];
   assert.equal(group.result, 'closed');
-  assert.equal(journalResultLabel(group), 'CLOSED · PROFIT');
+  assert.equal(journalResultLabel(group), 'FIB EXIT · PROFIT');
   assert.ok(Math.abs(group.setupNetR! - .2) < 1e-9);
   assert.equal(calculateJournalPerformance([fib, stop]).winRate, 100);
   assert.equal(calculateJournalPerformance([fib, stop]).realizedProfit, 20);

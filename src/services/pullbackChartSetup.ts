@@ -2,7 +2,7 @@ import type { JournalTradeRecord } from '../components/TradeJournal';
 import type { Mt5SignalInput, Mt5StoredSignal } from './mt5Automation';
 import { scalpEntryRiskShare } from './mt5Automation';
 import type { StructureCandle } from './marketStructure';
-import type { TradeLevels, TradeTimeframe } from './tradeLevels';
+import type { TradeLevels, TradeTimeframe, TradeExitMetadata } from './tradeLevels';
 import { sanitizeTradeExitMetadata } from './tradeLevels';
 import type { FibExitDisplayGate, FibExitDisplayIdentity } from './tradeOverlayIdentity';
 import { entryTimeframeSeconds } from './intradayPullback';
@@ -11,7 +11,8 @@ import { controlledTradeStyle } from './scalpingControls';
 import type { ScalpOneToOneChartFill } from './scalpOneToOne';
 import { chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, groupPullbackTableSignals, type PullbackTableSignal } from './pullbackEntryDisplay';
 
-export interface PullbackChartLeg {
+export interface PullbackChartLeg extends TradeExitMetadata {
+  closedAt?: number;
   brokerRunning?: boolean;
   leg: 10 | 25; entry: number; riskPips: number;
   takeProfit?: number; riskShare?: number;

@@ -563,6 +563,12 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
       await closeFib(signal.id, leg);
     }
     const fibMessages = (await messages()).slice(beforeFib);
+    const fibStatus = await (await dashboardFetch(`${base}/api/mt5/status`)).json();
+    const retainedFib = fibStatus.fibExitDisplaySignals.find((signal: { id: string }) => signal.id === 'fib-SCALP_1_1-10');
+    assert.equal(retainedFib.closePrice, 101, 'historical Fib display snapshot retains actual closing price');
+    assert.equal(retainedFib.realizedReturnR, 1);
+    assert.equal(retainedFib.exitReason, 'FIB_TOUCH');
+    assert.equal(retainedFib.entry, 100);
     assert.equal(fibMessages.length, 5, 'each split entry sends its confirmed close exactly once, plus the active sibling result');
     assert.equal(fibMessages.filter(text => text.includes('CLOSED — FIB EXIT')).length, 4);
     assert.equal(fibMessages.filter(text => text.includes('Net result: +1.00R')).length, 2);

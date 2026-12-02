@@ -4,9 +4,11 @@ import { buildPullbackChartSetups } from './pullbackChartSetup';
 export interface ChartRecordIdentity {
   id: string; mt5Managed?: unknown; mt5SignalId?: unknown;
   brokerTicket?: unknown; realizedProfit?: unknown;
+  confirmedFibExit?: boolean;
 }
 
 export function isBrokerChartRecord(record: ChartRecordIdentity): boolean {
+  if (record.confirmedFibExit && !record.mt5Managed && !record.mt5SignalId && record.brokerTicket === undefined) return false;
   return !!record.mt5Managed || !!record.mt5SignalId || record.brokerTicket !== undefined
     || record.realizedProfit !== undefined || record.id.startsWith('MT5:');
 }

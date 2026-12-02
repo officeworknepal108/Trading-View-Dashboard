@@ -1,3 +1,5 @@
+import type { TradeExitMetadata } from './tradeLevels';
+
 const DASHBOARD_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D']);
 
 export interface FibExitDisplayIdentity {
@@ -5,7 +7,8 @@ export interface FibExitDisplayIdentity {
   signalAt?: number; signalTimeframe?: string; direction?: string; leg?: 10 | 25;
 }
 
-export type FibExitDisplaySignal = FibExitDisplayIdentity & {
+export type FibExitDisplaySignal = FibExitDisplayIdentity & Omit<TradeExitMetadata, 'exitReason'> & {
+  entry?: number; executionPrice?: number; stopLoss?: number; initialStopLoss?: number;
   status: string; exitReason?: string; account?: string; server?: string; brokerSymbol?: string;
   brokerTicket?: number; brokerPosition?: number; openedAt?: number; closedAt?: number;
   calculatedAt?: number; scalpEntry?: { leg: 10 | 25 }; intradayEntry?: { leg: 10 | 25 };

@@ -2,6 +2,7 @@ import { telegramAlertEventKey } from '../services/telegramMessages';
 import { controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
 import { intradaySetupRiskAllocation } from '../services/mt5Automation';
 import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbackSetups, chartArrowRecordLinks, chartOnlyTradeRecords, isBrokerChartRecord } from '../services/chartEntryData';
+import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel } from '../services/fibExitHistory';
 import { BollingerStudy } from './BollingerStudy';
 import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
@@ -172,6 +173,9 @@ import {
 import {
   TradeJournal,
   journalResultLabel,
+  journalResultColor,
+  journalOutcome,
+  tradeResultR,
   combineJournalTradeSetups,
   renderHistoricalTradeSnapshot,
   type JournalTradeRecord,
@@ -2515,15 +2519,17 @@ export const MultiTimeframeEntryTable: React.FC<{
   );
 };
 
-function accuracyCounts(records: AccuracyTradeRecord[]) {
+export function accuracyCounts(records: AccuracyTradeRecord[]) {
   return records.reduce((counts, record) => ({
     sl: counts.sl + (record.result === 'sl' ? 1 : 0),
     rf: counts.rf + (record.result === 'rf' ? 1 : 0),
     tp: counts.tp + (record.result === 'tp' ? 1 : 0),
     closed: counts.closed + (record.result === 'closed' ? 1 : 0),
-    wins: counts.wins + (Number.isFinite(record.realizedProfit) ? Number(record.realizedProfit! > .005)
-      : record.setupNetR !== undefined ? Number(record.setupNetR > 0) : Number(record.result === 'tp')),
-  }), { sl: 0, rf: 0, tp: 0, closed: 0, wins: 0 });
+    wins: counts.wins + Number(journalOutcome(record) === 'win'),
+    losses: counts.losses + Number(journalOutcome(record) === 'loss'),
+    breakeven: counts.breakeven + Number(journalOutcome(record) === 'breakeven'),
+    totalR: counts.totalR + (tradeResultR(record) ?? 0),
+  }), { sl: 0, rf: 0, tp: 0, closed: 0, wins: 0, losses: 0, breakeven: 0, totalR: 0 });
 }
 
 type AccuracyTradingTimeFilter = 'ALL' | 'TRADING' | 'NON_TRADING';
@@ -2733,6 +2739,8 @@ export const EngulfingAccuracyTable: React.FC<{
         <td className="px-1.5 py-0.5 font-black text-slate-600">{counts.closed}</td>
         <td className="px-1.5 py-0.5 font-bold text-slate-700">{total}</td>
         <td className="px-1.5 py-0.5 font-black text-indigo-700">{accuracy}</td>
+        <td className="px-1.5 py-0.5 font-bold text-slate-700">{counts.wins} / {counts.losses} / {counts.breakeven}</td>
+        <td className="px-1.5 py-0.5 font-bold text-slate-700">{counts.totalR > 0 ? '+' : ''}{counts.totalR.toFixed(2)}R</td>
       </tr>
     );
   };
@@ -2745,6 +2753,8 @@ export const EngulfingAccuracyTable: React.FC<{
       <th className="px-1.5 py-0.5" title="Fib, manual or other broker closures">Other exits</th>
       <th className="px-1.5 py-0.5">Total</th>
       <th className="whitespace-nowrap px-1.5 py-0.5">Accuracy%</th>
+      <th className="whitespace-nowrap px-1.5 py-0.5" title="Wins / losses / breakeven, including Fib exits">W / L / BE</th>
+      <th className="whitespace-nowrap px-1.5 py-0.5">Net R</th>
     </tr>
   );
   const showTradeRows = showAllTrades || activeTab === 'MT5';
@@ -2908,6 +2918,8 @@ export const EngulfingAccuracyTable: React.FC<{
                 <th className="px-1.5 py-1">Entry</th>
                 <th className="px-1.5 py-1">SL</th>
                 <th className="px-1.5 py-1">TP</th>
+                <th className="px-1.5 py-1">Exit</th>
+                <th className="whitespace-nowrap px-1.5 py-1">Net R</th>
                 <th className="px-1.5 py-1">R:R</th>
                 {activeTab === 'MT5' && <>
                   <th className="px-1.5 py-1">MT5 ticket</th>
@@ -2955,17 +2967,17 @@ export const EngulfingAccuracyTable: React.FC<{
                   }`}>
                     {record.direction === 'bullish' ? 'BUY' : 'SELL'}
                   </td>
-                  <td className={`px-1.5 py-1 font-black ${
-                    record.result === 'tp'
-                      ? 'text-emerald-700'
-                      : record.result === 'rf' || record.result === 'risk-free'
-                        ? 'text-amber-600' : record.result === 'open' ? 'text-blue-700' : 'text-rose-700'
-                  }`}>
+                  <td className={`px-1.5 py-1 font-black ${journalResultColor(record)}`}>
                     {journalResultLabel(record)}
+                    {record.setupEntries?.map(entry => <div key={entry.id} className={`text-[8px] ${journalResultColor(entry)}`}>
+                      {entry.scalpEntry?.leg === 10 || entry.intradayEntry?.leg === 10 ? '1st' : '2nd'}: {journalResultLabel(entry)}
+                    </div>)}
                   </td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{formatPrice(record.entry)}</td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{formatPrice(record.stopLoss)}</td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{formatPrice(record.takeProfit)}</td>
+                  <td className="whitespace-nowrap px-1.5 py-1 text-slate-700">{record.closePrice === undefined ? '—' : formatPrice(record.closePrice)}</td>
+                  <td className={`whitespace-nowrap px-1.5 py-1 font-bold ${journalResultColor(record)}`}>{tradeResultR(record) === undefined ? '—' : `${tradeResultR(record)! > 0 ? '+' : ''}${tradeResultR(record)!.toFixed(2)}R`}</td>
                   <td className="px-1.5 py-1 font-bold text-slate-700">1:{record.rewardRisk}</td>
                   {activeTab === 'MT5' && <>
                     <td className="px-1.5 py-1 font-bold text-indigo-700">{(record.setupEntries ?? [record]).map(entry => `#${entry.brokerTicket}`).join(' / ')}</td>
@@ -2976,7 +2988,7 @@ export const EngulfingAccuracyTable: React.FC<{
                 ))}
               {filteredAllRecords.length === 0 && (
                   <tr>
-                    <td colSpan={activeTab === 'MT5' ? 18 : 15} className="px-2 py-3 text-center text-slate-400">
+                    <td colSpan={activeTab === 'MT5' ? 20 : 17} className="px-2 py-3 text-center text-slate-400">
                       {activeTab === 'MT5' ? 'No executed MT5 trades match these filters'
                         : 'No completed setups match these filters'}
                     </td>
@@ -5072,7 +5084,7 @@ export const OandaProChart: React.FC<{
     },
   ), [accuracyTradeRecords, openChartJournalTrades, scalpOneToOneChartRecords, bollingerChartRecords, marketConfig.pipSize, marketSymbol, mtfLtfFibRequired,
     savedChartMtfEntryQualification, reconciledMtfJournalTrades, tableTimeframeData]);
-  const sharedChartEntryHistory = useMemo(() => buildChartEntryHistory(
+  const rawChartEntryHistory = useMemo(() => buildChartEntryHistory(
     sharedChartJournalTrades, [...openChartJournalTrades, ...accuracyTradeRecords,
       ...scalpOneToOneChartRecords, ...bollingerChartRecords], {
       marketSymbol, pipSize: marketConfig.pipSize, requireLtfFib: mtfLtfFibRequired,
@@ -5082,6 +5094,15 @@ export const OandaProChart: React.FC<{
   [sharedChartJournalTrades, openChartJournalTrades, accuracyTradeRecords, scalpOneToOneChartRecords,
     bollingerChartRecords, marketSymbol, marketConfig.pipSize, mtfLtfFibRequired, tableTimeframeData,
     savedChartMtfEntryQualification, tradeStyleEnabled, blockedGoldHistoricalTrade]);
+
+  const sharedChartEntryHistory = useMemo(() => {
+    const ids = new Set(rawChartEntryHistory.map(record => record.id));
+    // A Fib exit can occur before candle simulation reaches its planned TP/SL.
+    const candidates = [...rawChartEntryHistory, ...[...scalpOneToOneChartRecords, ...openChartJournalTrades]
+      .filter(record => !ids.has(record.id))];
+    return applyConfirmedFibExits(candidates, mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [],
+      tradeDisplayAsOf, mt5Status?.bridge ?? {}).filter(record => ids.has(record.id) || record.confirmedFibExit);
+  }, [rawChartEntryHistory, scalpOneToOneChartRecords, openChartJournalTrades, mt5Status, tradeDisplayAsOf]);
 
   const visibleCanonicalTradeRecords = useMemo(() => canonicalTradeRecords.filter((record) => (
     tradeStyleEnabled(record) && !blockedGoldHistoricalTrade(record)
@@ -5628,21 +5649,22 @@ export const OandaProChart: React.FC<{
       const signal = chartSignalFromHistoryFill(fill);
       return signal ? [signal] : [];
     });
-    const records = sharedChartEntryHistory.flatMap(record => {
+    const records = rawChartEntryHistory.flatMap(record => {
       const signal = chartSignalFromRecord(record); return signal ? [signal] : [];
     });
     const previews: PullbackTableSignal[] = [...scalpOneToOnePreview, ...intradayPullbackPreview].map(signal => ({
       ...signal, status: 'SIMULATED', preview: true, createdAt: signal.calculatedAt, updatedAt: signal.calculatedAt,
     }));
-    return buildChartPullbackSetups({ signals: [...history, ...records, ...previews], asOf: tradeDisplayAsOf,
+    return applyFibExitsToSetups(buildChartPullbackSetups({ signals: [...history, ...records, ...previews], asOf: tradeDisplayAsOf,
       candles: Object.fromEntries(Object.keys(tableTimeframeData).map(tf => [tf, tableTimeframeData[tf as TradeTimeframe]?.candles ?? []])),
       positions: [], context: {},
     }).filter(setup => setup.chartTimeframe === granularity
       && (setup.style === 'SCALP_1_1' ? scalpOneToOneEnabled || setup.alwaysVisible
         : tradeStyleEnabled({ symbol: setup.symbol, tradeStyle: setup.style, source: setup.source,
-          zoneTimeframe: setup.zoneTimeframe, signalTimeframe: setup.chartTimeframe }) || setup.alwaysVisible));
-  }, [marketSymbol, granularity, scalpOneToOneChartFills, sharedChartEntryHistory, scalpOneToOnePreview,
-    intradayPullbackPreview, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled, tradeStyleEnabled]);
+          zoneTimeframe: setup.zoneTimeframe, signalTimeframe: setup.chartTimeframe }) || setup.alwaysVisible)),
+      mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [], tradeDisplayAsOf, mt5Status?.bridge ?? {});
+  }, [marketSymbol, granularity, scalpOneToOneChartFills, rawChartEntryHistory, scalpOneToOnePreview,
+    intradayPullbackPreview, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled, tradeStyleEnabled, mt5Status]);
 
   const chartFillAlertBusy = useRef(false);
   const chartFillAlertSent = useRef(new Set<string>());
@@ -6072,6 +6094,7 @@ export const OandaProChart: React.FC<{
       const risk = Math.abs(record.entry - record.stopLoss);
       const bullish = record.direction === 'bullish';
       const trade: TradeLevels = {
+        ...sanitizeTradeExitMetadata(record),
         entry: record.entry,
         stopLoss: record.stopLoss,
         takeProfit: record.takeProfit,
@@ -6079,7 +6102,7 @@ export const OandaProChart: React.FC<{
         riskFreeEnabled: record.tradeStyle === 'SCALPING' || marketSymbol !== 'XAUUSD',
         riskPips: record.riskPips,
         rewardRisk: record.rewardRisk,
-        status: record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit'
+        status: record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit'
           : record.result === 'open' ? 'active' : 'risk-free',
         pendingAtCreation: false,
         calculatedAt: signalAt,
@@ -6368,7 +6391,7 @@ export const OandaProChart: React.FC<{
       position: bullish ? 'belowBar' as const : 'aboveBar' as const,
       color: display?.referenceOnly && !display.chartFilled ? '#b45309' : bullish ? '#059669' : '#e11d48',
       shape: display?.referenceOnly && !display.chartFilled ? 'circle' as const : bullish ? 'arrowUp' as const : 'arrowDown' as const,
-      text: pullbackSetup ? pullbackSetup.markerText : marketSymbol === 'XAUUSD' && (style === 'SCALP_1_1' || style === 'INTRADAY')
+      text: pullbackSetup ? pullbackSetup.markerText : trade.result === 'closed' ? tradeExitLabel(trade) : marketSymbol === 'XAUUSD' && (style === 'SCALP_1_1' || style === 'INTRADAY')
         ? trade.result === 'tp' || trade.result === 'sl' ? trade.result.toUpperCase() : ''
         : display?.markerText ?? (style === 'SCALP_1_1' ? trade.result?.toUpperCase()
         : secondSetupLabel ? [trade.result?.toUpperCase(), secondSetupLabel].filter(Boolean).join(' · ')
@@ -11649,10 +11672,10 @@ export const OandaProChart: React.FC<{
             const mainZone = hoveredTradeZones?.mainZone
               ?? (mtf ? 'Name unavailable in saved history' : entry.zone);
             const entryZone = hoveredTradeZones?.entryZone ?? entry.zone;
-            const status = entry.pullbackSetup ? (entry.pullbackSetup.markerText || 'CHART: Filled') : entry.display?.statusText ?? (trade.status === 'tp-hit' ? '✅ TAKE PROFIT HIT'
+            const status = tradeExitLabel(trade) ?? (entry.pullbackSetup ? (entry.pullbackSetup.markerText || 'CHART: Filled') : entry.display?.statusText ?? (trade.status === 'tp-hit' ? '✅ TAKE PROFIT HIT'
               : trade.status === 'sl-hit' ? '🔴 STOP LOSS HIT'
               : trade.status === 'risk-free' ? '🛡️ RISK-FREE HIT'
-              : trade.status === 'pending' ? '⏳ WAITING FOR ENTRY' : '⏳ TRADE OPEN');
+              : trade.status === 'pending' ? '⏳ WAITING FOR ENTRY' : '⏳ TRADE OPEN'));
             const timeZoneLabel = chartTimeZone === 'Asia/Kathmandu' ? 'Nepal' : chartTimeZone;
             const paneWidth = chartPaneRef.current?.clientWidth ?? 340;
             const paneHeight = chartPaneRef.current?.clientHeight ?? 440;
@@ -11682,8 +11705,9 @@ export const OandaProChart: React.FC<{
                   <div><b>{leg.leg === 10 ? '1st Entry' : '2nd Entry'} ({leg.leg}%): {formatPrice(leg.entry)}</b></div>
                   <div>SL: {leg.riskPips.toFixed(2)} pips · TP: {formatPrice(leg.takeProfit ?? trade.takeProfit)} · Risk share: {entry.pullbackSetup!.secondOnly ? leg.leg === 25 ? '100%' : '0%' : `${Math.round((leg.riskShare ?? (leg.leg === 10 ? .6 : .4))*100)}%`}</div>
                   <div>CHART: {entry.pullbackSetup!.secondOnly && leg.leg === 10 ? 'Skipped — split lot below minimum' : leg.filled ? '✓ Filled' : leg.uncertain ? 'Fill uncertain — insufficient candle evidence' : 'Not filled'}</div>
-                  <div>Execution: Chart simulation</div>
-                  {leg.outcome && <div>Outcome: {leg.outcome === 'both' ? 'SL / TP order uncertain' : leg.outcome.toUpperCase()}</div>}
+                  <div>Execution: {leg.closedAt !== undefined ? 'Confirmed Fib exit' : 'Chart simulation'}</div>
+                  {fibExitLegLabel(leg) ? <div>Outcome: <b>{fibExitLegLabel(leg)}</b> · Exit: {formatPrice(leg.closePrice!)}</div>
+                    : leg.outcome && <div>Outcome: {leg.outcome === 'both' ? 'SL / TP order uncertain' : leg.outcome.toUpperCase()}</div>}
                   {leg.filledAt !== undefined && <div>Filled: {formatAccuracyTradeTime(leg.filledAt, chartTimeZone)}</div>}
                 </div>)}
                 <div>Fixed SL: <b>{formatPrice(trade.stopLoss)}</b>{!entry.pullbackSetup.abhi && <> · Fixed TP: <b>{formatPrice(trade.takeProfit)}</b></>}</div>
