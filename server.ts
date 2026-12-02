@@ -1833,6 +1833,38 @@ async function deliverTelegramAlerts(
       }
       const aliases = bindTelegramAlertAliases(sent, alert.id, alert.tradeKey);
       const state = sent[alert.id];
+      if (alert.chartSetup && alert.pullback?.abhi && alert.tradeStyle === 'SCALP_1_1') {
+        // Chart simulations and broker Fib closes have separate delivery keys.
+        // Match the original signal, never its recalculated entry price or hash.
+        const match = /^CHART_SETUP:SCALP_1_1:(\d+):/.exec(alert.tradeKey ?? alert.id);
+        if (match) {
+          const signalAt = Number(match[1]);
+          const fibKey = `FIB_ENTRY:SCALP_1_1:${alert.symbol}:${alert.direction}:${alert.signalTimeframe}:${signalAt}:`;
+          const closedLegs = new Set<number>();
+          for (const [key, delivered] of Object.entries(sent)) {
+            if (key.startsWith(fibKey) && delivered.result === 'closed') {
+              const leg = /:P(10|25)$/.exec(key);
+              if (leg) closedLegs.add(Number(leg[1]));
+            }
+          }
+          // Broker state is authoritative even if Telegram delivery failed.
+          for (const signal of await readMt5Signals(false)) {
+            if (signal.tradeStyle === alert.tradeStyle && signal.symbol === alert.symbol
+              && signal.direction === alert.direction && signal.signalTimeframe === alert.signalTimeframe
+              && signal.signalAt === signalAt && signal.status === 'CLOSED'
+              && (signal.exitReason === 'FIB_TOUCH' || signal.exitReason === 'FIB_ENGULFING')
+              && (signal.closedAt ?? 0) > 0 && (signal.closePrice ?? 0) > 0) {
+              if (signal.scalpEntry) closedLegs.add(signal.scalpEntry.leg);
+            }
+          }
+          const allClosed = closedLegs.has(25) && (alert.pullback.secondOnly || closedLegs.has(10));
+          if (closedLegs.size && (alert.kind === 'tp' || alert.kind === 'sl'
+            || alert.kind === 'leg-result' && closedLegs.has(alert.legResult!.leg)
+            || alert.kind === 'entry2' && closedLegs.has(25) || allClosed)) {
+            acknowledged.push(telegramAlertEventKey(alert)); continue;
+          }
+        }
+      }
       // Final setup messages already include both leg outcomes. Acknowledge
       // redundant leg events even when a client sends them in separate requests.
       if ((alert.kind === 'leg-result' || alert.kind === 'entry2') && alert.pullback?.abhi

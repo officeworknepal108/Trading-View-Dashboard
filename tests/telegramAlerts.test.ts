@@ -520,6 +520,15 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
       },
     })));
     await writeFile(path.join(workspace, 'data', 'mt5-signals.json'), JSON.stringify({ signals: fibSignals }));
+    const fibChartKey = `CHART_SETUP:SCALP_1_1:${beforeMidnight - 900}:original`;
+    const fibChart = { ...abhi, id: fibChartKey, tradeKey: fibChartKey };
+    await send([fibChart]);
+    const staleFibResults = (id = fibChartKey) => ['tp', 'sl'].map(kind => ({
+      ...fibChart, id, tradeKey: id, kind, closedAt: beforeMidnight + 62, exitPrice: 90,
+      returnR: kind === 'tp' ? 1.25 : -1,
+      pullback: { ...fibChart.pullback, netReturnR: kind === 'tp' ? 1.25 : -1,
+        firstStatus: kind, secondStatus: kind },
+    }));
     const closeFib = async (id: string, leg: number) => {
       const response = await dashboardFetch(`${base}/api/mt5/signals/${id}/status`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer fake-bridge-test' },
@@ -534,18 +543,49 @@ test('Telegram numbering covers all alert kinds, shared styles, retries, restart
     const beforeFib = (await messages()).length;
     for (const signal of fibSignals) {
       const leg = signal.id.endsWith('-10') ? 10 : 25;
+      if (signal.tradeStyle === 'SCALP_1_1' && leg === 10) {
+        await writeFile(failOnceFile, 'fail');
+        await closeFib(signal.id, leg);
+        const afterFailedDelivery = (await messages()).length;
+        await send(staleFibResults());
+        assert.equal((await messages()).length, afterFailedDelivery, 'confirmed broker closure suppresses chart totals even when the Fib message failed');
+      }
       await closeFib(signal.id, leg);
+      if (signal.tradeStyle === 'SCALP_1_1' && leg === 10) {
+        const afterPartialFib = (await messages()).length;
+        await send(staleFibResults());
+        await send([{ ...firstResult, id: fibChartKey, tradeKey: fibChartKey }]);
+        assert.equal((await messages()).length, afterPartialFib, 'a Fib-closed leg cannot later report SL or a simulated setup total');
+        await send([{ ...secondResult, id: fibChartKey, tradeKey: fibChartKey,
+          pullback: { ...secondResult.pullback, firstStatus: 'open' } }]);
+        assert.equal((await messages()).length, afterPartialFib + 1, 'the other entry still reports while it remains active');
+      }
       await closeFib(signal.id, leg);
     }
     const fibMessages = (await messages()).slice(beforeFib);
-    assert.equal(fibMessages.length, 4, 'each split entry sends its confirmed close exactly once');
-    assert.ok(fibMessages.every(text => text.includes('CLOSED — FIB EXIT')));
+    assert.equal(fibMessages.length, 5, 'each split entry sends its confirmed close exactly once, plus the active sibling result');
+    assert.equal(fibMessages.filter(text => text.includes('CLOSED — FIB EXIT')).length, 4);
     assert.equal(fibMessages.filter(text => text.includes('Net result: +1.00R')).length, 2);
     assert.equal(fibMessages.filter(text => text.includes('Net result: -0.50R')).length, 2);
-    assert.ok(fibMessages.every(text => text.includes('Reason: M15 QML zone · structure Fib deep')));
+    assert.ok(fibMessages.filter(text => text.includes('CLOSED — FIB EXIT')).every(text => text.includes('Reason: M15 QML zone · structure Fib deep')));
+    await send(staleFibResults());
+    await send([{ ...firstResult, id: fibChartKey, tradeKey: fibChartKey },
+      { ...secondResult, id: fibChartKey, tradeKey: fibChartKey }]);
+    assert.equal((await messages()).length, beforeFib + 5, 'Fib exit suppresses chart TP/SL and leg messages');
+    const fibLedger = JSON.parse(await readFile(path.join(workspace, 'data', 'telegram-alerts.json'), 'utf8'));
+    assert.equal(fibLedger[fibChartKey].result, undefined, 'simulated result cannot enter daily totals after Fib exit');
+    assert.equal(fibLedger[fibChartKey].returnR, undefined);
     await stop(); await start();
     await closeFib(fibSignals[0].id, 10);
-    assert.equal((await messages()).length, beforeFib + 4, 'Fib close delivery survives restart');
+    assert.equal((await messages()).length, beforeFib + 5, 'Fib close delivery survives restart');
+    await send(staleFibResults());
+    await send(staleFibResults(`CHART_SETUP:SCALP_1_1:${beforeMidnight - 900}:recalculated`), 200, 'secondary');
+    assert.equal((await messages()).length, beforeFib + 5, 'Fib suppression survives restart, chart hash changes and another terminal');
+    const unrelatedKey = `CHART_SETUP:SCALP_1_1:${beforeMidnight - 1800}:unrelated`;
+    await send([{ ...fibChart, id: unrelatedKey, tradeKey: unrelatedKey }]);
+    await send([staleFibResults(unrelatedKey)[1]]);
+    assert.equal((await messages()).length, beforeFib + 7, 'another signal still sends its entry and actual SL summary');
+    assert.match((await messages()).at(-1)!, /Trade result: -1.00R before costs/);
   } finally {
     await stop();
     assert.ok(path.resolve(workspace).startsWith(path.join(path.resolve(tmpdir()), 'telegram-numbering-test-')));
