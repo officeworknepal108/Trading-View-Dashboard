@@ -67,6 +67,7 @@ test('managed username/password accounts and client device isolation', { timeout
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.get('/api/tradingview/market-data', (_req, res) => res.json({ ok: true }));
   app.put('/api/mt5/config', (_req, res) => res.json({ ok: true }));
+  app.get('/api/code-update', (_req, res) => res.json({ github: 'Not pushed' }));
   app.post('/api/telegram/alerts', (_req, res) => res.json({ ok: true }));
   app.post('/api/mt5/heartbeat', (_req, res) => res.json({ ok: true }));
   const owner = new Browser(base), admin = new Browser(base), client = new Browser(base), anon = new Browser(base);
@@ -129,6 +130,8 @@ test('managed username/password accounts and client device isolation', { timeout
     });
     await t.test('client reads charts but cannot control bridge or Telegram', async () => {
       assert.equal((await client.request('/api/tradingview/market-data')).status, 200);
+      assert.equal((await client.request('/api/code-update')).status, 200);
+      assert.equal((await anon.request('/api/code-update')).status, 401);
       assert.equal((await client.request('/api/mt5/config', {}, 'PUT')).status, 403);
       assert.equal((await client.request('/api/telegram/alerts', {})).status, 403);
       assert.equal((await admin.request('/api/mt5/config', {}, 'PUT')).status, 200);

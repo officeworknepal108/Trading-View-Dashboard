@@ -343,7 +343,7 @@ export class DashboardAuth {
       if (!['GET', 'HEAD'].includes(req.method) && !this.allowedWriteOrigin(req)) throw new AuthError(403, 'Same-origin requests only.');
       if (machineWrite) throw new AuthError(403, 'Bridge machine authentication required.');
       if (user.role === 'client') {
-        const allowed = req.method === 'GET' && ['/mt5/status', '/mt5/market-data', '/tradingview/market-data', '/journal/trades'].includes(req.path)
+        const allowed = req.method === 'GET' && ['/code-update', '/mt5/status', '/mt5/market-data', '/tradingview/market-data', '/journal/trades'].includes(req.path)
           || req.method === 'POST' && ['/ai/chat', '/journal/trades'].includes(req.path);
         if (!allowed) throw new AuthError(403, 'This function is available only to admins.');
       }

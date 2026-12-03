@@ -726,14 +726,15 @@ export interface ZoneTradeRecord {
   intradayEntry?: Mt5SignalInput['intradayEntry'];
 }
 
-/** Only a later, independent M15 Intraday confirmation may reuse this scalp's zone. */
+/** A later, independent M15 or M30 Intraday confirmation may reuse this scalp's M15 zone. */
 export type ZoneEntryCandidate = Omit<ZoneTradeRecord, 'id'> & { id?: string };
 export function isClosedScalpForIntraday(candidate: ZoneEntryCandidate, prior: ZoneTradeRecord): boolean {
   const key = tradeRecordZoneExecutionKey({ ...candidate, id: candidate.id ?? '' });
   const direction = (value?: string) => value === 'bullish' ? 'BUY' : value === 'bearish' ? 'SELL' : value;
   return candidate.symbol === 'XAUUSD' && candidate.tradeStyle === 'INTRADAY'
     && !!candidate.intradayEntry
-    && candidate.source === 'ENGULFING' && candidate.zoneTimeframe === 'M15' && candidate.signalTimeframe === 'M15'
+    && candidate.source === 'ENGULFING' && candidate.zoneTimeframe === 'M15'
+    && (candidate.signalTimeframe === 'M15' || candidate.signalTimeframe === 'M30')
     && !!key && key === tradeRecordZoneExecutionKey(prior)
     && mt5ConnectionMatches(candidate, prior) && confirmedBrokerZoneEntry(prior)
     && prior.tradeStyle === 'SCALPING' && (prior.status === 'TP' || prior.status === 'SL'

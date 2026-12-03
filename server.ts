@@ -10,6 +10,7 @@ import { recoverDailyTradeHistory } from './src/services/dailyTradeRecovery';
 import { buildIntradayPullbackSignals, intradayPullbackSignalError, sameIntradayPullbackSetup } from './src/services/intradayPullback';
 import { normalizeScalpOneToOneRisk, selectSecondOnlyPullback, mt5StrategyRiskPercent, sameScalpPullbackSetup } from './src/services/mt5Automation';
 import { DashboardAuth } from './src/server/authentication';
+import { codeUpdateStatus } from './src/server/codeUpdateStatus';
 import { denyPrivateFiles, privateFilePatterns } from './src/server/privateFiles';
 import { clientVisibleTrades } from './src/server/clientJournal';
 import { writeAtomicJsonFile } from './src/server/atomicJsonFile';
@@ -1992,6 +1993,10 @@ async function startServer() {
   const authentication = new DashboardAuth();
   app.use('/api/auth', authentication.router);
   app.use('/api', authentication.guard);
+  app.get('/api/code-update', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await codeUpdateStatus());
+  });
   app.use('/api', (req, res, next) => {
     const selected = req.get('x-mt5-terminal') ?? req.query.terminal ?? 'primary';
     if (selected !== 'primary' && selected !== 'secondary') {

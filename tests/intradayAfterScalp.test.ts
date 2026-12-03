@@ -16,7 +16,35 @@ const legs = buildIntradayPullbackSignals(base, [
 const scalp: Mt5StoredSignal = { ...base, ...connection, id: 'scalp', setupId: 'GOLD_SCALP:M15:QML-1796100000-4000',
   tradeStyle: 'SCALPING', signalTimeframe: 'M1', signalAt: 900, calculatedAt: 960,
   openedAt: 960, brokerTicket: 1, closedAt: 1700, status: 'SL', createdAt: 960, updatedAt: 1700 };
-const consumed = new Set(['TP', 'SL', 'ACTIVE', 'QUEUED', 'RF'] as const);
+const consumed = new Set(['TP', 'SL', 'ACTIVE', 'QUEUED', 'PLACED', 'RF'] as const);
+
+test('M30 confirmation after a closed scalp gets half risk across both pullbacks', () => {
+  const m30Legs = buildIntradayPullbackSignals({ ...base, signalTimeframe: 'M30', calculatedAt: 3600,
+    takeProfit: 4020, rewardRisk: 1 }, [
+    { time: 1800, open: 3990, close: 4000, low: 3982, high: 4001, complete: true },
+    { time: 3600, open: 4000, close: 4000, low: 3997, high: 4001, complete: false },
+  ]);
+  assert.equal(m30Legs.length, 2);
+  for (const status of ['TP', 'SL'] as const) {
+    const prior = { ...scalp, status, closedAt: 3500 };
+    const candidate = { ...m30Legs[0], ...connection };
+    assert.equal(findEarlierZoneEntry(candidate, [prior]), undefined);
+    assert.equal(priorGoldMt5ZoneExecution(candidate, [prior], consumed), undefined);
+    assert.equal(goldAutomationRepeatAreaBlocked(candidate, [prior], []), false);
+    const risk = intradaySetupRiskAllocation(candidate, [prior], connection, 1);
+    assert.equal(risk.intradaySetupRiskBudget, 40, 'half of the normal 1% on 8000 equity');
+    assert.equal(risk.intradaySetupRiskMultiplier, .5);
+    const first: Mt5StoredSignal = { ...candidate, ...risk, status: 'PLACED', createdAt: 3600, updatedAt: 3600 };
+    const second = { ...m30Legs[1], ...connection };
+    assert.deepEqual(intradaySetupRiskAllocation(second, [prior, first], { ...connection, equity: 16000 }, 2), risk);
+    assert.equal(priorGoldMt5ZoneExecution(second, [prior, first], consumed), undefined);
+    assert.equal(m30Legs.reduce((total, leg) => total + 40 * leg.intradayEntry!.riskShare, 0), 40);
+    for (const change of [{ status: 'ACTIVE' as const }, { closedAt: 3601 }, { direction: 'SELL' as const },
+      { account: 'other' }, { zoneId: 'another-zone' }]) {
+      assert.equal(isClosedScalpForIntraday(candidate, { ...prior, ...change }), false);
+    }
+  }
+});
 
 test('broker scalp TP and SL allow a later same-zone M15 Intraday at half normal risk', () => {
   assert.equal(legs.length, 2);
@@ -50,7 +78,7 @@ test('only an executed, closed scalp in the exact account, direction and zone gr
     { zoneId: 'QML-1796100060-4000' }, { tradeStyle: 'INTRADAY' as const }, { tradeStyle: 'SCALP_1_1' as const },
   ]) assert.equal(isClosedScalpForIntraday(candidate, { ...scalp, ...change }), false, JSON.stringify(change));
   assert.equal(isClosedScalpForIntraday({ ...candidate, source: 'MTF', zoneTimeframe: 'H1', signalTimeframe: 'M5' }, scalp), false);
-  assert.equal(isClosedScalpForIntraday({ ...candidate, signalTimeframe: 'M30' }, scalp), false);
+  assert.equal(isClosedScalpForIntraday({ ...candidate, signalTimeframe: 'H1' }, scalp), false);
   assert.equal(isClosedScalpForIntraday({ ...candidate, intradayEntry: undefined }, scalp), false,
     'a legacy single-entry submission cannot reuse the zone without the server-frozen half-risk allocation');
   assert.equal(isClosedScalpForIntraday(candidate, { ...scalp, closedAt: 2699 }), true,

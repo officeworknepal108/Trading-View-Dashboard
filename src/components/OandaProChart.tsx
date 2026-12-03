@@ -5,6 +5,7 @@ import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbac
 import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../services/fibExitHistory';
 import { reconcileScalpingHistory } from '../services/scalpingHistory';
 import { BollingerStudy } from './BollingerStudy';
+import { CodeUpdateStatus } from './CodeUpdateStatus';
 import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
 import { tradeToMt5Signal } from '../services/mt5Automation';
@@ -11588,6 +11589,7 @@ export const OandaProChart: React.FC<{
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
+            <CodeUpdateStatus />
           </div>
         </div>
 
