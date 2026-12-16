@@ -4,6 +4,18 @@ import type { IntradayPullbackEntry } from './intradayPullback';
 
 const DASHBOARD_TIMEFRAMES = new Set(['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D']);
 
+/** User explicitly skipped the Dec 16 wickless BUY. Match the confirmation
+ * event so both pullback legs and renamed source-zone copies stay excluded.
+ * The later T4 SELL is a separate event and must remain visible.
+ */
+export function isSkippedChartEntry(entry: {
+  symbol?: string; signalAt?: number; signalTimeframe?: string; direction?: string;
+}): boolean {
+  return (entry.symbol ?? 'XAUUSD') === 'XAUUSD'
+    && entry.signalTimeframe === 'M15' && entry.signalAt === 1797428700
+    && (entry.direction === 'bullish' || entry.direction === 'BUY');
+}
+
 export interface FibExitDisplayIdentity {
   id?: string; setupId?: string; zoneId?: string; symbol?: string; tradeStyle?: string;
   signalAt?: number; signalTimeframe?: string; direction?: string; leg?: 10 | 25;
@@ -137,9 +149,11 @@ export function retainedDirectTradeHasSource(
     setupId?: string;
     label?: string;
     signalTime: number;
+    signalTimeframe?: string;
+    symbol?: string;
     direction: 'bullish' | 'bearish';
   },
-  signalCandles: readonly { time: number }[] | undefined,
+  signalCandles: readonly { time: number; open?: number; high?: number; low?: number; close?: number; complete?: boolean }[] | undefined,
   sourceZoneSets: readonly (readonly {
     id: string;
     name: string;
@@ -147,7 +161,22 @@ export function retainedDirectTradeHasSource(
     tapTime?: number;
   }[] | undefined)[],
 ): boolean {
+  if (overlay.id.startsWith('DIRECT:') && isSkippedChartEntry({
+    symbol: overlay.symbol, signalAt: overlay.signalTime,
+    signalTimeframe: overlay.signalTimeframe, direction: overlay.direction,
+  })) return false;
   if (overlay.id.startsWith('DIRECT:') && !chartSignalMatchesLoadedCandles(overlay.signalTime, signalCandles)) return false;
+  // Revalidate saved chart entries too: an old overlay must not bypass the
+  // confirmation-wick rule just because its source zone still exists.
+  const confirmation = signalCandles?.find(candle => candle.time === overlay.signalTime);
+  if (overlay.id.startsWith('DIRECT:') && confirmation
+    && confirmation.open !== undefined && confirmation.high !== undefined
+    && confirmation.low !== undefined && confirmation.close !== undefined) {
+    if (confirmation.complete === false) return false;
+    if (overlay.direction === 'bullish'
+      ? !(confirmation.close > confirmation.open && confirmation.low < confirmation.open)
+      : !(confirmation.close < confirmation.open && confirmation.high > confirmation.open)) return false;
+  }
   if (!overlay.id.startsWith('DIRECT:')
     || !signalCandles?.some((candle) => candle.time === overlay.signalTime)
     || sourceZoneSets.length === 0 || sourceZoneSets.some((zones) => zones === undefined)) return true;

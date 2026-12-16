@@ -12,7 +12,7 @@ import { normalizeScalpOneToOneRisk, selectSecondOnlyPullback, mt5StrategyRiskPe
 import { DashboardAuth } from './src/server/authentication';
 import { codeUpdateStatus } from './src/server/codeUpdateStatus';
 import { denyPrivateFiles, privateFilePatterns } from './src/server/privateFiles';
-import { clientVisibleTrades } from './src/server/clientJournal';
+import { clientVisibleTrades, sharedTerminalChartTrades } from './src/server/clientJournal';
 import { writeAtomicJsonFile } from './src/server/atomicJsonFile';
 import { allocateCapital, capitalAccountKey, capitalHistoryFrom, sanitizeCapitalSnapshot, summarizeCapital,
   type CapitalAccount, type CapitalSnapshot, type CapitalView } from './src/services/mt5Capital';
@@ -2702,8 +2702,15 @@ async function startServer() {
       const journalTrades = await readJournalTrades();
       const allTrades = deduplicateTradeRecords(journalTrades);
       if (req.query.view === 'chart') {
+        // Chart setups belong to the market, not to the selected execution account.
+        // Strip private broker records before combining either terminal's history.
+        const otherTerminal = terminalId() === 'primary' ? 'secondary' : 'primary';
+        const otherTrades = await terminalScope.run(otherTerminal, () => readJournalTrades());
         res.setHeader('Cache-Control', 'no-store');
-        return res.json({ ok: true, trades: journalDashboardTrades(deduplicateTradeRecords(clientVisibleTrades(journalTrades))) });
+        const chartTrades = terminalId() === 'primary'
+          ? sharedTerminalChartTrades(journalTrades, otherTrades)
+          : sharedTerminalChartTrades(otherTrades, journalTrades);
+        return res.json({ ok: true, trades: journalDashboardTrades(chartTrades) });
       }
       let trades = allTrades;
       if (res.locals.dashboardUser?.role === 'client') {

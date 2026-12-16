@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DashboardAuth, normalizeUsername, hashPassword } from '../src/server/authentication';
-import { clientVisibleTrades } from '../src/server/clientJournal';
+import { clientVisibleTrades, sharedTerminalChartTrades } from '../src/server/clientJournal';
 import { denyPrivateFiles } from '../src/server/privateFiles';
 
 class Browser {
@@ -280,6 +280,15 @@ test('client journal excludes broker identifiers, executions and money results',
   const trades = [{ id: 'chart' }, { id: 'MT5:42' }, { id: 'a', mt5Managed: true },
     { id: 'b', mt5SignalId: 'signal' }, { id: 'c', brokerTicket: 42 }, { id: 'd', realizedProfit: 5 }];
   assert.deepEqual(clientVisibleTrades(trades), [{ id: 'chart' }]);
+});
+
+test('both terminal views share chart setups without copying either accounts broker positions', () => {
+  const primary = [{ id: 'chart-one', completedAt: 100 },
+    { id: 'MT5:11', completedAt: 100, brokerTicket: 11 }];
+  const secondary = [{ id: 'chart-two', completedAt: 200 },
+    { id: 'MT5:22', completedAt: 200, brokerTicket: 22 }];
+  assert.deepEqual(sharedTerminalChartTrades(primary, secondary).map(r => r.id).sort(), ['chart-one', 'chart-two']);
+  assert.deepEqual(sharedTerminalChartTrades(primary, [...secondary, primary[0]]).map(r => r.id).sort(), ['chart-one', 'chart-two']);
 });
 
 

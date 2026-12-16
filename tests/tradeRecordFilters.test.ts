@@ -29,6 +29,7 @@ import {
 import { mergeTradeRecordAnnotations } from '../src/services/tradeRecordDeduplication';
 import { calculateJournalPerformance, type JournalTradeRecord } from '../src/components/TradeJournal';
 import { isTradeStyleEnabled } from '../src/services/mt5Automation';
+import { isSkippedChartEntry, retainedDirectTradeHasSource } from '../src/services/tradeOverlayIdentity';
 
 test('strategy checkboxes support every combination, including none, for rows and journal totals', () => {
   const { scalp, intraday } = synchronizedFixture();
@@ -110,6 +111,103 @@ function synchronizedFixture() {
   };
   return { scalp, intraday, options };
 }
+
+test('explicitly skipped Dec 16 BUY removes both legs and cached copies without hiding the later T4 SELL', () => {
+  const { intraday, options } = synchronizedFixture();
+  const buys = [10, 25].map(leg => ({ ...intraday,
+    id: `DIRECT:DB-1796371200-3630.7934499999997:1797428700:3642.185:INTRA:P${leg}`,
+    symbol: 'XAUUSD' as const, signalTimeframe: 'M15' as const, signalAt: 1797428700,
+    openedAt: 1797429600, completedAt: 1797434100,
+    zoneName: 'DBD', entry: leg === 10 ? 3641.6025 : 3640.72875,
+    stopLoss: 3623.425, takeProfit: 3679.705, result: 'sl' as const }));
+  const sell = { ...intraday, id: 'separate-T4-SELL', signalAt: 1797433200,
+    direction: 'bearish' as const, engulfingType: 'T4' };
+  for (const suffix of ['', ':secondary']) {
+    const copies = buys.map(record => ({ ...record, id: record.id + suffix }));
+    assert.deepEqual(chartOnlyTradeRecords([...copies, sell]), [sell]);
+    assert.deepEqual(buildCanonicalTradeRecords(copies, [], { ...options, timeframeData: {} }), []);
+    assert.deepEqual(buildChartEntryHistory(copies, copies, { ...options, timeframeData: {} }), []);
+    assert.deepEqual(mergeTradeRecordAnnotations([], copies), []);
+    assert.equal(calculateJournalPerformance(chartOnlyTradeRecords(copies)).completed, 0);
+    for (const record of copies) {
+      assert.equal(isSkippedChartEntry(record), true);
+      assert.equal(retainedDirectTradeHasSource({ id: record.id,
+        signalTime: record.signalAt, signalTimeframe: record.signalTimeframe,
+        direction: record.direction }, undefined, [undefined]), false);
+    }
+  }
+  assert.equal(isSkippedChartEntry(sell), false);
+  assert.equal(isSkippedChartEntry({ ...buys[0], symbol: 'EURUSD' }), false);
+  assert.equal(isSkippedChartEntry({ ...buys[0], signalTimeframe: 'M30' }), false);
+  assert.equal(isSkippedChartEntry({ ...buys[0], signalAt: 1797429600 }), false);
+});
+
+test('saved open T4 pullback survives reload in either account only with candle-proven fill', () => {
+  const time = 1797433200;
+  const candles = [
+    { time: time - 1800, open: 3640, high: 3650, low: 3638, close: 3645, complete: true },
+    { time: time - 900, open: 3645, high: 3649, low: 3639, close: 3646, complete: true },
+    { time, open: 3646.37, high: 3647, low: 3631, close: 3632.145, complete: true },
+    { time: time + 900, open: 3632.145, high: 3634, low: 3628, close: 3630, complete: true },
+    { time: time + 1800, open: 3630, high: 3631, low: 3625, close: 3627, complete: true },
+  ];
+  const signal = { time, timeframe: 'M15' as const, type: 'T4' as const,
+    direction: 'bearish' as const, candleCount: 3 };
+  const zone = { id: 'TJL1-1797418800-3650.45345', name: 'TJL1' as const, category: 'mg' as const,
+    isBuy: false, startTime: time - 14400, endTime: time + 1800, bottom: 3648.33, top: 3650.45345,
+    active: true, status: 'valid' as const, fibStatus: 'a-plus' as const, fibBand: '0.5-0.618' as const,
+    engulfingType: 'T4' as const, engulfingDirection: 'bearish' as const, engulfingTime: time,
+    engulfingCandleCount: 3 };
+  const entry = 3633.5675, stopLoss = 3652, takeProfit = 3592.435;
+  const record: JournalTradeRecord = { id: `DIRECT:${zone.id}:${time}:3632.145:INTRA:P10`,
+    symbol: 'XAUUSD', source: 'ENGULFING', tradeStyle: 'INTRADAY', zoneName: 'TJL1',
+    zoneId: zone.id, zoneTimeframe: 'M15', signalTimeframe: 'M15', signalAt: time,
+    direction: 'bearish', engulfingType: 'T4', engulfingCandleCount: 3,
+    entry, stopLoss, takeProfit, riskPips: (stopLoss - entry) * 10,
+    rewardRisk: (entry - takeProfit) / (stopLoss - entry), result: 'open',
+    openedAt: time + 900, completedAt: time + 900,
+    intradayEntry: { version: 3, leg: 10, riskShare: 0.6, referenceEntry: 3632.145,
+      nextOpen: 3632.145, confirmationBody: 14.225, setupKey: 'reported-T4' },
+    entryQualification: { version: 1, zoneTimeframe: 'M15', zone, signal } };
+  const options: TradeRecordVerification = { marketSymbol: 'XAUUSD', pipSize: 0.1,
+    requireLtfFib: false, qualifyMtf: () => undefined,
+    timeframeData: { M15: { candles, structure: { zones: [zone] } } } };
+  const history = buildChartEntryHistory([record], [], options);
+  assert.equal(history.length, 1);
+  assert.equal(history[0].entry, entry);
+  assert.equal(history[0].result, 'open');
+  assert.equal(calculateJournalPerformance(history).completed, 0);
+  assert.deepEqual(buildChartEntryHistory([record], [], { ...options, timeframeData: {} }), [],
+    'an old open snapshot alone is not fill evidence');
+  const noFill = { ...options, timeframeData: { M15: { ...options.timeframeData.M15!,
+    candles: candles.map(c => c.time === time + 900 ? { ...c, high: 3633 } : c) } } };
+  assert.deepEqual(buildChartEntryHistory([record], [], noFill), []);
+  const wickless = { ...options, timeframeData: { M15: { ...options.timeframeData.M15!,
+    candles: candles.map(c => c.time === time ? { ...c, high: c.open } : c) } } };
+  assert.deepEqual(buildChartEntryHistory([record], [], wickless), []);
+});
+
+test('wickless saved and current entries cannot reappear in journal, accuracy or historical arrows', () => {
+  for (const direction of ['bullish', 'bearish'] as const) {
+    const { intraday, options } = synchronizedFixture();
+    const record = { ...intraday, direction };
+    const source = options.timeframeData.M15!;
+    const signal = source.candles.find(c => c.time === record.signalAt)!;
+    if (direction === 'bullish') signal.low = signal.open;
+    else { signal.close = signal.open - 4; signal.high = signal.open; }
+    // No preceding pattern bars: the confirmation alone proves invalidity.
+    source.candles = source.candles.filter(c => c.time >= record.signalAt!);
+    for (const [saved, current] of [[[record], []], [[], [record]]] as const) {
+      const canonical = buildCanonicalTradeRecords(saved, current, options);
+      const history = buildChartEntryHistory(saved, current, options);
+      assert.deepEqual(canonical, []);
+      assert.deepEqual(history, []);
+      assert.deepEqual(mergeTradeRecordAnnotations(history, [record]), []);
+      assert.equal(calculateJournalPerformance(history).completed, 0);
+      assert.deepEqual(selectTradeChartRecords(history, 'M15', source.candles), []);
+    }
+  }
+});
 
 test('saved signals retain an unbroken reference beyond the last ten candles', () => {
   const source = [

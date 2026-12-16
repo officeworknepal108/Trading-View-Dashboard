@@ -1,5 +1,6 @@
 import type { ChartTimeZone } from './chartTime';
 import { controlledTradeStyle } from './scalpingControls';
+import { isSkippedChartEntry } from './tradeOverlayIdentity';
 import type { TradeResult, TradeTimeframe } from './tradeLevels';
 import { isCurrentZoneEngulfingSignal, resolveZoneEngulfingSignal, type ZoneEntryQualification } from './tradeLevels';
 import { createEngulfingPatternDetector, type StructureCandle, type StructureZone } from './marketStructure';
@@ -364,6 +365,21 @@ function candleIndexAtTime(candles: readonly { time: number }[], time: number, s
   return index;
 }
 
+/** Missing history is unknown; a loaded confirmation must have its entry-side wick. */
+export function tradeConfirmationHasRequiredWick(record: {
+  signalAt?: number; direction: 'bullish' | 'bearish'; tradeStyle?: string;
+  symbol?: string; signalTimeframe?: string;
+}, candles: readonly StructureCandle[] | undefined): boolean {
+  if (isSkippedChartEntry(record)) return false;
+  if (record.tradeStyle === 'BOLLINGER_M5' || !candles?.length || record.signalAt === undefined) return true;
+  const index = candleIndexAtTime(candles, record.signalAt);
+  if (index < 0) return true;
+  const candle = candles[index];
+  return candle.complete !== false && (record.direction === 'bullish'
+    ? candle.close > candle.open && candle.low < candle.open
+    : candle.close < candle.open && candle.high > candle.open);
+}
+
 /** A saved chart signal must still be a completed engulfing when its candles are loaded. */
 export function tradeSignalMatchesCandles(record: {
   signalAt?: number;
@@ -521,13 +537,14 @@ export function buildCanonicalTradeRecords<T extends CanonicalTradeRecord>(
   );
   const currentIntradayIds = new Set(current.filter(record => record.intradayEntry).map(record => record.id));
   const candidates = reconcileTradeRecords(saved, current, (record) => {
+    if (isSkippedChartEntry(record) && !brokerRecord(record)) return false;
     if (!belongsToSelectedMarket(record)
       || ![record.entry, record.stopLoss, record.takeProfit, record.completedAt, record.signalAt,
         record.openedAt].every((value) => typeof value === 'number' && Number.isFinite(value))
       || record.openedAt! < record.signalAt!) return false;
     if (brokerRecord(record)) return ['open', 'risk-free', 'tp', 'sl', 'rf', 'closed'].includes(record.result);
     if (record.tradeStyle === 'BOLLINGER_M5') return current.some(r => r.id === record.id && r.tradeStyle === 'BOLLINGER_M5');
-    const filledIntraday = record.intradayEntry && record.result === 'open' && currentIntradayIds.has(record.id);
+    const filledIntraday = record.intradayEntry && record.result === 'open';
     if ((!['tp', 'sl', 'rf'].includes(record.result) && !filledIntraday) || record.completedAt < record.openedAt!
       || record.openedAt! < record.signalAt! + tradeTimeframeSeconds(record.signalTimeframe)
       || (record.direction === 'bullish'
@@ -539,6 +556,7 @@ export function buildCanonicalTradeRecords<T extends CanonicalTradeRecord>(
   return candidates.flatMap((candidate): T[] => {
     // Broker executions are facts; another feed must not rewrite their fill or result.
     if (brokerRecord(candidate)) return [candidate];
+    if (!tradeConfirmationHasRequiredWick(candidate, timeframeData[candidate.signalTimeframe]?.candles)) return [];
     const qualification = directEntryQualification(candidate, options);
     if (!qualification) return [];
     const record = typeof qualification === 'object' && candidate.entryQualification !== qualification
@@ -572,17 +590,20 @@ export function buildCanonicalTradeRecords<T extends CanonicalTradeRecord>(
         signalAt: record.signalAt!, calculatedAt: confirmedAt, riskFree: record.takeProfit,
         expiresAt: confirmedAt + pullbackExpirySeconds(leg.version, seconds),
       };
-      if (!['tp', 'sl'].includes(record.result) || intradayPullbackSignalError(signal)) return [];
+      const savedOpen = record.result === 'open';
+      if (!['open', 'tp', 'sl'].includes(record.result) || intradayPullbackSignalError(signal)) return [];
       const source = timeframeData[record.signalTimeframe]?.candles;
       const executionTimeframe = tradeTimeframeSeconds(record.zoneTimeframe) < seconds
         ? record.zoneTimeframe : record.signalTimeframe;
       const execution = timeframeData[executionTimeframe]?.candles;
       const executionSeconds = tradeTimeframeSeconds(executionTimeframe);
       if (!source || candleIndexAtTime(source, record.signalAt!) < 0
-        || candleIndexAtTime(source, confirmedAt) < 0 || !execution) return [record];
-      for (let time = confirmedAt; time <= record.completedAt; time += executionSeconds) {
+        || candleIndexAtTime(source, confirmedAt) < 0 || !execution) return savedOpen ? [] : [record];
+      const lastCompleted = execution.filter(candle => candle.complete !== false).at(-1);
+      const verifyThrough = savedOpen ? lastCompleted?.time ?? record.completedAt : record.completedAt;
+      for (let time = confirmedAt; time <= verifyThrough; time += executionSeconds) {
         const index = candleIndexAtTime(execution, time);
-        if (index < 0 || execution[index].complete === false) return [record];
+        if (index < 0 || execution[index].complete === false) return savedOpen ? [] : [record];
       }
       const confirmation = source[candleIndexAtTime(source, record.signalAt!)];
       const next = source[candleIndexAtTime(source, confirmedAt)];
@@ -593,7 +614,9 @@ export function buildCanonicalTradeRecords<T extends CanonicalTradeRecord>(
       // Replay this saved leg with its own version, deadline and fixed exits;
       // retain it only if the candles prove the same fill and first outcome.
       const replayed = replayIntradayPullbackSignals({ ...record, symbol: 'XAUUSD', tradeStyle: 'INTRADAY' },
-        [signal], execution, record.completedAt + executionSeconds)[0];
+        [signal], execution, verifyThrough + executionSeconds)[0];
+      if (savedOpen) return replayed && replayed.openedAt === record.openedAt ? [{ ...record,
+        result: replayed.result, completedAt: replayed.completedAt }] : [];
       return replayed && replayed.result === record.result && replayed.openedAt === record.openedAt
         && replayed.completedAt === record.completedAt ? [record] : [];
     }

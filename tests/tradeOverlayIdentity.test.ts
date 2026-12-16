@@ -331,6 +331,21 @@ test('rejects the pictured one-minute T3 wrongly retained as a fifteen-minute ch
     'an actual broker fill is never invalidated by chart candle timestamps');
 });
 
+test('saved chart entries reject missing confirmation wicks even while source feeds load', () => {
+  for (const direction of ['bullish', 'bearish'] as const) {
+    const overlay = { id: 'DIRECT:zone:300:100', signalTime: 300, direction };
+    const buy = direction === 'bullish';
+    const candle = { time: 300, open: 100, close: buy ? 105 : 95,
+      low: buy ? 100 : 94, high: buy ? 106 : 100, complete: true };
+    assert.equal(retainedDirectTradeHasSource(overlay, [candle], [undefined]), false);
+    const withWick = { ...candle, low: buy ? 99 : 94, high: buy ? 106 : 101 };
+    assert.equal(retainedDirectTradeHasSource(overlay, [withWick], [undefined]), true);
+    assert.equal(retainedDirectTradeHasSource(overlay, [{ ...withWick, complete: false }], [undefined]), false);
+    assert.equal(retainedDirectTradeHasSource({ ...overlay, id: 'MT5:77' }, [candle], [undefined]), true,
+      'broker execution records remain factual even when chart confirmation is invalid');
+  }
+});
+
 test('shows only the learned zone name in a retained direct-trade table row', () => {
   assert.equal(tradeOverlayZoneLabel('DT · CHART · 1:2'), 'DT');
   assert.equal(tradeOverlayZoneLabel('Internal RBS · CHART · 1:3'), 'Internal RBS');

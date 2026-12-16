@@ -1,7 +1,9 @@
 import { buildCanonicalTradeRecords } from './tradeRecordFilters';
 import { buildPullbackChartSetups } from './pullbackChartSetup';
+import { isSkippedChartEntry } from './tradeOverlayIdentity';
 
 export interface ChartRecordIdentity {
+  symbol?: string; signalAt?: number; signalTimeframe?: string; direction?: string;
   id: string; mt5Managed?: unknown; mt5SignalId?: unknown;
   brokerTicket?: unknown; realizedProfit?: unknown;
   confirmedFibExit?: boolean;
@@ -17,7 +19,7 @@ export function isBrokerChartRecord(record: ChartRecordIdentity): boolean {
 
 /** Both roles use these facts; broker results must never win chart deduplication. */
 export function chartOnlyTradeRecords<T extends ChartRecordIdentity>(records: readonly T[]): T[] {
-  return records.filter(record => !isBrokerChartRecord(record));
+  return records.filter(record => !isBrokerChartRecord(record) && !isSkippedChartEntry(record));
 }
 
 /** Both pullback legs can belong to one rendered arrow; count that marker once. */
@@ -59,7 +61,7 @@ export function buildZoneTablePullbackSetups(options: Omit<Parameters<typeof bui
 }) {
   const { replay, chartSignals, brokerSignals, ...display } = options;
   return buildPullbackChartSetups({ ...display,
-    signals: replay ? chartOnlyTradeRecords(chartSignals) : [...chartSignals, ...brokerSignals],
+    signals: replay ? chartOnlyTradeRecords(chartSignals) : [...chartOnlyTradeRecords(chartSignals), ...brokerSignals],
     positions: replay ? [] : display.positions, context: replay ? {} : display.context,
   });
 }
