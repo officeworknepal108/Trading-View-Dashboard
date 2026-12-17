@@ -1,0 +1,677 @@
+{
+  "createdUTC": "2026-12-17T16:17:23.569Z",
+  "method": {
+    "status": "Exploratory research; discretionary rules approximated, no untouched holdout, no live strategy enabled.",
+    "instrument": "XAUUSD",
+    "pipSize": 0.1,
+    "source": "reports/scalp-obstacle-research-2026-11-26-market-data.json",
+    "sourceSHA256": "6ea58b3a9ecc261be13624cb175c63f8e61f007f1445095c40eee460fdfa2df1",
+    "sourceNote": "Current primary MT5 broker bid candles, read-only export",
+    "timestampNote": "Saved normalized timestamps; historical export reported brokerClockOffsetSeconds=7200. No second offset applied.",
+    "dataStart": "2026-10-06T18:30:00.000Z",
+    "dataEnd": "2026-11-26T01:28:00.000Z",
+    "m1Bars": 49999,
+    "firstEligible": "2026-10-07T20:30:00.000Z",
+    "lastScanned": "2026-10-08T05:49:00.000Z",
+    "window": 1500,
+    "structure": "Existing analyzeMarketStructure, last 1500 closed bars per timeframe; M1->M5, M5->M15, M15->H1 confirmation mapping. Rolling-window genesis can change with loaded history.",
+    "fib": "Active valid A+ native M1 structure zone, own M1 fib50 touched by the two-candle reversal or engulfing sequence; zone active and fib extreme formed before the touch. Confirmation sequence overlaps zone. Engulfing preferred label, not mandatory.",
+    "confirmation": "Shared existing directional body/wick rule; ordinary route follows previous opposite-color candle. Engulfing T1-T4 uses existing detector. Next contiguous M1 open entry.",
+    "stop": "Last 60 closed M1 bars; search protective far boundary 30-50 pips from entry. Unfilled three-bar FVG or intact opposite candle displaced beyond its range (OB proxy). Deepest qualifying boundary chosen; nearby deeper wick within 3 pips overrides it. Else deepest wick in range. Fixed 3-pip buffer in this first study. Equal extrema within 1 pip are tagged, not required. Buffer can take total SL beyond 50 pips.",
+    "target": "Nearest active valid opposing M5 zone of any type, including internal and ISS. Static target selected at entry; not hindsight or future newly formed zones. No known target => no entry.",
+    "management": "50% original volume closed at +1R, original SL retained. At +3R close 80% of remaining (=40% original); last 10% original exits at M5 zone. Near M5 zone variant closes remaining there even before 1R/3R; skip variant requires initial M5 target >=3R.",
+    "alignment": "M1-only study and separate all-three-direction-aligned study; direction agreement was not finalized in conversation.",
+    "execution": "Two OHLC paths O-H-L-C and O-L-H-C, sequential event levels; gaps past stops fill at open. Neither path is tick-level proof or a strict bound for every possible intrabar path. Missing minute censors open trade. Open/end and gap-censored trades excluded from closed metrics and shown separately.",
+    "portfolio": "One running position at a time per variant/path. One entry per direction+fib source pivot. Initial risk fixed at 1R per trade, no compounding.",
+    "costs": "Gross plus 0.20 / 0.50 price-unit round-trip sensitivity per original volume; not measured historical ask/bid spread, commissions or swap. Fractional sizes, no broker lot rounding."
+  },
+  "skipped": {
+    "no-SL-reference-30-to-50-pips": 5,
+    "no-known-opposing-5M-zone": 1
+  },
+  "candidateCount": 5,
+  "ambiguityCount": 0,
+  "variants": {
+    "m1_exit_at_near_5m": {
+      "HL": {
+        "trades": 5,
+        "unresolved": [
+          {
+            "entryUTC": "2026-10-07T21:58:00.000Z",
+            "status": "history-gap",
+            "realizedR": 0,
+            "remaining": 1
+          }
+        ],
+        "gross": {
+          "closed": 4,
+          "win": 1,
+          "lose": 3,
+          "flat": 0,
+          "winPercent": 25,
+          "netR": -1.397623574144556,
+          "meanR": -0.349405893536139,
+          "maxDrawdownR": 3,
+          "profitFactor": 0.534125475285148
+        },
+        "cost020": {
+          "closed": 4,
+          "win": 1,
+          "lose": 3,
+          "flat": 0,
+          "winPercent": 25,
+          "netR": -1.570383189650464,
+          "meanR": -0.392595797412616,
+          "maxDrawdownR": 3.134736801817697,
+          "profitFactor": 0.4990382641567013
+        },
+        "cost050": {
+          "closed": 4,
+          "win": 1,
+          "lose": 3,
+          "flat": 0,
+          "winPercent": 25,
+          "netR": -1.8295226129093274,
+          "meanR": -0.45738065322733185,
+          "maxDrawdownR": 3.336842004544243,
+          "profitFactor": 0.4517203360489315
+        },
+        "reached1R": 1,
+        "reached3R": 0,
+        "equalLevelTrades": 1,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 4,
+        "tradeIndices": [
+          1587,
+          1723,
+          1856,
+          1909,
+          1997
+        ]
+      },
+      "LH": {
+        "trades": 5,
+        "unresolved": [
+          {
+            "entryUTC": "2026-10-07T21:58:00.000Z",
+            "status": "history-gap",
+            "realizedR": 0,
+            "remaining": 1
+          }
+        ],
+        "gross": {
+          "closed": 4,
+          "win": 1,
+          "lose": 3,
+          "flat": 0,
+          "winPercent": 25,
+          "netR": -1.397623574144556,
+          "meanR": -0.349405893536139,
+          "maxDrawdownR": 3,
+          "profitFactor": 0.534125475285148
+        },
+        "cost020": {
+          "closed": 4,
+          "win": 1,
+          "lose": 3,
+          "flat": 0,
+          "winPercent": 25,
+          "netR": -1.570383189650464,
+          "meanR": -0.392595797412616,
+          "maxDrawdownR": 3.134736801817697,
+          "profitFactor": 0.4990382641567013
+        },
+        "cost050": {
+          "closed": 4,
+          "win": 1,
+          "lose": 3,
+          "flat": 0,
+          "winPercent": 25,
+          "netR": -1.8295226129093274,
+          "meanR": -0.45738065322733185,
+          "maxDrawdownR": 3.336842004544243,
+          "profitFactor": 0.4517203360489315
+        },
+        "reached1R": 1,
+        "reached3R": 0,
+        "equalLevelTrades": 1,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 4,
+        "tradeIndices": [
+          1587,
+          1723,
+          1856,
+          1909,
+          1997
+        ]
+      }
+    },
+    "m1_skip_5m_before_3r": {
+      "HL": {
+        "trades": 1,
+        "unresolved": [
+          {
+            "entryUTC": "2026-10-07T21:58:00.000Z",
+            "status": "history-gap",
+            "realizedR": 0,
+            "remaining": 1
+          }
+        ],
+        "gross": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost020": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost050": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "reached1R": 0,
+        "reached3R": 0,
+        "equalLevelTrades": 0,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 0,
+        "tradeIndices": [
+          1587
+        ]
+      },
+      "LH": {
+        "trades": 1,
+        "unresolved": [
+          {
+            "entryUTC": "2026-10-07T21:58:00.000Z",
+            "status": "history-gap",
+            "realizedR": 0,
+            "remaining": 1
+          }
+        ],
+        "gross": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost020": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost050": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "reached1R": 0,
+        "reached3R": 0,
+        "equalLevelTrades": 0,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 0,
+        "tradeIndices": [
+          1587
+        ]
+      }
+    },
+    "aligned_exit_at_near_5m": {
+      "HL": {
+        "trades": 0,
+        "unresolved": [],
+        "gross": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost020": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost050": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "reached1R": 0,
+        "reached3R": 0,
+        "equalLevelTrades": 0,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 0,
+        "tradeIndices": []
+      },
+      "LH": {
+        "trades": 0,
+        "unresolved": [],
+        "gross": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost020": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost050": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "reached1R": 0,
+        "reached3R": 0,
+        "equalLevelTrades": 0,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 0,
+        "tradeIndices": []
+      }
+    },
+    "aligned_skip_5m_before_3r": {
+      "HL": {
+        "trades": 0,
+        "unresolved": [],
+        "gross": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost020": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost050": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "reached1R": 0,
+        "reached3R": 0,
+        "equalLevelTrades": 0,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 0,
+        "tradeIndices": []
+      },
+      "LH": {
+        "trades": 0,
+        "unresolved": [],
+        "gross": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost020": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "cost050": {
+          "closed": 0,
+          "win": 0,
+          "lose": 0,
+          "flat": 0,
+          "winPercent": 0,
+          "netR": 0,
+          "meanR": 0,
+          "maxDrawdownR": 0,
+          "profitFactor": null
+        },
+        "reached1R": 0,
+        "reached3R": 0,
+        "equalLevelTrades": 0,
+        "engulfingTrades": 0,
+        "buys": 0,
+        "sells": 0,
+        "tradeIndices": []
+      }
+    }
+  },
+  "candidates": [
+    {
+      "key": "-1:1791408660:4113.2",
+      "signalIndex": 1587,
+      "signalUTC": "2026-10-07T21:57:00.000Z",
+      "entryUTC": "2026-10-07T21:58:00.000Z",
+      "entryTime": 1791410280,
+      "direction": "SELL",
+      "entry": 4109.74,
+      "stop": 4113.5,
+      "riskPips": 37.60000000000218,
+      "slKind": "OB-proxy+wick",
+      "equalLevels": true,
+      "slReference": 4113.2,
+      "confirmation": "proper-opposite",
+      "entryZone": "ISS L4",
+      "fibSourceTime": 1791408660,
+      "fibZeroTime": 1791409980,
+      "fib50": 4109.424999999999,
+      "target": 4098.38,
+      "targetZone": "TJL1",
+      "targetZoneStart": 1791382800,
+      "targetR": 3.0212765957444185,
+      "m1Trend": "bullish",
+      "m5Trend": "bearish",
+      "m15Trend": "bearish",
+      "aligned": false,
+      "hl": {
+        "status": "history-gap",
+        "endTime": 1791410340,
+        "netR": 0,
+        "netCostR": 0,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4109.74,
+        "remaining": 1
+      },
+      "lh": {
+        "status": "history-gap",
+        "endTime": 1791410340,
+        "netR": 0,
+        "netCostR": 0,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4109.74,
+        "remaining": 1
+      }
+    },
+    {
+      "key": "-1:1791419940:4114.22",
+      "signalIndex": 1723,
+      "signalUTC": "2026-10-08T01:13:00.000Z",
+      "entryUTC": "2026-10-08T01:14:00.000Z",
+      "entryTime": 1791422040,
+      "direction": "SELL",
+      "entry": 4109.12,
+      "stop": 4114.41,
+      "riskPips": 52.899999999999636,
+      "slKind": "OB-proxy",
+      "equalLevels": false,
+      "slReference": 4114.11,
+      "confirmation": "proper-opposite",
+      "entryZone": "Internal QML",
+      "fibSourceTime": 1791419940,
+      "fibZeroTime": 1791421800,
+      "fib50": 4109.865,
+      "target": 4104.8065,
+      "targetZone": "QML",
+      "targetZoneStart": 1791403500,
+      "targetR": 0.8154064272212161,
+      "m1Trend": "bearish",
+      "m5Trend": "bullish",
+      "m15Trend": "bearish",
+      "aligned": false,
+      "hl": {
+        "status": "SL",
+        "endTime": 1791424140,
+        "netR": -1,
+        "netCostR": -1,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4114.41,
+        "remaining": 0
+      },
+      "lh": {
+        "status": "SL",
+        "endTime": 1791424140,
+        "netR": -1,
+        "netCostR": -1,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4114.41,
+        "remaining": 0
+      }
+    },
+    {
+      "key": "-1:1791429540:4139.87",
+      "signalIndex": 1856,
+      "signalUTC": "2026-10-08T03:26:00.000Z",
+      "entryUTC": "2026-10-08T03:27:00.000Z",
+      "entryTime": 1791430020,
+      "direction": "SELL",
+      "entry": 4137,
+      "stop": 4140.47,
+      "riskPips": 34.70000000000255,
+      "slKind": "wick",
+      "equalLevels": false,
+      "slReference": 4140.17,
+      "confirmation": "proper-opposite",
+      "entryZone": "SBR",
+      "fibSourceTime": 1791429540,
+      "fibZeroTime": 1791429840,
+      "fib50": 4137.625,
+      "target": 4135.13,
+      "targetZone": "TJL1",
+      "targetZoneStart": 1791425100,
+      "targetR": 0.5389048991353756,
+      "m1Trend": "bearish",
+      "m5Trend": "bullish",
+      "m15Trend": "bearish",
+      "aligned": false,
+      "hl": {
+        "status": "SL",
+        "endTime": 1791430380,
+        "netR": -1,
+        "netCostR": -1,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4140.47,
+        "remaining": 0
+      },
+      "lh": {
+        "status": "SL",
+        "endTime": 1791430380,
+        "netR": -1,
+        "netCostR": -1,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4140.47,
+        "remaining": 0
+      }
+    },
+    {
+      "key": "-1:1791432000:4135.55",
+      "signalIndex": 1909,
+      "signalUTC": "2026-10-08T04:19:00.000Z",
+      "entryUTC": "2026-10-08T04:20:00.000Z",
+      "entryTime": 1791433200,
+      "direction": "SELL",
+      "entry": 4131.28,
+      "stop": 4136.37,
+      "riskPips": 50.900000000001455,
+      "slKind": "wick",
+      "equalLevels": false,
+      "slReference": 4136.07,
+      "confirmation": "proper-opposite",
+      "entryZone": "TJL1",
+      "fibSourceTime": 1791432000,
+      "fibZeroTime": 1791432840,
+      "fib50": 4131.855,
+      "target": 4121.493,
+      "targetZone": "TJL2",
+      "targetZoneStart": 1791425700,
+      "targetR": 1.9227897838897983,
+      "m1Trend": "bearish",
+      "m5Trend": "bullish",
+      "m15Trend": "bearish",
+      "aligned": false,
+      "hl": {
+        "status": "SL",
+        "endTime": 1791433380,
+        "netR": -1,
+        "netCostR": -1,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4136.37,
+        "remaining": 0
+      },
+      "lh": {
+        "status": "SL",
+        "endTime": 1791433380,
+        "netR": -1,
+        "netCostR": -1,
+        "reached1R": false,
+        "reached3R": false,
+        "exitPrice": 4136.37,
+        "remaining": 0
+      }
+    },
+    {
+      "key": "-1:1791437340:4135.89",
+      "signalIndex": 1997,
+      "signalUTC": "2026-10-08T05:47:00.000Z",
+      "entryUTC": "2026-10-08T05:48:00.000Z",
+      "entryTime": 1791438480,
+      "direction": "SELL",
+      "entry": 4133.09,
+      "stop": 4138.35,
+      "riskPips": 52.60000000000218,
+      "slKind": "OB-proxy",
+      "equalLevels": true,
+      "slReference": 4138.05,
+      "confirmation": "proper-opposite",
+      "entryZone": "TJL1",
+      "fibSourceTime": 1791437340,
+      "fibZeroTime": 1791438060,
+      "fib50": 4133.395,
+      "target": 4121.493,
+      "targetZone": "TJL2",
+      "targetZoneStart": 1791425700,
+      "targetR": 2.204752851710888,
+      "m1Trend": "bearish",
+      "m5Trend": "bullish",
+      "m15Trend": "bearish",
+      "aligned": false,
+      "hl": {
+        "status": "5M-zone",
+        "endTime": 1791442260,
+        "netR": 1.602376425855444,
+        "netCostR": 1.602376425855444,
+        "reached1R": true,
+        "reached3R": false,
+        "exitPrice": 4121.493,
+        "remaining": 0
+      },
+      "lh": {
+        "status": "5M-zone",
+        "endTime": 1791442260,
+        "netR": 1.602376425855444,
+        "netCostR": 1.602376425855444,
+        "reached1R": true,
+        "reached3R": false,
+        "exitPrice": 4121.493,
+        "remaining": 0
+      }
+    }
+  ]
+}

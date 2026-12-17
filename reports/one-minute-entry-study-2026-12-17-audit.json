@@ -1,0 +1,58 @@
+{
+  "checks": "passed",
+  "portfolioReconciliation": [
+    {
+      "variant": "m1_exit_at_near_5m",
+      "path": "HL",
+      "closed": 196,
+      "netR": -2.4062945689434097
+    },
+    {
+      "variant": "m1_exit_at_near_5m",
+      "path": "LH",
+      "closed": 196,
+      "netR": -3.8104200442285725
+    },
+    {
+      "variant": "m1_skip_5m_before_3r",
+      "path": "HL",
+      "closed": 51,
+      "netR": 9.758532246502652
+    },
+    {
+      "variant": "m1_skip_5m_before_3r",
+      "path": "LH",
+      "closed": 51,
+      "netR": 9.758532246502652
+    },
+    {
+      "variant": "aligned_exit_at_near_5m",
+      "path": "HL",
+      "closed": 53,
+      "netR": 5.440940452741865
+    },
+    {
+      "variant": "aligned_exit_at_near_5m",
+      "path": "LH",
+      "closed": 53,
+      "netR": 5.440940452741865
+    },
+    {
+      "variant": "aligned_skip_5m_before_3r",
+      "path": "HL",
+      "closed": 13,
+      "netR": 5.985906577381976
+    },
+    {
+      "variant": "aligned_skip_5m_before_3r",
+      "path": "LH",
+      "closed": 13,
+      "netR": 5.985906577381976
+    }
+  ],
+  "sourceHashes": {
+    "src/services/marketStructure.ts": "02cf000c1f4b2a862aebe7c31472a7589e099ec34a9e49fa8ba49ac654d5cf45",
+    "reports/one-minute-entry-engine.ts": "b2196c297173bb84bb635bbf1bad46514e9c7bf652e48d84f7d00786bf3e0850",
+    "reports/study-one-minute-entry-2026-12-17.ts": "ff6b297242917a86da3329806b839a934870f7e33f2e8b13defaa4e9051cd11d"
+  }
+}

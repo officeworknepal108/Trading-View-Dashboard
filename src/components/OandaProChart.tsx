@@ -5,6 +5,7 @@ import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbac
 import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../services/fibExitHistory';
 import { reconcileScalpingHistory } from '../services/scalpingHistory';
 import { BollingerStudy } from './BollingerStudy';
+import { OneMinuteEntryOverlay } from './OneMinuteEntryOverlay';
 import { CodeUpdateStatus } from './CodeUpdateStatus';
 import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
@@ -3166,6 +3167,12 @@ export const OandaProChart: React.FC<{
     DEFAULT_CHOCH_FIB_VISIBILITY,
   );
   const [showEngulfing, setShowEngulfing] = useState(true);
+  const [showOneMinuteEntry, setShowOneMinuteEntry] = useState(() => {
+    try { return userStorage.getItem('one-minute-entry-visible') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { userStorage.setItem('one-minute-entry-visible', showOneMinuteEntry ? '1' : '0'); } catch {}
+  }, [showOneMinuteEntry]);
   const [tradingTimeEnabled, setTradingTimeEnabled] = useState(false);
   const [telegramMessagesEnabled, setTelegramMessagesEnabled] = useState(true);
   const [showInvalidZones, setShowInvalidZones] = useState(false);
@@ -5073,6 +5080,10 @@ export const OandaProChart: React.FC<{
   }, [marketSymbol, intradayEnabled, tradeStyleEnabled, tradeDisplayAsOf, tableTimeframeData, mt5Status,
     directZoneEntryDecisions, displayZones, granularity, allMtfTradeRows]);
   const bollingerCandles = useMemo(() => ({ M5: tableTimeframeData.M5?.candles ?? [], H4: tableTimeframeData.H4?.candles ?? [] }), [tableTimeframeData]);
+  const oneMinuteEntryCandles = useMemo(() => ({
+    m1: granularity === 'M1' ? displayCandles : vipCandles.M1 ?? [],
+    m5: vipCandles.M5 ?? [], m15: vipCandles.M15 ?? [],
+  }), [granularity, displayCandles, vipCandles]);
   const blockedGoldHistoricalTrade = useCallback((record: AccuracyTradeRecord) => {
     if ((record.symbol ?? 'XAUUSD') === marketSymbol && !tradeConfirmationHasRequiredWick(record,
       record.signalTimeframe === granularity ? displayCandles : tableTimeframeData[record.signalTimeframe]?.candles)) return true;
@@ -10724,6 +10735,18 @@ export const OandaProChart: React.FC<{
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-1">
+            <button type="button" aria-label="Toggle 1M Entry indicator" aria-pressed={showOneMinuteEntry}
+              disabled={marketSymbol !== 'XAUUSD'}
+              onClick={() => {
+                setShowOneMinuteEntry(value => !value);
+                if (!showOneMinuteEntry && granularity !== 'M1') changeTimeframe('M1');
+              }}
+              title={marketSymbol === 'XAUUSD' ? 'Draw 1M Entry Fibonacci, confirmation, entry, SL and 5M targets in live charts and replay' : 'Select Gold / XAUUSD to review 1M Entry'}
+              className={`whitespace-nowrap rounded-full border px-2 py-1 text-[9px] font-black transition disabled:opacity-40 ${
+                showOneMinuteEntry ? 'border-cyan-400 bg-cyan-100 text-cyan-950' : 'border-cyan-200 bg-white text-cyan-800'
+              }`}>
+              1M ENTRY {showOneMinuteEntry ? 'ON' : 'OFF'}
+            </button>
             <div className="relative">
               <button
                 type="button"
@@ -11688,6 +11711,11 @@ export const OandaProChart: React.FC<{
           }}
         >
           <div ref={hostRef} className="absolute inset-0" />
+          {showOneMinuteEntry && marketSymbol === 'XAUUSD' && <OneMinuteEntryOverlay
+            {...oneMinuteEntryCandles} cutoff={tradeDisplayAsOf} replay={replayIndex !== null}
+            timeframe={granularity} timeZone={chartTimeZone}
+            chartRef={chartRef} seriesRef={candleSeriesRef} hostRef={hostRef}
+            onClose={() => setShowOneMinuteEntry(false)} onShowM1={() => changeTimeframe('M1')} />}
           {marketSymbol === 'XAUUSD' && <BollingerStudy open={canAdmin && showBollingerStudy}
             enabled={showBollingerStudy || (showEntryArrows && historyStrategies.includes('BOLLINGER_M5')) || showAccuracyTable || showJournal || bollingerM5Enabled}
             showArrows={historyStrategies.includes('BOLLINGER_M5') && showEntryArrows} timeframe={granularity} symbol={marketSymbol}

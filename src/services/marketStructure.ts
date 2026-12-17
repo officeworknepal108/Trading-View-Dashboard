@@ -912,7 +912,7 @@ function candleIsBearish(candle: StructureCandle): boolean {
  * A bullish confirmation must also have a lower wick; a bearish confirmation
  * must also have an upper wick.
  */
-function confirmationCandleHasDirectionalBodyStrength(candle: StructureCandle): boolean {
+export function confirmationCandleHasDirectionalBodyStrength(candle: StructureCandle): boolean {
   if (candleIsBullish(candle)) {
     const body = candle.close - candle.open;
     const upperWick = Math.max(0, candle.high - candle.close);

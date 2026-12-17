@@ -1,0 +1,276 @@
+{
+  "createdUTC": "2026-12-17T16:41:05.033744+00:00",
+  "fixedRule": "Existing aligned setup plus closed confirmation body >=60% of full high-low range. Engulfing remains optional.",
+  "selection": "October-only winner was frozen before reading newer history. No threshold changes or newer-period reselection.",
+  "periodStart": "2026-11-26T01:28:00+00:00",
+  "periodEnd": "2026-12-17T16:36:00.000Z",
+  "laterCheckPreviouslyInspected": false,
+  "priceContinuity": {
+    "identicalOverlappingCompletedMinutes": 28686,
+    "differentOHLC": 0
+  },
+  "results": {
+    "baseline": {
+      "hl": {
+        "gross": {
+          "closed": 24,
+          "unresolved": 0,
+          "win": 6,
+          "loss": 12,
+          "flat": 6,
+          "winPercent": 25.0,
+          "netR": -5.557155128939582,
+          "drawdownR": 7.581919657898579,
+          "meanR": -0.2315481303724826
+        },
+        "cost020": {
+          "closed": 24,
+          "unresolved": 0,
+          "win": 6,
+          "loss": 18,
+          "flat": 0,
+          "winPercent": 25.0,
+          "netR": -6.619104591872405,
+          "drawdownR": 8.480237971273723,
+          "meanR": -0.2757960246613502
+        },
+        "cost050": {
+          "closed": 24,
+          "unresolved": 0,
+          "win": 6,
+          "loss": 18,
+          "flat": 0,
+          "winPercent": 25.0,
+          "netR": -8.21202878627164,
+          "drawdownR": 9.82771544133644,
+          "meanR": -0.34216786609465166
+        },
+        "signalIndices": [
+          29332,
+          30383,
+          30835,
+          31949,
+          32599,
+          36799,
+          39440,
+          39776,
+          40069,
+          40670,
+          41538,
+          41605,
+          42796,
+          42840,
+          43430,
+          43481,
+          43696,
+          44888,
+          45194,
+          49023,
+          49063,
+          49141,
+          49577,
+          49766
+        ]
+      },
+      "lh": {
+        "gross": {
+          "closed": 24,
+          "unresolved": 0,
+          "win": 6,
+          "loss": 12,
+          "flat": 6,
+          "winPercent": 25.0,
+          "netR": -5.557155128939582,
+          "drawdownR": 7.581919657898579,
+          "meanR": -0.2315481303724826
+        },
+        "cost020": {
+          "closed": 24,
+          "unresolved": 0,
+          "win": 6,
+          "loss": 18,
+          "flat": 0,
+          "winPercent": 25.0,
+          "netR": -6.619104591872405,
+          "drawdownR": 8.480237971273723,
+          "meanR": -0.2757960246613502
+        },
+        "cost050": {
+          "closed": 24,
+          "unresolved": 0,
+          "win": 6,
+          "loss": 18,
+          "flat": 0,
+          "winPercent": 25.0,
+          "netR": -8.21202878627164,
+          "drawdownR": 9.82771544133644,
+          "meanR": -0.34216786609465166
+        },
+        "signalIndices": [
+          29332,
+          30383,
+          30835,
+          31949,
+          32599,
+          36799,
+          39440,
+          39776,
+          40069,
+          40670,
+          41538,
+          41605,
+          42796,
+          42840,
+          43430,
+          43481,
+          43696,
+          44888,
+          45194,
+          49023,
+          49063,
+          49141,
+          49577,
+          49766
+        ]
+      }
+    },
+    "body60": {
+      "hl": {
+        "gross": {
+          "closed": 18,
+          "unresolved": 0,
+          "win": 5,
+          "loss": 11,
+          "flat": 2,
+          "winPercent": 27.77777777777778,
+          "netR": -6.4111609597561365,
+          "drawdownR": 7.91951349431832,
+          "meanR": -0.35617560887534094
+        },
+        "cost020": {
+          "closed": 18,
+          "unresolved": 0,
+          "win": 5,
+          "loss": 13,
+          "flat": 0,
+          "winPercent": 27.77777777777778,
+          "netR": -7.197237260733854,
+          "drawdownR": 8.659506845987284,
+          "meanR": -0.39984651448521413
+        },
+        "cost050": {
+          "closed": 18,
+          "unresolved": 0,
+          "win": 5,
+          "loss": 13,
+          "flat": 0,
+          "winPercent": 27.77777777777778,
+          "netR": -8.376351712200432,
+          "drawdownR": 9.76949687349073,
+          "meanR": -0.465352872900024
+        },
+        "signalIndices": [
+          29332,
+          30835,
+          31949,
+          32599,
+          36808,
+          39780,
+          40069,
+          41542,
+          41605,
+          42800,
+          42840,
+          43481,
+          43696,
+          44888,
+          45194,
+          49024,
+          49578,
+          49769
+        ]
+      },
+      "lh": {
+        "gross": {
+          "closed": 18,
+          "unresolved": 0,
+          "win": 5,
+          "loss": 11,
+          "flat": 2,
+          "winPercent": 27.77777777777778,
+          "netR": -6.4111609597561365,
+          "drawdownR": 7.91951349431832,
+          "meanR": -0.35617560887534094
+        },
+        "cost020": {
+          "closed": 18,
+          "unresolved": 0,
+          "win": 5,
+          "loss": 13,
+          "flat": 0,
+          "winPercent": 27.77777777777778,
+          "netR": -7.197237260733854,
+          "drawdownR": 8.659506845987284,
+          "meanR": -0.39984651448521413
+        },
+        "cost050": {
+          "closed": 18,
+          "unresolved": 0,
+          "win": 5,
+          "loss": 13,
+          "flat": 0,
+          "winPercent": 27.77777777777778,
+          "netR": -8.376351712200432,
+          "drawdownR": 9.76949687349073,
+          "meanR": -0.465352872900024
+        },
+        "signalIndices": [
+          29332,
+          30835,
+          31949,
+          32599,
+          36808,
+          39780,
+          40069,
+          41542,
+          41605,
+          42800,
+          42840,
+          43481,
+          43696,
+          44888,
+          45194,
+          49024,
+          49578,
+          49769
+        ]
+      }
+    }
+  },
+  "checks": {
+    "newerNetCost020Improves": false,
+    "newerNetCost050Positive": false,
+    "newerCost020DrawdownNotWorse": false
+  },
+  "supported": false,
+  "diagnostics": {
+    "baselineClosed": 24,
+    "fullSLBefore1R": 12,
+    "reached1R": 10,
+    "reached3R": 1,
+    "interpretation": "Half the newer baseline trades lost their full initial risk before 1R. Entry/SL interpretation needs review; changing only the final target does not address those losses. This is a diagnostic observation, not a validated replacement rule."
+  },
+  "verification": "Original baseline portfolios and cost arithmetic reconciled. TypeScript check, Python syntax checks and whitespace checks passed. No protected source was edited in this improvement study. lock:check flags the earlier authorized, uncommitted marketStructure helper export after relocking; all sections remain locked.",
+  "limitations": [
+    "Small sample; single instrument and one fixed historical extension. Positive results do not prove repeatability.",
+    "Same original approximate FVG/OB-proxy, SL lookback, 3-pip buffer, fixed nearest all-type M5 target, partial-close and OHLC-path assumptions.",
+    "Rolling 1500-bar structure windows depend on loaded history; the newer archive begins later, so it is a new-cohort replay, not an exact continuation of the old account.",
+    "No pre-existing position at start. Open/history-gap positions excluded and disclosed. Cost sensitivities are not measured execution fees.",
+    "The earlier November check did not improve total 0.20-cost R versus its baseline; report both periods rather than replacing that result."
+  ],
+  "hashes": {
+    "one-minute-aligned-improvement-2026-12-17-frozen-selection.json": "63eb7418ab43f155d525074ebdb0153b96d5c4c2742eb9c39aa87c98515e25b0",
+    "one-minute-entry-newer-study-2026-12-17.json": "70bec01389288ea0fc3be6d8f84bf07f8db1474c34862ff973783e469eb6ef2f",
+    "one-minute-entry-newer-market-data-2026-12-17.json": "c69fded924f3573199b9ad38025489ff973091a5d67a10ee0520b3c9c861363e"
+  }
+}

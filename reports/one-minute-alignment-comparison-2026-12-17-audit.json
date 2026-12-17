@@ -1,0 +1,73 @@
+{
+  "checks": "passed",
+  "baselineReproduced": true,
+  "monthlyAndCsvReconciled": true,
+  "combinedSeparateCohortSums": {
+    "aligned": {
+      "hl": {
+        "closed": 28,
+        "wins": 13,
+        "grossUSD": 414.7571744475593,
+        "cost020USD": 354.5723653401113,
+        "cost050USD": 264.2951516789393
+      },
+      "lh": {
+        "closed": 28,
+        "wins": 13,
+        "grossUSD": 414.7571744475593,
+        "cost020USD": 354.5723653401113,
+        "cost050USD": 264.2951516789393
+      }
+    },
+    "m1_only": {
+      "hl": {
+        "closed": 66,
+        "wins": 26,
+        "grossUSD": 308.23597091304254,
+        "cost020USD": 164.1721280572129,
+        "cost050USD": -51.923636226531016
+      },
+      "lh": {
+        "closed": 66,
+        "wins": 26,
+        "grossUSD": 258.23597091304254,
+        "cost020USD": 114.17212805721289,
+        "cost050USD": -101.92363622653103
+      }
+    },
+    "unrestricted": {
+      "hl": {
+        "closed": 86,
+        "wins": 34,
+        "grossUSD": 502.90129176723656,
+        "cost020USD": 312.12260601633903,
+        "cost050USD": 25.954577389993112
+      },
+      "lh": {
+        "closed": 86,
+        "wins": 34,
+        "grossUSD": 452.90129176723656,
+        "cost020USD": 262.1226060163391,
+        "cost050USD": -24.045422610006888
+      }
+    },
+    "conflicting_only": {
+      "hl": {
+        "closed": 60,
+        "wins": 21,
+        "grossUSD": 38.1441173196773,
+        "cost020USD": -97.01239445295165,
+        "cost050USD": -299.747162111895
+      },
+      "lh": {
+        "closed": 60,
+        "wins": 21,
+        "grossUSD": -11.855882680322708,
+        "cost020USD": -147.0123944529517,
+        "cost050USD": -349.74716211189497
+      }
+    }
+  },
+  "typecheck": "passed",
+  "lockCheck": "Blocked by the already-authorized dashboard changes left uncommitted and relocked after the preceding task. This research edited no protected files; all scopes remain locked."
+}

@@ -1,0 +1,988 @@
+PAGE 1
+NOTES ON CASES FOR TRADING EXECUTION
+Background:
+Normally, all zones above the 15- min timeframe work. So, we prefer the 15- min and
+above timeframes for trade execution.
+The 5- min timeframe work under specific conditions:
+ Only TJL2, QML, RBS & SBR zones work in this timeframe.
+ If the 15- min trend and the 5- min trend match each other i.e. if they align.
+For example:
+ If the15- min trend is bullish and the 5- min trend is bullish, it works.
+ If the 15- min trend is bullish and the 5- min trend is bearish, it does not
+work.
+
+
+
+PAGE 2
+
+
+A. BUYERS’ SIDE
+Case 1:
+
+In this scenario, the zone will have area <= 60 pips. So, if the zone area is less
+than 60 pips, we will convert/ shift whichever timeframe we are in, to the 1-min
+timeframe.
+After shifting to the 1- min timeframe, we will check if any candle has tapped in
+that zone. This candle which has tapped into this zone and thus has made its
+
+
+PAGE 3
+entry in this zone, this candlestick’s low is the liquidity. This red candle’s lower
+wick i.e. its low is liquidity which needs to be swept by next candle.
+In this diagram, we can see the low of the green candle just after the red candle
+(that first tapped into that zone) is below this red candle (that first tapped into that
+zone). In other words, the wick of the green candle which is just after the red
+candle (the red candle that first tapped into this zone) is larger i.e. below than this
+same red candle. In this case, the candle that sweeps liquidity should be “good
+green” and hence, this is now termed as “verifying candle” or/ and “confirmation
+candle” as this candle now confirms for our entry conditions and, thus, we can
+now do entry (long) in the next candle (of any color) with 1:3 Stop Loss to Take
+Profit (SL:TP) ratio. This is also called the risk- reward ratio. Also, SL can be
+taken maximum 35 pips. Mark the Risk-Free Zone in 1:1 ratio.
+Step- by- step guide:
+If zone area ≤ 60 pips: -
+1. Zone ≤ 60 pips in area.
+2. This is from buyers’ side.
+3. This is for long.
+4. Convert any timeframe into the 1- min timeframe.
+5. 3 candles to note:
+a. Zone Tapping Candle i.e. the Red Candle that taps first into this zone.
+b. Confirmation Candle i.e. the Green Candle that sweeps liquidity of
+Candle 1.
+c. Entry Candle i.e. any color candle that is present after the
+Confirmation Candle and from this Entry Candle we do entry.
+6. We do not do trade if SL area is more than 35 pips while executing long.
+Normally, we keep SL just 2-3 pips below the sweeping candle’s low (wick).
+
+Case 2:
+
+
+PAGE 4
+
+In this case, as per the scenario, the zone area is 60 pips or more. First, we draw
+FIB (Fibonacci) of this zone.
+Then, we wait to see a red candle tapping into the golden zone of this FIB. If
+golden zone is touched (tapped), we search for liquidity sweep, same as Case 1.
+Rest all as Case 1.
+Step- by- step guide:
+1. Zone area ≥ 60 pips.
+2. We draw FIB.
+3. We wait till a red candle taps into the golden zone of FIB.
+4. We search for liquidity sweep (same like Case 1).
+5. We look for entry in the next candle (after confirmation candle, same as in
+Case 1).
+
+Case 3:
+
+
+PAGE 5
+
+In this scenario, the zone will have area <= 60 pips, same like Case 2.
+Then, we draw FIB. Golden zone is drawn inside FIB, same like Case 2. A red
+candle taps into this golden zone. Liquidity sweep is made by next candle which
+is green. Hence, this green candle is the confirmation candle. Then to make entry
+i.e. to make long we need to keep SL maximum (at most) 35 pips (minimum you
+can keep as much we feel appropriate). Here, the next candle does not fulfil our
+conditions to make entry as we cannot take SL in 40- 50 pips. Hence, we do not
+trade in that candle. Rather we wait again by making/ drawing a FIB first. This
+means we draw a Fibonacci and wait till a candle taps into the golden zone of this
+FIB. A red candle taps in and the green candle next to it sweeps its liquidity,
+breaks its high and gives closing above it. Thenceforth, this is deemed to be the
+confirmation candle thereby allowing entry to be done after this confirmation
+candle. This is also the same case as in Case 2 where we looked for liquidity
+sweep for confirmation and then took entry in next candle keeping SL 35 pips at
+most.
+It is to be noted that it is deemed good if this entry candle (candle in which we are
+making long entry) taps into the zone. However, it is acceptable even if it does
+not tap and hence, we consider that too for trading. Perhaps tapping shows that it
+is a very good sign to trade.
+Step-by-step guide:
+1. Zone area ≥ 60 pips.
+2. We draw FIB.
+3. We wait till a red candle taps into the golden zone of FIB.
+4. We search for liquidity sweep (same like Case 1).
+5. We look for entry in the next candle (after confirmation candle, same as in
+Case 1) by keeping SL not more than 35 pips, as always.
+
+
+PAGE 6
+6. In this case, number 5 is not possible as SL is more than 35 pips.
+7. Repeat the steps from 2 to 5.
+(This means we redraw FIB, wait for tapping, liquidity sweep, confirmation
+candle and make long entry.)
+
+
+Case 4:
+
+
+In this scenario, the zone will have area <= 60 pips, same like Case 2 and 3.
+So, we draw FIB. We wait until a red candlestick taps into the golden zone of
+FIB. But the next green candle is unable to make liquidity sweep as its low is
+not below the low of the previous red candle (the red candle that just tapped
+into the golden zone).
+Thus, we wait until any other candle makes the liquidity sweep. A novel (new)
+fact, here, is this: - a red candle makes liquidity sweep. In the previous cases,
+only the green candles made liquidity sweep. Now, for this red candle to make
+liquidity sweep valid, it should abide by 2 conditions:
+Condition 1:
+The next green candle could and would be the confirming candle if that
+immediate candle breaks the high
+Condition 2:
+The same immediate next candle’s closing is above this Red Candle.
+When these two conditions are met, we accept this Red Candle as the candle
+that swept the liquidity of previous red candle that tapped into the golden zone
+of Fibonacci. We also accept the immediate green candle that breaks high of
+the liquidity sweeping red candle and gives closing above the latter (red
+candle) as the “CONFIRMATION CANDLE”. Thus, we now take long i.e.
+
+
+PAGE 7
+make buy entry on the candle next to the confirmation candle that will have SL
+area at most 35 pips and TP ratio 1:3.
+
+Case 5:
+
+In this case, the zone area is 60 pips or more same like Cases 1, 2, 3 and
+4. Thus, we draw a Fibonacci in the zone. We wait until a red candle taps into
+the golden zone of this FIB. After this happens, we search for liquidity
+sweeping candle.
+In the diagram, the immediate green candle is unable to sweep the liquidity.
+We again wait until any other candle taps into the zone thereby sweeping
+liquidity of this red candle. If we measure this waiting in terms of distance, not
+time, the range of waiting zone should not be more than 50-60 pips. This
+means when the candles again make trends by moving up, we wait till they go
+up and come back, and then taps into the zone again. This range of going up
+the farthest should be not more than 50-60 pips.
+Now, like the previous case, a red candle sweeps the previous red candle. But
+the immediate green candle (the Should- be confirmation candle) does not
+give closing above this Red Sweeping Candle and does not break its high.
+Although these 2 conditions of high break and closing, are not fulfilled, this
+green candle itself sweeps the liquidity of the liquidity sweeping red candle,
+which makes this deemed to be confirmation candle as the valid confirmation
+candle.
+In other words, the red candle sweeps liquidity of previous red candle that
+tapped into the golden zone of Fibonacci. For this sweep to be valid (since it’s
+not swept by a green candle, there’re 2 conditions for this red candle sweep
+by red candle validity, as we discussed both of these conditions earlier), the 2
+conditions of breaking high and giving closing above by immediate next
+consecutive green candle, are not fulfilled. These conditions are not met.
+
+
+PAGE 8
+Rather a third condition as an alternative to these 2 compulsory conditions is
+what surpasses the limitations of validity, here. Perhaps, the consecutive
+green again sweeps the liquidity of this liquidity sweeping red candle; this
+green candle is now deemed to be called the confirmation candle.
+In short, a red candle taps into the golden zone of FIB. Liquidity sweep is
+made by a red candle. The waiting distance between this tapping and liquidity
+sweep should not be more than 50-60 pips, in range. The red candle that
+sweeps liquidity now has 2 compulsory conditions to be valid. The immediate
+green candle next to it should break its high and give closing above it. These
+2 conditions are not fulfilled. A new condition is introduced here. This
+immediate green candle sweeps liquidity of this red candle. Hence, now this
+red candle is valid and its sweeping is valid due to liquidity sweeping of this
+red candle by its immediate next green candle. This next green candle, we
+call this now as the “confirmation candle” and we execute trade in the candle
+next to this confirmation candle.
+Step- by- step guide:
+1. Zone area ≥ 60 pips.
+2. We draw FIB.
+3. We wait till a red candle taps into the golden zone of FIB.
+4. We search for liquidity sweep (same like Case 1).
+5. Immediate green is unable to sweep its liquidity.
+6. We wait until any other candle sweep its liquidity.
+7. A red candle sweeps liquidity of this red candle.
+8. For confirmation, the immediate green next to the latter red candle should
+break high of that liquidity sweeping red candle and close above it.
+9. Both conditions remain unfulfilled.
+10. A unique condition outshines the limitations. This green sweeps liquidity of
+the latter red candle.
+11. Make entry after this green confirmation candle, like always.
+
+Case 6:
+
+
+PAGE 9
+
+In this case, the zone area ≥ 100 pips, like in Case 5.
+We will draw a Fibonacci like earlier. Now, we shall mark 70% to 90% of this
+FIB. We will wait until a red candlestick taps into this 70%-90% zone. A red
+candlestick taps into it. The candle next to this red candle is unable to sweep
+its (this red candle’s) liquidity, hence, we wait more. Same like before, a red
+candle sweeps liquidity of this red candle. When liquidity of red is swept by
+red, we look for the two conditions fulfilment like in earlier cases. Both
+conditions look fulfilled: -
+a) The green candle breaks the high of red candle.
+b) The green candle gives closing above this red candle.
+Since both conditions are met, we declare this green candle as the
+confirmation candle. Also, a 3rd condition is met here which if met without
+meeting previous two conditions would still equally deem this confirmation
+candle to be valid. This 3rd character shown can be narrated as the immediate
+green candle itself sweeping the liquidity of its immediate previous red candle
+which had first swept the liquidity of the red candle that had tapped into the
+70%-90% zone of the Fibonacci.
+Henceforth, we take long i.e. execute trade after the confirmation candle by
+taking TP 1:3 and SL 35 pips at most or 5 min zone. Before taking trade, we
+draw risk- free zone in the ratio 1:1.
+Case 7:
+
+
+PAGE 10
+
+This case explains the no trade case. It instructs regarding when not to trade
+and defines what an invalid candle is. In short, it warns us not to trade.
+If the upper wick of the green confirmation candle is more than 2 times of its
+own lower wick, we do not trade. This clause is applicable to all confirmation
+candles in all cases.
+Step- by- step guide (as per the above diagram): -
+Step- by- step guide:
+1. Zone area ≥ 60 pips.
+2. We draw FIB.
+3. A red candle taps into the golden zone of FIB.
+4. We search for liquidity sweep (same like Case 1).
+5. Immediate green fulfils all 3 conditions of liquidity sweep:
+ Breaking high of its immediate previous red candle
+ Giving closing above its immediate previous red candle
+ Making liquidity sweep to the red candle that itself made liquidity
+sweep to its previous red candle.
+6. All 3 conditions were met but so- deemed to- be- called the confirmation
+candle has its upper wick more than twice its lower wick. So, it’s not
+acceptable and we do not trade.
+Despite the fact that all conditions were met, this green confirmation candle’s
+upper wick is more than 2 times its lower wick. Thus, we reject it and we do
+not trade as this confirmation candle is no longer valid.
+
+Case 8:
+
+
+PAGE 11
+
+Cases from 1 to 7 were designed for aggressive entry purpose. We can also
+call these as candle confirmation entries. Perhaps, this Case 8 suggests more
+relaxed entry. While previous cases were based on confirmation candle
+for entry, this one is based on CHoCH (Change of Character).
+An Illustration of this case is narrated now on.  First, we tap in zone of 5 mins
+or 15 mins. Then we wait for 1 min CHoCH. We prefer these zones to tap into,
+for entry purposes: - QML, RBS and DB.
+After 1 min CHoCH is detected, we look into the zones like earlier. We see if a
+red candle has tapped into any of these 3 zones, most preferably QML, then
+RBS and then DB. After this happens, we search for liquidity sweep. In the
+above diagram, a green candle next to the QML zone tapping red candle
+sweeps the liquidity of this red candle. Hence, we declare this green candle
+as the confirmation candle. Then we do entry in the candle next to this
+confirmation candle by keeping TP 1:3 or 5 min zone and SL 35 pips at most.
+This case is for zone area of any distance i.e. of all distance whether it’s
+less than 60 or more than 60 or more than 100 and so on.
+Step- by- step guide:
+1. First, tap into the zone of 5 mins or 15 mins timeframe.
+2. Wait for CHoCH.
+3. After CHoCH is made, see if any red candle taps into any of the 3 zones:
+QML, RBS or DB (also preferably in the same sequence).
+
+
+PAGE 12
+4. Eg. A red candle tapped into any of these zones, then a green candle
+makes the liquidity sweep of this red candle. This green candle is now
+confirmation candle. Do entry after this confirmation candle by keeping TP
+1:3 and SL 35 pips at most.
+
+Case 9:
+
+This case is also the case of relaxed entry for zone of any area.
+Similar to Case 8, we convert into 1 min timeframe to check and validate
+CHoCH. Since we do not get any liquidity sweep of the red candle that
+tapped into any of the 3 zones QML, RBS and DB, we draw a FIB and
+when a red candle taps into the golden zone of this FIB and the next
+consecutive green sweeps its liquidity thereby breaking its high and
+closing above it, we consider this green candle as the confirmation candle
+and make long after this candle.
+To explain, we narrate as forth. In whichever timeframe we are, we look
+into 1 min CHoCH (Change of Character). Then we see if any red candle
+taps into any of these zones- QML, RBS and DB.  In the diagram above, a
+red candle taps into the QML zone. We wait for liquidity sweep. Its
+immediate candles are unable to sweep its liquidity. We, therefore, draw a
+Fibonacci on the impulsive leg. We now wait for a red candle to tap into
+this FIB’s golden zone. A red candle does that. Its immediate green candle
+
+
+PAGE 13
+sweeps its liquidity, breaks its high and makes closing above it, and,
+hence, this green candle becomes the confirmation candle. At that
+moment we make entry just after this candle and take trade by keeping SL
+35 pips at most and TP ratio 1:3 or 5 min zone.
+Step- by- step guide:
+5. First, tap into the zone of 5 mins or 15 mins timeframe.
+6. Wait for CHoCH.
+7. After CHoCH is made, see if any red candle taps into any of the 3 zones:
+QML, RBS or DB (also preferably in the same sequence).
+8. For example: A red candle tapped into any of these zones, then the latter
+candles are unable to sweep its liquidity. We draw FIB. A red candle taps
+in its golden zone; a green candle makes the liquidity sweep of this red
+candle. This green candle is now confirmation candle. Do entry after this
+confirmation candle by keeping TP 1:3 and SL 35 pips at most.
+
+
+Case 10:
+a. Case 10 (a)
+
+This case is also for zone area of any pips.
+In whichever high timeframe we are into, we shift to the 1- min timeframe.
+We check for CHoCH (Change of Character). After we find a valid CHoCH,
+we see for a red candle to tap into any of the 3 zones- QML, RBS and DB.
+
+
+PAGE 14
+In the diagram above, a red candle taps in this zone. Consecutive green
+candle is not potential to make the liquidity sweep. We wait. Now a red
+sweeps this red. Unfortunately, the latter red not only sweeps but crosses
+beyond the zone. Now this is called the liquidity grab. Liquidity grab means
+having the body higher than the wick of its previous candle. Despite of the
+fact that a sweep was made, now the sweep is deemed to be invalid as it
+crosses the zone and makes its closing outside this zone. The body of the
+latter red is below the wick of the previous red. In this case of liquidity
+grab, we do not trade.
+
+b. Case 10 (b)
+
+
+
+This is also applicable to all zones with area of any.
+Same like in Case 10 (a), everything stays the same except the fact
+that despite the thing that the red liquidity sweeping candle sweeping
+its prior red and closing beyond its tapping zone will have immediate
+green candle that will give closing above this red and break its high
+thereby making the previous deemed invalid candle valid now. This
+means this green candle will make the liquidity sweep of this red
+candle valid even though this red closed outside the zone.
+Previously, this didn’t happen so we refused to trade. But now our
+confirmation candle is turned on so we trade after this confirmation
+candle.
+
+
+
+PAGE 15
+Case 11:
+Case 11 (a):
+This case is likewise applicable to all the zones having area of any
+pips.
+In the diagram above, we have shifted to 1 min timeframe for CHoCH
+confirmation. After a valid CHoCH is confirmed, we look into the zones
+where a red candle taps in. The preferred zones are RBS, QML and
+DB as stated earlier.
+Here, in the above illustration, a red candle taps into the QML zone and
+another red candle sweeps its liquidity but closes outside the zone
+thereby making it invalid. However, a consecutive green candle again
+sweeps the liquidity of the latter henceforth confirming the trade.
+Therefore, we now take long in the candle next to this green
+confirmation candle.
+
+Case 11 (b):
+
+
+PAGE 16
+Same like Case 11 (a), this is applicable to zones of any area.
+Everything remains same sequence as Case 11 (a) except the fact that
+here the confirmation candle does not again sweep liquidity of its
+previous red candle that had swept liquidity of the red candle that had
+formerly tapped into the zone. Rather it fulfills the 2 conditions that
+were: i) to close above its immediate former red candle, and ii) to make
+closing above its immediate former red candle. Since these 2
+conditions are met, the red candle that swept liquidity crossing the
+zone which would rather have been a rejection to trade now is a full go-
+to- go trade signal being cent percent valid sweep now.
+
+STEP- BY- STEP GUIDE TO LONG
+ KEEP SL:TP AS 1:3 IN RELAXED ENTRY AND 1:2 TO 1:1 AS
+PER CONDITIONS IN AGGRESSIVE ENTRY
+ KEEP SL 35 PIPS AT MOST
+ NORMALLY SL IS KEPT 2-3 PIPS BELOW THE LIQUIDITY
+SWEEPING CANDLE
+ AFTER TAKING LONG ALWAYS MARK RISK FREE ZONE AS
+1:1
+ WE CAN ALSO TRADE IN 5 MIN ZONE IN ALL CASES
+ ALWAYS TRADE IN TREND NOT CONTRA TREND
+ NO PANIC TRADING; NO REVENGE TRADING
+
+
+PAGE 17
+____________*____________Thank
+you_______________*______________
+Summary of Buyers’ Side:
+
+Cases
+
+C1
+C2
+C3
+C4
+C5
+C6
+C7
+C8
+C9
+C10
+C11
+Area
+<60
+≥60
+≥60
+≥60
+≥60
+≥100
+≥60
+ANY
+ANY
+ANY
+ANY
+Type of
+entry
+Aggressive
+Aggressive
+Aggressive
+Aggressive
+Aggressive
+Aggressive
+Aggressive
+Relaxed
+Relaxed
+Relaxed
+Relaxedm
+Sequence
+Red is swept
+by green.
+This green
+becomes
+confirmation
+candle.
+FIB drawn;
+a red taps
+into golden
+zone of FIB;
+red is swept
+by green.
+This green
+becomes
+confirmation
+candle.
+FIB drawn;
+a red taps
+into golden
+zone of FIB;
+red is swept
+by green.
+This green
+becomes
+confirmation
+candle. We
+try to
+execute long
+by keeping
+SL max. 35
+pips but it
+will exceed
+that. We
+draw FIB
+again
+(normal or
+on impulsive
+leg). A red
+taps into its
+golden area
+and is swept
+and
+confirmed
+by a green
+next to it.
+FIB drawn;
+a red taps
+into its
+golden zone;
+red is swept
+by red; to
+confirm
+validity of
+this sweep a
+green next to
+the latter
+breaks its
+high and
+gives closing
+above it.
+This green
+becomes
+confirmation
+candle.
+FIB drawn;
+a red taps
+into its
+golden zone;
+red is swept
+by red;
+green candle
+next to latter
+red doesn’t
+fulfil 2
+conditions of
+breaking its
+high and
+closing
+above it but
+fulfills an
+alternative
+powerful
+condition. It
+sweeps this
+latter red.
+This green
+becomes
+confirmation
+candle.
+Zone area is
+big. FIB is
+drawn. 70-
+90% zone
+area of FIB
+is marked. A
+red taps into
+this 70-90%.
+Red is swept
+by red;
+consecutive
+green fulfills
+all 3
+conditions:
+closing
+above latter
+red,
+breaking its
+high and
+sweeping its
+liquidity.
+This green is
+confirmation
+candle.
+Upper wick
+of green
+confirmation
+candle is
+more than 2
+times of its
+own lower
+wick; we do
+not trade.
+Shift to 1-
+min
+timeframe.
+Get a valid
+CHoCH. A
+red taps into
+any of these
+zones- QML,
+RBS or DB.
+Consecutive
+green
+sweeps its
+liquidity,
+breaks its
+high and
+gives closing
+above it.
+This green
+becomes
+confirmation
+candle.
+Shift to 1-
+min
+timeframe.
+Get a valid
+CHoCH. A
+red taps into
+any of these
+zones- QML,
+RBS or DB.
+A red taps
+in.
+Consecutive
+candles
+can’t sweep
+its liquidity.
+Draw FIB.
+A red taps
+into its
+golden zone.
+A green
+sweeps this
+red, breaks
+its high and
+closes above
+it. This
+green
+becomes
+confirmation
+candle.
+10 (a)
+Shift to 1-
+min
+timeframe.
+Get a valid
+CHoCH. A
+red taps
+into any of
+these
+zones-
+QML, RBS
+or DB. A
+red taps in.
+This red is
+swept by
+red but
+closes
+outside
+zone.
+Latter red
+becomes
+invalid.
+The closing
+is outside
+zone and
+the latter
+red has its
+body lower
+than the
+wick of the
+red whose
+liquidity it
+was
+sweeping.
+This is
+liquidity
+grab. We
+don’t
+trade.
+
+10 (b)
+Latter red
+is made
+valid by its
+consecutive
+green as it
+closes
+above it
+and breaks
+its
+liquidity.
+11 (a)
+Same as
+Case 10
+but in this
+the
+consecutive
+green does
+not fulfil
+both the
+conditions
+of
+breaking
+high and
+closing
+above the
+latter red.
+It fulfils an
+alternative
+of
+sweeping
+again the
+latter red.
+
+
+
+*Swept/ sweeps/ sweep means its liquidity is swept
+*Long entry is made in the candle next/ after the confirmation candle
+*In all aggressive entry cases except in Case 1, we draw FIB as zone area ≥ 60 pips. No FIB needed for zone area < 60 pips.
+*Cases 1-7 has the entries based on confirmation candle only and so they are aggressive in nature but Cases 8-11 are based on CHoCH entries and are more confirmed, strong,
+certain and relaxed in nature as the trader can also similarly be relaxed and certain.
+*Trend based long entries should be made; contra- trend entries should be avoided as long is feasible most to be taken on the impulsive leg, otherwise, there is high chance to hit
+the SL and incur loss.
+
+B. SELLERS’ SIDE
+
+
+PAGE 18
+
+
+Here, we shall discuss the cases in which shorts are eligible. In the diagrams
+above, it is vivid that the Trade Zone marked means the valid short zone
+which is in conjunct with the trend. However, trading i.e. taking short in the
+“No Trade Zone” signifies the Contra- trend and is strongly not recommended
+as it gives the trader high probability of hitting the SL (Stop Loss) soon and
+hence incurring loss.
+
+We make short usually with strong confirmation when we are on the
+retracement leg unlike long which was feasible most to be taken in the
+impulsive leg.
+
+
+Case 1:
+
+
+PAGE 19
+
+Basically, this case is applicable to the zones having area < 60 pips.
+A green candle taps into the zone. Consecutive red candle sweeps the
+liquidity of this green candle. Hence, this red candle is the confirmation
+candle. We now make short entry in the candle next to it by taking SL 35 pips
+at most and the risk reward ratio 1:4 or 5 min zone.
+In summary, in the zone area less than 60 pips, there are directly 2 candles to
+look at. A green candle taps into the zone and then a following red candle will
+sweep its liquidity which will be the confirmation candle. We trade in the
+candle next to this confirmation candle by taking TP 1:4 or 5 min zone and SL
+35 pips at most.
+
+Step- by- step guide:
+ We measure the zone area. The area is < 60 pips.
+ We shift to 1- min timeframe for checking confirmation.
+ A green candle taps into the zone.
+ A red candle sweeps the liquidity of this green candle.
+ This red candle is the confirmation candle.
+ We take trade in the candle following this red confirmation candle by
+keeping SL 35 pips at most and TP 1:4 or min zone.
+
+Case 2:
+
+
+PAGE 20
+
+This case is for zone area ≥ 60 pips.
+Since zone area is not less than 60, we draw FIB. In all cases except for Case
+1, we draw Fibonacci. We wait for a green candle to tap into the golden zone
+of this FIB. A green candle taps in. Its liquidity is swept by a following red
+candle. This red candle is now the confirmation candle. We take trade and
+make short entry in the candle next to this confirmation candle by keeping SL
+35 pips at most and TP 1:4.
+As simple as it is, a green taps, a red sweeps its liquidity. This red is
+confirmation candle. We make short in the candle next to this confirmation
+candle by keeping TP 1:4 or 5 min zone and SL 35 pips at most.
+
+Case 3:
+
+This case is for zone area ≥ 60 pips.
+Since the zone area is bigger, we draw a FIB. Now we shift to the 1- min
+timeframe to check in the confirmations. A green candle taps into the golden
+
+
+PAGE 21
+zone of this FIB. This green candle’s liquidity is swept and followed by a red
+candle, hence giving entry confirmation.
+In practical day- to- day chores, a trader may be busy or distracted in some
+stuffs due to which he/ she may not take the trade on time. Hence, traders
+can now draw a FIB again on the retracement leg and wait again for a green
+candle to tap into it. When a green candle taps into this second FIB’s golden
+zone and is followed by a red candle which will sweep its liquidity, we confirm
+the latter as confirmation candle. Therefore, we take trade in the candle next
+to this red candle by keeping SL 35 pips at most and TP 1:4 or 5 min zone.
+
+
+
+Case 4:
+
+
+This case is for zone area ≥ 60 pips.
+We draw a FIB. We then shift to the 1- min timeframe. A green candle taps
+into the golden zone of the FIB. Its liquidity could not be swept as the
+following red candle is an inside candle. In simple sense, this red candle is
+unable to sweep liquidity of this green candle as for liquidity sweep the high of
+the particular candle must be broken by the liquidity sweeping candle which
+means the latter’s high must be higher. We wait. Now, a green candle is
+successful to sweep its liquidity. The high of previous green is broken by the
+latter green. A following red candle to this green candle, confirms its validity by
+breaking the low of this green and giving closing below it. This case is just
+reverse of the Buyers’ side as we had discussed earlier. In long, the 2
+conditions were to break the high and give closing above the previous
+whereas in short, the 2 conditions are to break the low and give closing below
+the previous.
+
+
+PAGE 22
+Basically, in this case, green is swept by green and a following red candle to
+this green gives confirmation thereby the trader making short entry in the
+candle next to this red confirmation candle.
+
+Case 5:
+
+Similarly, in this case also, the zone area ≥ 60 pips. We draw a FIB. We shift
+to 1- min timeframe. A green candle taps into the golden zone of this FIB.
+Consecutive red candle is unable to sweep its liquidity. We wait. The waiting
+range must not exceed 50-60 pips. Now, finally, a green candle taps into the
+golden zone, again. To be precise, green is swept by same color (green) so
+we need confirmation of red. The confirmation candle red which is next to the
+latter green must fulfil the 2 conditions stated earlier: -
+1) It should break the low of its immediate previous candle
+2) It should give closing below its immediate previous candle
+Both these conditions remain unfulfilled but 1 new alternative condition is
+fulfilled. This latter green is again swept by a red. Hence, green sweeps green
+and is again swept by red, hence confirmed for entry. We confirm the validity
+of this liquidity sweep by green with the help of red’s sweep and we call this
+red candle as the confirmation candle. We make short entry next to this red
+confirmation candle by keeping SL 35 pips at most and TP 1:4 or 5 min zone.
+
+Case 6:
+
+
+PAGE 23
+
+In this case, the zone area ≥ 100 pips which is huge actually. Hence, drawing
+only a Fibonacci will not help us. We will draw a FIB which is true. In addition
+to this, we will mark the 70-90% area inside this FIB. We now shift to the 1-
+min timeframe to check in confirmations. A green candle taps into the golden
+zone (p.s. it is always best to tap inside the 70-90% zone by any or all the
+candles involved i.e. by tapping candle, sweeping candle, confirmation candle
+and/or entry candle). This green candle’s liquidity is swept by another green
+candle. When swept by same color candle (green), now, we will want a
+consecutive red candle to confirm this sweep. An immediate red candle taps
+into this 70-90% zone alongside sweeping the liquidity of this latter green
+candle, hence confirming its validity. We make entry in the candle next to this
+red confirmation candle by keeping stop loss 35 pips at most and take profit
+level 1:4 or 5 min TJL2.
+
+Case 7:
+
+Case 7 (a):
+
+
+This case is applicable to zones with area ≥ 60 pips.
+
+
+PAGE 24
+ Being more than 60 pips in size, we draw a Fibonacci, which is basic to all
+cases except for Case 1. We shift to the 1- min timeframe. A green candle
+taps in the golden zone of this FIB. A green candle sweeps this green candle.
+Now we check for confirmation by analyzing the immediate consecutive red
+candle next to this latter green candle. This red candle, in turn, sweeps the
+liquidity of this latter green candle, which would have confirmed our entry. But
+the lower wick of this candle is more than twice the times of its upper wick.
+Hence, we reject this confirmation candle to be the confirmation candle. We
+declare this case as the “no trade” case. We do not trade as we have no valid
+confirmation.
+
+Case 7 (b):
+
+
+This case is also applicable to the zones having area ≥ 60 pips. Same way
+we draw a Fibonacci as the area is not less than 60 pips. We shift to lower
+timeframe i.e. the 1- min timeframe. We now look for confirmation of the case.
+We wait for a green candle to tap into the golden zone of this FIB. A green
+does that. Another green sweeps the liquidity of this green. A red next to this
+green sweeps this latter green’s liquidity but its lower wick’s length is more
+than 2 times its upper wick. In just previous case, everything was same till this
+sequence. We had rejected the validity of confirmation. But here we accept
+the trade because this red candle that should have been rejected is further
+again swept by another red candle. This lattermost red candle is now the
+confirmation candle and we take the short entry in the candle next to this red
+confirmation candle by keeping SL 35 pips at most and TP 1:4 or TJL2.
+
+Case 8:
+
+
+PAGE 25
+
+
+This case is applicable to any zone area.
+Earlier, all cases were the cases of aggressive entries based on confirmation
+candles. Now from Case 8 we will be dealing with the relaxed entries based
+on Change of Character (CHoCH). Relaxed entries are best preferred by the
+beginners and hookers.
+In whichever higher timeframe we are into, we shift to the 1- min timeframe.
+We look for CHoCH confirmation. After valid CHoCH is confirmed, we look
+into if any active candle has tapped into any of the following zones namely-
+QML, SBR and DT.
+A green candle has tapped into the SBR zone. Another green candle’s is
+formed which has body above the wick of this previous green candle. This is
+called liquidity grab. Hence, now the 2nd green candle has grabbed the
+liquidity of the 1st green candle and has its high outside the zone. The liquidity
+of this 2nd green candle is swept by a complementary consecutive red candle
+which also has its high outside the zone, hence confirming the liquidity sweep.
+This means that a green candle taps into the zone. Consecutive green candle
+is formed that grabs the liquidity of this candle. Then a red candle sweeps the
+liquidity of this liquidity grabbing green candle. Both liquidity grabbing candle
+and the red candle next to it which sweeps its liquidity have their highs outside
+the zone. This red candle confirms the liquidity sweep and hence is the
+confirmation candle. Even if it had not swept the liquidity of the green but had
+given its low lower than the low of green and its closing below the low of
+green then it would have been deemed as the confirmation candle. We take
+short entry in the candle next to this red confirmation candle by keeping SL 35
+pips at most and TP 1:4 or 5 min TJL2.
+Case 9:
+
+
+PAGE 26
+
+Case 9 (a):
+
+This is also the case of relaxed entry for zone area of any.
+We shift to the 1- min timeframe and wait for a CHoCH confirmation. After a
+valid CHoCH is formed and confirmed, we see if any active candle has tapped
+into any of the3 zones- QML, SBR and DT. In the given diagram, a green
+candle has tapped into the SBR zone. Another immediate green candle has
+also formed which has grabbed the liquidity of this former green candle that
+had tapped into the zone.  The liquidity of this latter green is successfully
+swept by a consecutive red candle but it has not only made liquidity sweep
+but also has made a liquidity grab. In this liquidity grab, we do not trade. In
+liquidity grab the liquidity grabbing candle has its body above the wick of its
+previous candle.
+
+Case 9 (b):
+
+
+PAGE 27
+
+This case is also a case of relaxed entry for zone areas of any.
+Here, we shift to 1- min timeframe, check for valid CHoCH and wait for active
+candles to tap into any of the 3 zones- QML, SBR and DT. As waited, a green
+candle taps into the SBR. It only taps but an immediate green candle is
+formed that grabs the liquidity of this former green candle. The red candle
+next to this latter green is neither able to sweep its liquidity nor able to break
+its low and give closing below it, hence, not giving confirmation. Finally,
+another green candle sweeps the liquidity of this liquidity grabbing candle.
+Since green is swept by green, we need a red confirmation candle
+immediately after the latter green. Likewise, a red is also similarly formed next
+to the latter green which breaks its low and gives closing below it, henceforth
+proclaiming it to be the confirmation candle. We take short in the candle next
+to this red confirmation candle by keeping SL 35 pips at most and TP 1:4 or 5
+min TJL2.
+
+Case 10:
+
+Case 10 (a):
+
+
+PAGE 28
+
+This is also a case of relaxed entry for zone area of any.
+We shift to the 1- min timeframe as in previous cases. We look for CHoCH
+confirmation. We get valid CHoCH. We search if any candle has tapped into
+any of the 3 zones recently, namely, QML, SBR and DT.
+A green candle taps into the SBR zone, in the above illustration. Another
+green candle is formed next to it that grabs its liquidity but closes outside the
+zone. No any other candle is able to sweep the liquidity of this green candle,
+hence there is no any confirmation. Thus, we do not trade.
+
+Case 10 (b):
+
+This is also a case of relaxed entry for zone area of any.
+
+
+PAGE 29
+We shift to the 1- min timeframe as in previous cases. We look for CHoCH
+confirmation. We get valid CHoCH. We search if any candle has tapped into
+any of the 3 zones recently, namely, QML, SBR and DT.
+In the above diagram, a green candle taps into the SBR zone. Another green
+next to it grabs its liquidity and has its closing outside the zone. Had it no any
+other candles to sweep its liquidity, have not it had gained trade confirmation.
+This means, although we rejected such candle in previous case as it closes
+outside the zone, now, its liquidity is swept by another green candle outside
+the zone. Since green is swept by green, an immediate red gives confirmation
+which either again sweeps this latter green or will break its low and give
+closing below it. We have here the red confirmation candle as it breaks the
+low of the latter green candle and gives closing below it. We, therefore, take
+short in the candle after the confirmation candle by keeping SL 35 pips at
+most and TP 1:4 or 5- min TJL2.

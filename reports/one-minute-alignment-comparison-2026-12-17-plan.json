@@ -1,0 +1,15 @@
+{
+  "createdUTC": "2026-12-17T17:55:36.594Z",
+  "riskPerTradeUSD": 50,
+  "modes": {
+    "aligned": "M1, M5 and M15 structure trend all match trade direction.",
+    "m1_only": "M1 trend matches trade; M5 and M15 are free to agree or disagree.",
+    "unrestricted": "No requirement for the three overall structure trends to agree; retain the direction-matching M1 fib-zone setup.",
+    "conflicting_only": "Only setups failing the original all-three alignment condition; includes M1 or higher-timeframe conflicts."
+  },
+  "preserved": "Existing M1 native fib50 touch/zone overlap, proper candle body >=60%, Nepal entry hours, next-open entry, original SL and stop reference, half at 1R, 80% of remaining at 3R, final opposing M5 zone at least 1R away.",
+  "target": "If nearest entry-time opposing M5 zone is below 1R, use nearest valid opposing zone at least 1R away. Skip if none. Reconstruct last 1500 M5 closed bars at entry with existing analyzer.",
+  "selection": "Independent one-position/one-fib-source portfolio per mode and OHLC path. Removing entries changes later opportunities; do not subtract aggregate results.",
+  "interpretation": "m1_only isolates removing higher-timeframe agreement while retaining M1 trend. unrestricted also allows a zone entry against current overall M1 trend. conflicting_only is a separate portfolio, not the incremental return of adding those trades.",
+  "limitations": "Exploratory on already inspected original and newer cohorts, initialized separately. Same OHLC replay, approximate FVG/OB SL, 3-pip buffer, gap censoring and fractional sizing assumptions. Costs are sensitivity assumptions, not measured execution. No trading code or live configuration changed."
+}

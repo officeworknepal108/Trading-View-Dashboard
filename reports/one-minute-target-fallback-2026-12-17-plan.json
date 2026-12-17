@@ -1,0 +1,14 @@
+{
+  "createdUTC": "2026-12-17T17:03:54.732Z",
+  "initialRiskUSD": 50,
+  "policies": {
+    "baseline": "Nearest opposing M5 zone, unchanged.",
+    "fixed3R": "Only when nearest opposing M5 target is below 1R, replace final target with 3R. Otherwise keep original target.",
+    "nextZone": "Only when nearest opposing M5 target is below 1R, select the nearest entry-time opposing M5 zone at least 1R away. Skip if none exists."
+  },
+  "preserved": "All-three alignment, body>=60%, existing Nepal entry hours, next-open entry, original SL, half closed at 1R and 80% of remaining at 3R. Fixed 3R final exit therefore pays 2R total with these partials, not 3R.",
+  "cutoff": "Reconstruct M5 from last 1500 bars fully closed at entry time. Use all active valid opposing types; retain original confirmation mapping M5->M15. Never use later zones.",
+  "portfolio": "Reschedule all eligible saved candidates per policy/path, one position and one fib-source entry. Longer holding can block later entries. No entry outside trading hours; no forced session-end exit.",
+  "evaluation": "Report all policies on original and newer cohorts. Both periods already inspected; exploratory comparison, no untouched holdout or policy selection from this run.",
+  "limits": "Same bid-OHLC two-path replay, approximate SL/OB, fractional volume, gap censoring, static target and assumed costs as original. Ignoring a nearby zone as TP does not remove its price-rejection risk."
+}

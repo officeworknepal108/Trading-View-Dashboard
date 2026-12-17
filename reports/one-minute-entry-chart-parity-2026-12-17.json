@@ -1,0 +1,14 @@
+[
+  {
+    "cohort": "original",
+    "trades": 16,
+    "netUSD": 356.5471325066324,
+    "seconds": 110.23238409999999
+  },
+  {
+    "cohort": "newer",
+    "trades": 12,
+    "netUSD": 58.21004194092687,
+    "seconds": 42.096823199999996
+  }
+]

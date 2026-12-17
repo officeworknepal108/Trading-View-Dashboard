@@ -1,0 +1,250 @@
+{
+  "checks": "passed",
+  "monthlyAndCsvReconciled": true,
+  "accounting": [
+    {
+      "cohort": "original",
+      "mode": "baseline",
+      "path": "hl",
+      "closed": 16,
+      "netUSD": 356.5471325066324
+    },
+    {
+      "cohort": "original",
+      "mode": "baseline",
+      "path": "lh",
+      "closed": 16,
+      "netUSD": 356.5471325066324
+    },
+    {
+      "cohort": "original",
+      "mode": "exact",
+      "path": "hl",
+      "closed": 7,
+      "netUSD": 319.52096001838635
+    },
+    {
+      "cohort": "original",
+      "mode": "exact",
+      "path": "lh",
+      "closed": 7,
+      "netUSD": 319.52096001838635
+    },
+    {
+      "cohort": "original",
+      "mode": "external_family",
+      "path": "hl",
+      "closed": 7,
+      "netUSD": 319.52096001838635
+    },
+    {
+      "cohort": "original",
+      "mode": "external_family",
+      "path": "lh",
+      "closed": 7,
+      "netUSD": 319.52096001838635
+    },
+    {
+      "cohort": "original",
+      "mode": "family_internal",
+      "path": "hl",
+      "closed": 8,
+      "netUSD": 319.52096001838635
+    },
+    {
+      "cohort": "original",
+      "mode": "family_internal",
+      "path": "lh",
+      "closed": 8,
+      "netUSD": 319.52096001838635
+    },
+    {
+      "cohort": "newer",
+      "mode": "baseline",
+      "path": "hl",
+      "closed": 12,
+      "netUSD": 58.21004194092687
+    },
+    {
+      "cohort": "newer",
+      "mode": "baseline",
+      "path": "lh",
+      "closed": 12,
+      "netUSD": 58.21004194092687
+    },
+    {
+      "cohort": "newer",
+      "mode": "exact",
+      "path": "hl",
+      "closed": 4,
+      "netUSD": 97.07745309160632
+    },
+    {
+      "cohort": "newer",
+      "mode": "exact",
+      "path": "lh",
+      "closed": 4,
+      "netUSD": 97.07745309160632
+    },
+    {
+      "cohort": "newer",
+      "mode": "external_family",
+      "path": "hl",
+      "closed": 5,
+      "netUSD": 152.79241521281767
+    },
+    {
+      "cohort": "newer",
+      "mode": "external_family",
+      "path": "lh",
+      "closed": 5,
+      "netUSD": 152.79241521281767
+    },
+    {
+      "cohort": "newer",
+      "mode": "family_internal",
+      "path": "hl",
+      "closed": 7,
+      "netUSD": 182.79241521281767
+    },
+    {
+      "cohort": "newer",
+      "mode": "family_internal",
+      "path": "lh",
+      "closed": 7,
+      "netUSD": 182.79241521281767
+    }
+  ],
+  "combinedSeparateCohortSums": {
+    "baseline": {
+      "hl": {
+        "closed": 28,
+        "wins": 13,
+        "losses": 11,
+        "flat": 4,
+        "TP": 10,
+        "partialProfit": 3,
+        "profitUSD": 964.7571744475592,
+        "lossUSD": -550.0,
+        "netUSD": 414.7571744475593,
+        "cost020USD": 354.5723653401113,
+        "cost050USD": 264.2951516789393,
+        "unresolved": 0,
+        "winPercent": 46.42857142857143
+      },
+      "lh": {
+        "closed": 28,
+        "wins": 13,
+        "losses": 11,
+        "flat": 4,
+        "TP": 10,
+        "partialProfit": 3,
+        "profitUSD": 964.7571744475592,
+        "lossUSD": -550.0,
+        "netUSD": 414.7571744475593,
+        "cost020USD": 354.5723653401113,
+        "cost050USD": 264.2951516789393,
+        "unresolved": 0,
+        "winPercent": 46.42857142857143
+      }
+    },
+    "exact": {
+      "hl": {
+        "closed": 11,
+        "wins": 6,
+        "losses": 2,
+        "flat": 3,
+        "TP": 5,
+        "partialProfit": 1,
+        "profitUSD": 516.5984131099926,
+        "lossUSD": -100.0,
+        "netUSD": 416.59841310999263,
+        "cost020USD": 393.66617657765386,
+        "cost050USD": 359.2678217791456,
+        "unresolved": 0,
+        "winPercent": 54.54545454545455
+      },
+      "lh": {
+        "closed": 11,
+        "wins": 6,
+        "losses": 2,
+        "flat": 3,
+        "TP": 5,
+        "partialProfit": 1,
+        "profitUSD": 516.5984131099926,
+        "lossUSD": -100.0,
+        "netUSD": 416.59841310999263,
+        "cost020USD": 393.66617657765386,
+        "cost050USD": 359.2678217791456,
+        "unresolved": 0,
+        "winPercent": 54.54545454545455
+      }
+    },
+    "external_family": {
+      "hl": {
+        "closed": 12,
+        "wins": 7,
+        "losses": 2,
+        "flat": 3,
+        "TP": 6,
+        "partialProfit": 1,
+        "profitUSD": 572.313375231204,
+        "lossUSD": -100.0,
+        "netUSD": 472.313375231204,
+        "cost020USD": 447.48719930492587,
+        "cost050USD": 410.24793541550866,
+        "unresolved": 0,
+        "winPercent": 58.333333333333336
+      },
+      "lh": {
+        "closed": 12,
+        "wins": 7,
+        "losses": 2,
+        "flat": 3,
+        "TP": 6,
+        "partialProfit": 1,
+        "profitUSD": 572.313375231204,
+        "lossUSD": -100.0,
+        "netUSD": 472.313375231204,
+        "cost020USD": 447.48719930492587,
+        "cost050USD": 410.24793541550866,
+        "unresolved": 0,
+        "winPercent": 58.333333333333336
+      }
+    },
+    "family_internal": {
+      "hl": {
+        "closed": 15,
+        "wins": 8,
+        "losses": 3,
+        "flat": 4,
+        "TP": 6,
+        "partialProfit": 2,
+        "profitUSD": 652.313375231204,
+        "lossUSD": -150.0,
+        "netUSD": 502.313375231204,
+        "cost020USD": 470.8357913985799,
+        "cost050USD": 423.6194156496437,
+        "unresolved": 0,
+        "winPercent": 53.333333333333336
+      },
+      "lh": {
+        "closed": 15,
+        "wins": 8,
+        "losses": 3,
+        "flat": 4,
+        "TP": 6,
+        "partialProfit": 2,
+        "profitUSD": 652.313375231204,
+        "lossUSD": -150.0,
+        "netUSD": 502.313375231204,
+        "cost020USD": 470.8357913985799,
+        "cost050USD": 423.6194156496437,
+        "unresolved": 0,
+        "winPercent": 53.333333333333336
+      }
+    }
+  },
+  "typecheck": "passed",
+  "lockCheck": "Flags prior authorized dashboard edits left uncommitted and relocked; no protected source changed in this study. All scopes remain locked."
+}

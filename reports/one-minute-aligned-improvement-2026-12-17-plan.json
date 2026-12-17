@@ -1,0 +1,139 @@
+{
+  "createdUTC": "2026-12-17T16:34:52.912129+00:00",
+  "scope": "Existing M1/M5/M15 aligned signals only. Entry-time filters only; unchanged entries, SL, partial exits and nearest all-type opposing M5 target.",
+  "source": "one-minute-entry-study-2026-12-17.json",
+  "sourceSHA256": "d9020cbd9d6dff461d85cca568df14e3c954dedb4a90b99ce12a4f6db9d30ae7",
+  "priceSHA256": "6ea58b3a9ecc261be13624cb175c63f8e61f007f1445095c40eee460fdfa2df1",
+  "development": "October entries whose final exit was known before 2026-11-01 UTC.",
+  "laterCheck": "November entries, through saved history end. Previously inspected period, not untouched out-of-sample.",
+  "selection": "Maximize the worse of HL/LH October net R after 0.20 price-unit cost. At least max(8, ceil(50% of baseline October closed trades)) closed trades in both paths. Baseline is eligible; no replacement unless selected rule beats baseline in October.",
+  "ties": "Prefer baseline, then fewer conditions, then earlier listed rule.",
+  "deploymentDecision": "Selected rule must improve November 0.20-cost net R versus baseline, have positive November 0.50-cost net R, and not worsen November 0.20-cost closed-trade drawdown. Otherwise label improvement unconfirmed; do not reselect from November.",
+  "sweep": "Current or previous closed M1 candle strictly sweeps its preceding candle low for BUY, high for SELL. This is a local wick-sweep proxy, not proof of major liquidity removal.",
+  "features": "Confirmation body/range and directional wick/range from closed signal candle. Equal levels and SL type use original entry-time tags.",
+  "censoring": "Same unresolved history-gap trades and one-position/one-fib-pivot rule as original. Censored gap ends a research segment; not a claim a broker position disappeared.",
+  "multiplicity": 17,
+  "rules": [
+    {
+      "id": "baseline",
+      "label": "Original aligned entries",
+      "conditions": {}
+    },
+    {
+      "id": "room05",
+      "label": "5M target at least 0.5R away",
+      "conditions": {
+        "room": 0.5
+      }
+    },
+    {
+      "id": "room1",
+      "label": "5M target at least 1R away",
+      "conditions": {
+        "room": 1
+      }
+    },
+    {
+      "id": "room15",
+      "label": "5M target at least 1.5R away",
+      "conditions": {
+        "room": 1.5
+      }
+    },
+    {
+      "id": "room2",
+      "label": "5M target at least 2R away",
+      "conditions": {
+        "room": 2
+      }
+    },
+    {
+      "id": "room3",
+      "label": "5M target at least 3R away",
+      "conditions": {
+        "room": 3
+      }
+    },
+    {
+      "id": "sweep",
+      "label": "Require current/prior candle sweep",
+      "conditions": {
+        "sweep": true
+      }
+    },
+    {
+      "id": "body50",
+      "label": "Confirmation body at least 50% of range",
+      "conditions": {
+        "body": 0.5
+      }
+    },
+    {
+      "id": "body60",
+      "label": "Confirmation body at least 60% of range",
+      "conditions": {
+        "body": 0.6
+      }
+    },
+    {
+      "id": "close25",
+      "label": "Confirmation close in directional outer 25%",
+      "conditions": {
+        "close": 0.25
+      }
+    },
+    {
+      "id": "equal",
+      "label": "Require equal-high/low SL reference",
+      "conditions": {
+        "equal": true
+      }
+    },
+    {
+      "id": "zone_stop",
+      "label": "Require FVG or order-block-proxy SL reference",
+      "conditions": {
+        "zone_stop": true
+      }
+    },
+    {
+      "id": "engulf",
+      "label": "Engulfing confirmation only (comparison)",
+      "conditions": {
+        "engulf": true
+      }
+    },
+    {
+      "id": "room1_sweep",
+      "label": "At least 1R room + sweep",
+      "conditions": {
+        "room": 1,
+        "sweep": true
+      }
+    },
+    {
+      "id": "room1_body50",
+      "label": "At least 1R room + body at least 50%",
+      "conditions": {
+        "room": 1,
+        "body": 0.5
+      }
+    },
+    {
+      "id": "room1_equal",
+      "label": "At least 1R room + equal-high/low SL reference",
+      "conditions": {
+        "room": 1,
+        "equal": true
+      }
+    },
+    {
+      "id": "room1_zone_stop",
+      "label": "At least 1R room + FVG/order-block-proxy SL",
+      "conditions": {
+        "room": 1,
+        "zone_stop": true
+      }
+    }
+  ]
+}
