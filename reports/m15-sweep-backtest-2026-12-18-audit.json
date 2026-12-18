@@ -1,0 +1,289 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 262,
+  "independentChecks": "Source hash; entry/confirmation chronology; initial/changed SL; session; confirmed swing; 60-pip move; one position and one zone entry; independent closed P/L and assumed cost arithmetic.",
+  "amountsByOutcome": {
+    "HL": {
+      "PARTIAL THEN SL": -44.422182575400655,
+      "FULL SL": -2150,
+      "M5 TP": 1456.746815998068,
+      "3R TP": 509.5753344982109
+    },
+    "LH": {
+      "PARTIAL THEN SL": -44.422182575400655,
+      "FULL SL": -2150,
+      "M5 TP": 1456.746815998068,
+      "3R TP": 509.5753344982109
+    }
+  },
+  "monthly": {
+    "2026-09": {
+      "entries": 18,
+      "closed": 18,
+      "unresolved": 0,
+      "counts": {
+        "PARTIAL THEN SL": 4,
+        "FULL SL": 8,
+        "M5 TP": 5,
+        "3R TP": 1
+      },
+      "TP": 6,
+      "fullSL": 8,
+      "partialThenSL": 4,
+      "gross": {
+        "wins": 6,
+        "losses": 12,
+        "flat": 0,
+        "winPercent": 33.33333333333333,
+        "profitUSD": 278.5534927296301,
+        "lossUSD": -404.25752411059193,
+        "netUSD": -125.70403138096185,
+        "maxDrawdownUSD": 253.10545037787236
+      },
+      "cost020": {
+        "wins": 6,
+        "losses": 12,
+        "flat": 0,
+        "winPercent": 33.33333333333333,
+        "profitUSD": 270.20696533472506,
+        "lossUSD": -420.0489506175969,
+        "netUSD": -149.84198528287183,
+        "maxDrawdownUSD": 263.4777433146961
+      },
+      "cost050": {
+        "wins": 6,
+        "losses": 12,
+        "flat": 0,
+        "winPercent": 33.33333333333333,
+        "profitUSD": 257.6871742423676,
+        "lossUSD": -443.7360903781044,
+        "netUSD": -186.04891613573687,
+        "maxDrawdownUSD": 279.0361827199318
+      }
+    },
+    "2026-10": {
+      "entries": 45,
+      "closed": 44,
+      "unresolved": 1,
+      "counts": {
+        "PARTIAL THEN SL": 15,
+        "FULL SL": 15,
+        "M5 TP": 13,
+        "HISTORY GAP": 1,
+        "3R TP": 1
+      },
+      "TP": 14,
+      "fullSL": 15,
+      "partialThenSL": 15,
+      "gross": {
+        "wins": 14,
+        "losses": 30,
+        "flat": 0,
+        "winPercent": 31.818181818181817,
+        "profitUSD": 417.938274346295,
+        "lossUSD": -766.9071770526002,
+        "netUSD": -348.9689027063053,
+        "maxDrawdownUSD": 364.00395694964476
+      },
+      "cost020": {
+        "wins": 14,
+        "losses": 30,
+        "flat": 0,
+        "winPercent": 31.818181818181817,
+        "profitUSD": 399.5546861560037,
+        "lossUSD": -810.3909861201818,
+        "netUSD": -410.8362999641781,
+        "maxDrawdownUSD": 422.8885818295012
+      },
+      "cost050": {
+        "wins": 13,
+        "losses": 31,
+        "flat": 0,
+        "winPercent": 29.545454545454547,
+        "profitUSD": 374.0039517578873,
+        "lossUSD": -877.6413476088743,
+        "netUSD": -503.63739585098705,
+        "maxDrawdownUSD": 511.21551914928557
+      }
+    },
+    "2026-11": {
+      "entries": 33,
+      "closed": 33,
+      "unresolved": 0,
+      "counts": {
+        "PARTIAL THEN SL": 13,
+        "M5 TP": 8,
+        "FULL SL": 9,
+        "3R TP": 3
+      },
+      "TP": 11,
+      "fullSL": 9,
+      "partialThenSL": 13,
+      "gross": {
+        "wins": 11,
+        "losses": 22,
+        "flat": 0,
+        "winPercent": 33.33333333333333,
+        "profitUSD": 613.5572914183423,
+        "lossUSD": -463.22938759407634,
+        "netUSD": 150.32790382426572,
+        "maxDrawdownUSD": 152.79223279073898
+      },
+      "cost020": {
+        "wins": 10,
+        "losses": 22,
+        "flat": 1,
+        "winPercent": 30.303030303030305,
+        "profitUSD": 599.7931323537709,
+        "lossUSD": -491.8786892633362,
+        "netUSD": 107.91444309043482,
+        "maxDrawdownUSD": 162.65899024849557
+      },
+      "cost050": {
+        "wins": 9,
+        "losses": 24,
+        "flat": 0,
+        "winPercent": 27.27272727272727,
+        "profitUSD": 581.416999861788,
+        "lossUSD": -537.1227478720997,
+        "netUSD": 44.29425198968839,
+        "maxDrawdownUSD": 177.45912643513043
+      }
+    },
+    "2026-12": {
+      "entries": 35,
+      "closed": 35,
+      "unresolved": 0,
+      "counts": {
+        "PARTIAL THEN SL": 10,
+        "FULL SL": 11,
+        "M5 TP": 13,
+        "3R TP": 1
+      },
+      "TP": 14,
+      "fullSL": 11,
+      "partialThenSL": 10,
+      "gross": {
+        "wins": 14,
+        "losses": 21,
+        "flat": 0,
+        "winPercent": 40,
+        "profitUSD": 656.2730920020118,
+        "lossUSD": -560.0280938181321,
+        "netUSD": 96.24499818387972,
+        "maxDrawdownUSD": 121.42599160703973
+      },
+      "cost020": {
+        "wins": 13,
+        "losses": 22,
+        "flat": 0,
+        "winPercent": 37.142857142857146,
+        "profitUSD": 638.7223838027536,
+        "lossUSD": -589.5052512882379,
+        "netUSD": 49.2171325145156,
+        "maxDrawdownUSD": 138.05314533882532
+      },
+      "cost050": {
+        "wins": 13,
+        "losses": 22,
+        "flat": 0,
+        "winPercent": 37.142857142857146,
+        "profitUSD": 612.5888760609904,
+        "lossUSD": -633.9135420505211,
+        "netUSD": -21.3246659895306,
+        "maxDrawdownUSD": 162.99387593650374
+      }
+    }
+  },
+  "directions": {
+    "BUY": {
+      "entries": 66,
+      "closed": 66,
+      "unresolved": 0,
+      "counts": {
+        "PARTIAL THEN SL": 21,
+        "FULL SL": 20,
+        "M5 TP": 23,
+        "3R TP": 2
+      },
+      "TP": 25,
+      "fullSL": 20,
+      "partialThenSL": 21,
+      "gross": {
+        "wins": 25,
+        "losses": 41,
+        "flat": 0,
+        "winPercent": 37.878787878787875,
+        "profitUSD": 1026.5499946540679,
+        "lossUSD": -1022.1421405552903,
+        "netUSD": 4.407854098777634,
+        "maxDrawdownUSD": 251.26668228488273
+      },
+      "cost020": {
+        "wins": 24,
+        "losses": 42,
+        "flat": 0,
+        "winPercent": 36.36363636363637,
+        "profitUSD": 994.3646045111782,
+        "lossUSD": -1080.1741041288908,
+        "netUSD": -85.809499617712,
+        "maxDrawdownUSD": 289.653358290189
+      },
+      "cost050": {
+        "wins": 22,
+        "losses": 44,
+        "flat": 0,
+        "winPercent": 33.33333333333333,
+        "profitUSD": 948.7881135604498,
+        "lossUSD": -1169.9236437528966,
+        "netUSD": -221.135530192447,
+        "maxDrawdownUSD": 390.7237650599029
+      }
+    },
+    "SELL": {
+      "entries": 65,
+      "closed": 64,
+      "unresolved": 1,
+      "counts": {
+        "FULL SL": 23,
+        "PARTIAL THEN SL": 21,
+        "M5 TP": 16,
+        "HISTORY GAP": 1,
+        "3R TP": 4
+      },
+      "TP": 20,
+      "fullSL": 23,
+      "partialThenSL": 21,
+      "gross": {
+        "wins": 20,
+        "losses": 44,
+        "flat": 0,
+        "winPercent": 31.25,
+        "profitUSD": 939.7721558422113,
+        "lossUSD": -1172.2800420201104,
+        "netUSD": -232.50788617789937,
+        "maxDrawdownUSD": 335.5420627351217
+      },
+      "cost020": {
+        "wins": 19,
+        "losses": 44,
+        "flat": 1,
+        "winPercent": 29.6875,
+        "profitUSD": 913.912563136075,
+        "lossUSD": -1231.6497731604622,
+        "netUSD": -317.73721002438725,
+        "maxDrawdownUSD": 416.3255070388513
+      },
+      "cost050": {
+        "wins": 19,
+        "losses": 45,
+        "flat": 0,
+        "winPercent": 29.6875,
+        "profitUSD": 876.9088883625836,
+        "lossUSD": -1322.4900841567026,
+        "netUSD": -445.5811957941193,
+        "maxDrawdownUSD": 537.5006734944459
+      }
+    }
+  }
+}

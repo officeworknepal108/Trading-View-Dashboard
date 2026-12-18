@@ -1,0 +1,15 @@
+{
+  "frozenUTC": "2026-12-18T06:43:08.027Z",
+  "selected": {
+    "id": "hybrid-depth",
+    "hours": "all",
+    "tests": [
+      "hybrid-depth"
+    ],
+    "cooldown": 300
+  },
+  "eligible": [
+    "hybrid-depth"
+  ],
+  "trainingOnly": true
+}

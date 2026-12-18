@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 8504,
+  "configurations": 28,
+  "newConfigurations": 26,
+  "checks": "Source hash, initial stop/risk/target recalculation, partial fraction and no-partial stop invariance, re-entry chronology, independent P/L/costs/counts and frozen selection.",
+  "conclusion": {
+    "selected": "hold-benchmark",
+    "laterPass": false,
+    "fullPeriodGoals": [],
+    "decision": "Keep benchmarks; no demonstrated chronological improvement on all declared goals."
+  }
+}

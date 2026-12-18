@@ -1,0 +1,48 @@
+{
+  "createdUTC": "2026-12-18T07:35:01.788Z",
+  "definitions": {
+    "baseline": "Both valid candle-sweep cases; all fixed user requirements.",
+    "different": "Different-color sweep only.",
+    "same": "Same-color sweep followed by confirmation only.",
+    "wick10": "Confirmation rejection wick >=10% of full range.",
+    "m5ema": "Last closed M5 close on EMA200 trade side.",
+    "m5structure": "Closed M5 structure trend agrees with trade.",
+    "decliningVolume": "Confirmation tick volume below the swept-reference candle tick volume.",
+    "firstTouch": "First observed M1 zone contact occurs inside the qualifying pattern. Exclude if zone activation predates available M1 history. This is a true price-contact test, not first saved signal.",
+    "clear2R": "Nearest known opposing M5 zone is >=2R away; still hold final target at3R.",
+    "clear3R": "Nearest known opposing M5 zone is >=3R away.",
+    "differentWick": "Different-color sweep plus wick10.",
+    "sameWick": "Same-color sweep plus wick10."
+  },
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "fixedContract": "M15 valid structure zone; native M1 candle sweep (same/different-color cases); 50% partial risk protection; existing Nepal entry sessions; CLOSED H1 market-structure direction; fixed3R final target. No standalone engulfing, no outside-session entries, no sub-3R final TP.",
+  "zone": "Under60pips: zone touch. At least60pips: midpoint or deeper internally. Retain original signal-time active/valid/tradeable zone and60-pip move maximum from confirmed M1 swing.",
+  "confirmation": "Different-color sweep can confirm itself by directional close back inside swept level. Same-color adverse sweep needs later directional close beyond sweep candle opposite wick. Confirmation body>=60% and existing directional-wick strength; next contiguous M1 open.",
+  "h1Direction": "analyzeMarketStructure on last1500 FULLY CLOSED native H1 bars at entry, H1->H4 confirmation mapping, allowSupplyDemand=true. Only bullish BUY/bearish SELL; neutral excluded. No EMA substitution.",
+  "initialSL": "50pips beyond confirmation low BUY/high SELL. Fixed$50 initial risk; fractional size. Initial R remains fixed.",
+  "riskFree": "Retain user-defined half-close at favorable distance equal to entry-to-sweep wick (no trigger buffer), then tighten SL to sweep wick plus3 adverse pips, never widen. Buffer means small residual loss is possible; not exact break-even and not a guaranteed cost-free trade.",
+  "final": "Remaining half targets3R of ORIGINAL initial risk. No M5 early exit. If half at0.3R and remainder at3R, total is1.65R, not3R full-position profit. Final-TP count separate from partial-then-SL.",
+  "sessionsNepal": [
+    {
+      "startMinute": 345,
+      "endMinute": 495,
+      "label": "5:45 AM–8:15 AM"
+    },
+    {
+      "startMinute": 705,
+      "endMinute": 885,
+      "label": "11:45 AM–2:45 PM"
+    },
+    {
+      "startMinute": 1065,
+      "endMinute": 1245,
+      "label": "5:45 PM–8:45 PM"
+    }
+  ],
+  "reentries": "One position globally. Used M15 zone requires at least5minutes after previous exit plus new reference/start candle formed after exit. No stacking, no increased concurrent exposure.",
+  "selection": "Sep18-Oct31 training only. Eligible filters: at least12 closed trades BOTH paths, unresolved<=20% of entries, worst-path cost020 net >baseline, no more FULL SL than baseline, at least75% of baseline closed trade count. Rank worst-path cost020 net then lower drawdown. Freeze before Nov1-Dec17 check. If none, retain baseline.",
+  "later": "Nov1-Dec17 reset flat; check same relative criteria and positive cost020 net. All periods previously inspected repeatedly; not untouched validation or proof of future results.",
+  "costsAndGaps": "Gross bid OHLC, hypothetical HL/LH paths, fractional size, assumed .20/.50 price-unit round-trip sensitivity. Missing minute censors, unresolved excluded and stressed at original SL separately. Historical broker DST unverified; no measured execution fees.",
+  "scope": "Research files only. Production code protected and unchanged in this task."
+}

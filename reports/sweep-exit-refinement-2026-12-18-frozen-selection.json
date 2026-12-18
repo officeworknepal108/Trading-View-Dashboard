@@ -1,0 +1,13 @@
+{
+  "frozenUTC": "2026-12-18T06:20:31.993Z",
+  "selected": {
+    "id": "hold-benchmark",
+    "stopBuffer": 5,
+    "multiplier": null,
+    "partial": 0.5,
+    "cooldown": 900,
+    "benchmark": true
+  },
+  "eligible": [],
+  "trainingOnly": true
+}

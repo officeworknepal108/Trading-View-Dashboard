@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 1700,
+  "variants": 12,
+  "checks": "Independent EMA/ATR/ADX calculations; entry-time feature availability; no overlapping positions/zone reuse; period cutoffs; independent P/L; cost arithmetic; training-only selection reproduced.",
+  "selection": {
+    "frozenUTC": "2026-12-18T05:51:30.970Z",
+    "selected": {
+      "id": "adxrange",
+      "name": "M5 ADX14 <25 (reversal regime)"
+    },
+    "eligible": [
+      "adxrange",
+      "buffer"
+    ],
+    "trainingBaselineNet020": 292.4730884183603,
+    "trainingSelectedNet020": 465.8158253851504,
+    "trainingOnly": true,
+    "warning": "Previously inspected cohort; chronological check is not untouched validation."
+  },
+  "conclusion": {
+    "selected": "adxrange",
+    "laterNetImproves": false,
+    "laterDrawdownNoWorse": true,
+    "meetsBoth": false,
+    "retainedBaseline": true,
+    "decision": "Keep preserved different-color baseline. No validated improvement established."
+  }
+}

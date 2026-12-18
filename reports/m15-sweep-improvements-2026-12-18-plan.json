@@ -1,0 +1,66 @@
+{
+  "createdUTC": "2026-12-18T05:43:34.113Z",
+  "variants": [
+    {
+      "id": "baseline",
+      "name": "Original rules"
+    },
+    {
+      "id": "target1",
+      "name": "Require nearest M5 target >=1R",
+      "minimumR": 1
+    },
+    {
+      "id": "target15",
+      "name": "Require nearest M5 target >=1.5R",
+      "minimumR": 1.5
+    },
+    {
+      "id": "wickSL",
+      "name": "Initial SL: reference wick +3 pips",
+      "tightStop": true
+    },
+    {
+      "id": "aligned",
+      "name": "Require M15 trend agreement",
+      "aligned": true
+    },
+    {
+      "id": "same",
+      "name": "Same-color sweep only",
+      "route": "SAME-COLOR SWEEP"
+    },
+    {
+      "id": "different",
+      "name": "Different-color sweep only",
+      "route": "DIFFERENT-COLOR SWEEP"
+    },
+    {
+      "id": "t1",
+      "name": "Engulfing Type 1 only",
+      "route": "T1"
+    },
+    {
+      "id": "t2",
+      "name": "Engulfing Type 2 only",
+      "route": "T2"
+    },
+    {
+      "id": "t3",
+      "name": "Engulfing Type 3 only",
+      "route": "T3"
+    }
+  ],
+  "period": "2026-09-18 00:00 UTC through 2026-12-18 00:00 UTC (exclusive)",
+  "riskUSD": 50,
+  "goal": "Test each previously suggested change independently; no threshold search or combined optimized strategy.",
+  "scheduling": "Each variant starts flat and independently reschedules all eligible candidates; one position at a time and one entry per M15 zone. Filters apply BEFORE deduplication and scheduling, never to the old admitted-trade ledger.",
+  "targetFilters": "Skip trades whose original nearest entry-time M5 target offers less than 1R/1.5R. Do not substitute a farther zone.",
+  "tightStop": "Only initial SL changes to reference wick +3 adverse pips; $50 sizing and 3R target recalculated from that initial risk. Partial trigger stays at raw entry-to-reference distance, changed SL and M5 zone unchanged. Reference=sweep wick, or FIRST engulfing candle without sweep.",
+  "trend": "M15 trend from the last 1500 fully closed M15 bars available at that entry; match bullish BUY/bearish SELL. No later trend or forming-bar information.",
+  "routes": "Each route separately rescheduled from all candidates, including signals that were shadowed by another route in the mixed baseline. Route-only results overlap and must NOT be added together.",
+  "unchanged": "60-pip move maximum, 60% body/directional-wick rule, M15 zone midpoint gate for zones >=60 pips, Nepal sessions, 50% partial, 3-pip changed SL buffer, M5/3R first exit, and both OHLC paths.",
+  "uncertainty": "Unresolved history-gap/open trades excluded from closed metrics and separately counted. Two OHLC-path simulations are scenarios, not tick order.",
+  "costs": "Gross $50 initial risk, fractional sizing; 0.20 and 0.50 price-unit round-trip sensitivities are assumed, not measured fees. Tight SL increases position size and cost sensitivity.",
+  "validation": "All three months already inspected. Exploratory same-sample comparison, no untouched holdout and no proof of future improvement. Current broker offset used throughout; historical DST not independently verified."
+}

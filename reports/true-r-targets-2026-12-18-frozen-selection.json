@@ -1,0 +1,33 @@
+{
+  "frozenUTC": "2026-12-18T06:56:30.704Z",
+  "selected": {
+    "id": "adxRange-3R-P0-fixed",
+    "filter": "adxRange",
+    "targetR": 3,
+    "partial": 0,
+    "clearM5": false
+  },
+  "eligible": [
+    "adxRange-3R-P0-fixed",
+    "ema200-4R-P0-fixed",
+    "ema200-2R-P0-fixed",
+    "ema200-3R-P0-fixed",
+    "adxRange-3R-P0.5-fixed",
+    "adxRange-4R-P0-fixed",
+    "adxRange-4R-P0.5-fixed",
+    "adxRange-2R-P0-fixed",
+    "ema200-3R-P0.5-fixed",
+    "adxRange-2R-P0.5-fixed",
+    "ema200-2R-P0.5-fixed",
+    "ema200-4R-P0.5-fixed",
+    "ema200-2R-P0-clearM5",
+    "hybrid-3R-P0-fixed",
+    "hybrid-4R-P0-fixed",
+    "ema200-2R-P0.5-clearM5",
+    "hybrid-3R-P0.5-fixed",
+    "hybrid-4R-P0.5-fixed",
+    "hybrid-2R-P0.5-fixed",
+    "hybrid-2R-P0-fixed"
+  ],
+  "trainingOnly": true
+}

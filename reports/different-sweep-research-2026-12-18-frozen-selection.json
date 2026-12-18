@@ -1,0 +1,15 @@
+{
+  "frozenUTC": "2026-12-18T05:51:30.970Z",
+  "selected": {
+    "id": "adxrange",
+    "name": "M5 ADX14 <25 (reversal regime)"
+  },
+  "eligible": [
+    "adxrange",
+    "buffer"
+  ],
+  "trainingBaselineNet020": 292.4730884183603,
+  "trainingSelectedNet020": 465.8158253851504,
+  "trainingOnly": true,
+  "warning": "Previously inspected cohort; chronological check is not untouched validation."
+}

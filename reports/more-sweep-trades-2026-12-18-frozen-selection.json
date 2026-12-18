@@ -1,0 +1,14 @@
+{
+  "frozenUTC": "2026-12-18T06:12:53.653Z",
+  "selected": {
+    "id": "baseline",
+    "name": "Accepted baseline",
+    "hours": "sessions",
+    "routes": "different",
+    "fresh": false,
+    "cap": 3
+  },
+  "eligible": [],
+  "trainingOnly": true,
+  "reason": "No training trial meets every requested goal; baseline retained."
+}

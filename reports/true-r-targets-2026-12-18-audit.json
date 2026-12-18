@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 7208,
+  "unresolvedRowsChecked": 312,
+  "configurations": 39,
+  "checks": "Independent EMA/ATR/ADX; original initial R and exact2/3/4R target; half-close trigger exactly1R; full/partial payout arithmetic; no earlier M5 exit; censor/stress accounting; fresh re-entry; frozen training-only selection.",
+  "conclusion": {
+    "selected": "adxRange-3R-P0-fixed",
+    "laterPass": true,
+    "decision": "Frozen true-R candidate remained cost-positive with sufficient closed trades in the already-inspected later check; fresh data still required."
+  }
+}

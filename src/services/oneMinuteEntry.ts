@@ -70,14 +70,14 @@ export function replayStudy(setup: StudySetup, bars: Bar[], start: number,
     if(r<=-1+1e-9){realize(remaining,gap?price:stop);return;}
     // Near 5M zones exit before reaching any more distant partial target.
     if(!reached1R && r>=1-1e-9 && targetR>=1-1e-9){realize(.5,gap?price:entry+sign*risk);reached1R=true;}
-    if(!reached3R && r>=3-1e-9 && targetR>=3-1e-9){realize(remaining*.8,gap?price:entry+sign*risk*3);reached3R=true;}
+    if(!reached3R && r>=3-1e-9 && targetR>=3-1e-9){realize(remaining,gap?price:entry+sign*risk*3);reached3R=true;}
     if(r>=targetR-1e-9)realize(remaining,gap?price:target);
   };
   for(let i=start;i<bars.length;i++){
     const b=bars[i];
     if(i>start && b.time!==bars[i-1].time+60)return finish('history-gap');
     endTime=b.time;visit(b.open,true);
-    if(remaining<1e-8)return finish(sign*(exitPrice-entry)<0?'SL':'5M-zone');
+    if(remaining<1e-8)return finish(sign*(exitPrice-entry)<0?'SL':reached3R?'3R':'5M-zone');
     const points=path==='HL'?[b.open,b.high,b.low,b.close]:[b.open,b.low,b.high,b.close];
     for(let j=1;j<points.length;j++){
       const from=points[j-1],to=points[j];
@@ -86,7 +86,7 @@ export function replayStudy(setup: StudySetup, bars: Bar[], start: number,
         .sort((a,b)=>to>=from?a-b:b-a);
       for(const p of [...levels,to]){
         visit(p);
-        if(remaining<1e-8)return finish(sign*(exitPrice-entry)<0?'SL':'5M-zone');
+        if(remaining<1e-8)return finish(sign*(exitPrice-entry)<0?'SL':reached3R?'3R':'5M-zone');
       }
     }
   }
@@ -190,10 +190,10 @@ export function oneMinuteReviewInput(input:OneMinuteEntryInput):OneMinuteEntryIn
 export function oneMinuteRecordStatus(hl:ReplayResult,lh:ReplayResult,admittedBoth=true) {
   const ambiguous=!admittedBoth||hl.status!==lh.status||Math.abs(hl.netR-lh.netR)>1e-8
     ||hl.reached1R!==lh.reached1R||hl.reached3R!==lh.reached3R||Math.abs(hl.remaining-lh.remaining)>1e-8;
-  const closed=['SL','5M-zone'].includes(hl.status)&&['SL','5M-zone'].includes(lh.status);
+  const closed=['SL','5M-zone','3R'].includes(hl.status)&&['SL','5M-zone','3R'].includes(lh.status);
   const status=ambiguous?'UNCERTAIN':hl.status==='history-gap'?'HISTORY GAP'
     :!closed?hl.reached1R?'RISK FREE':'ACTIVE':hl.netR < -1e-8?'SL'
-      :Math.abs(hl.netR)<=1e-8?'RF':hl.status==='5M-zone'?'TP':'PARTIAL PROFIT';
+      :Math.abs(hl.netR)<=1e-8?'RF':['5M-zone','3R'].includes(hl.status)?'TP':'PARTIAL PROFIT';
   return {status,ambiguous,netR:closed&&!ambiguous?hl.netR:undefined,
     realizedR:Math.min(hl.netR,lh.netR),remaining:Math.max(hl.remaining,lh.remaining),
     endTime:Math.max(hl.endTime,lh.endTime)};

@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 33500,
+  "reports": [
+    {
+      "report": "more-sweep-trades-2026-12-18",
+      "trials": 22,
+      "fullPeriodAllGoals": []
+    },
+    {
+      "report": "more-sweep-trades-regime-check-2026-12-18",
+      "trials": 30,
+      "fullPeriodAllGoals": []
+    }
+  ],
+  "checks": "Source hash, fresh re-entry cooldown and new reference, one open position, regime/session eligibility, target-cap arithmetic, independent P/L/costs, count totals and frozen goal selection."
+}

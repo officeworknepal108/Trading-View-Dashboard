@@ -1,0 +1,25 @@
+{
+  "createdUTC": "2026-12-18T07:13:34.501Z",
+  "methods": {
+    "m1_volume": "Existing M1 T1/T2/T3 detector candidates at M15 zones + volumeStudyGroup and volumeStudyLevels; retains prior M15 depth/60% body/60-pip move eligibility. Native M1 pattern-wick buffer10pips/max50pips; source next-open/capped-limit entry.",
+    "m1_volume_qml_tjl2": "Same M1 volume entry, restricted to external QML/QML A+/QML A++/TJL2 M15 zones using repository zone-family research definition. Other entry rules unchanged.",
+    "m15_volume_h4_ema": "runVolumeStudy M15 with native H4 structure bias + closed H4 EMA20/50. Native M15 pattern-wick30pip buffer and maximum200pip capped-entry calculation. This is an M15 confirmation strategy, not M1 entry.",
+    "m15_volume_h4_ema_far": "Same native M15 volume entry, with existing H1 continuation/Far support filter enabled.",
+    "bollinger_m5": "Existing native M5 BB20/2 re-entry geometry, EMA200, SuperTrend ATR10/3, ADX14>=15, and confirmed H4 swing(3) break bias. Two-bar stop+.2ATR14, minimum1ATR14, maximum80pips. Next-open entry. Native target1.5R replaced ONLY in later replay.",
+    "abhi10": "Actual scalpOneToOnePullbackSignals 10% body pullback leg, generated ONLY from native M15 H4-bias/EMA/H1-Far records. Includes minimum250-volume decrease, body>=30%, original pattern SL,60minute expiry and confirmation-time Fib-history availability. Studied ALONE at$50 risk with modified2R/3R exit; NOT native40/60 dual-leg sizing/exits.",
+    "abhi25": "Actual scalpOneToOnePullbackSignals 25% body pullback leg, generated ONLY from native M15 H4-bias/EMA/H1-Far records. Includes minimum250-volume decrease, body>=30%, original pattern SL,60minute expiry and confirmation-time Fib-history availability. Studied ALONE at$50 risk with modified2R/3R exit; NOT native40/60 dual-leg sizing/exits."
+  },
+  "fromUTC": "2026-09-18T00:00:00.000Z",
+  "untilExclusiveUTC": "2026-12-18T00:00:00.000Z",
+  "priceSources": [
+    "reports/m15-sweep-market-data-2026-12-18.json",
+    "reports/native-higher-history-2026-12-18.json"
+  ],
+  "riskUSD": 50,
+  "purpose": "Compare different components already in repository. These are modified-target offline studies, not claims of exact native live-strategy parity. No broker/order API calls.",
+  "outcomes": "Native study outcome/filledAt/resolvedAt/returnR are NEVER used for eligibility. Candidate export contains only signal-time information, source entry/SL, and static evidence. Subsequent2R/3R portfolio scheduling independent.",
+  "volume": "Generic volume profiles use declining-volume groups. Abhi profiles additionally call the actual pure adapter for250-unit volume drop/body checks,10%/25% entries and confirmation-time history availability. Individual legs studied separately, no native dual-leg risk split or exits claimed. Current Fib decision code checks history availability, not an entry-price Fib veto.",
+  "pending": "Native volumeStudyLevels capped limit entry retained. Modified target/cancellation guard2R/3R and60-minute expiry will be tested. At creation, native levels may reject an already-missed1R cap; that source entry eligibility remains unchanged.",
+  "higherHistory": "Native MT5 H1/H4 candles, not synthetic UTC buckets; only bars fully closed at decision time. Trim higher context to M15 archive start for bounded native analyzer context. Past broker DST remains unverified.",
+  "limitations": "Prior history already inspected many times. Source engines use loaded-history context; no untouched validation. Native outcomes are informational and discarded. Fixed$50 risk and cost assumptions are imposed later, not native volume-step sizing."
+}

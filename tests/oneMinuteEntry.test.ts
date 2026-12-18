@@ -68,6 +68,9 @@ test('OHLC disagreement cannot be displayed as a definite win; active half-close
   const setup={entry:100,stop:90,sign:1,target:130},bars=[bar(0,100,131,89,100)];
   const hl=replayStudy(setup,bars,0,'HL'),lh=replayStudy(setup,bars,0,'LH');
   assert.equal(hl.netR,2);assert.equal(lh.netR,-1);
+  assert.equal(hl.status,'3R');assert.equal(hl.remaining,0);
+  assert.equal(oneMinuteRecordStatus(hl,hl).status,'TP');
+  assert.equal(oneMinuteRecordStatus(hl,hl).netR,2);
   const uncertain=oneMinuteRecordStatus(hl,lh);
   assert.equal(uncertain.status,'UNCERTAIN');assert.equal(uncertain.netR,undefined);
   const partial=replayStudy(setup,[bar(0,100,111,99,105)],0,'HL');

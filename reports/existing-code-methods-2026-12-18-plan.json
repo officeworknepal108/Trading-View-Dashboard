@@ -1,0 +1,78 @@
+{
+  "createdUTC": "2026-12-18T07:12:16.927Z",
+  "trials": [
+    {
+      "id": "m1_volume-2R",
+      "method": "m1_volume",
+      "targetR": 2
+    },
+    {
+      "id": "m1_volume-3R",
+      "method": "m1_volume",
+      "targetR": 3
+    },
+    {
+      "id": "m1_volume_qml_tjl2-2R",
+      "method": "m1_volume_qml_tjl2",
+      "targetR": 2
+    },
+    {
+      "id": "m1_volume_qml_tjl2-3R",
+      "method": "m1_volume_qml_tjl2",
+      "targetR": 3
+    },
+    {
+      "id": "m15_volume_h4_ema-2R",
+      "method": "m15_volume_h4_ema",
+      "targetR": 2
+    },
+    {
+      "id": "m15_volume_h4_ema-3R",
+      "method": "m15_volume_h4_ema",
+      "targetR": 3
+    },
+    {
+      "id": "m15_volume_h4_ema_far-2R",
+      "method": "m15_volume_h4_ema_far",
+      "targetR": 2
+    },
+    {
+      "id": "m15_volume_h4_ema_far-3R",
+      "method": "m15_volume_h4_ema_far",
+      "targetR": 3
+    },
+    {
+      "id": "bollinger_m5-2R",
+      "method": "bollinger_m5",
+      "targetR": 2
+    },
+    {
+      "id": "bollinger_m5-3R",
+      "method": "bollinger_m5",
+      "targetR": 3
+    },
+    {
+      "id": "combined-2R",
+      "method": "combined",
+      "targetR": 2
+    },
+    {
+      "id": "combined-3R",
+      "method": "combined",
+      "targetR": 3
+    }
+  ],
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "origin": "Use native functions identified by generation-plan.json: T1/T2/T3 volume entries/SLs and M5 Bollinger/SuperTrend/EMA200/ADX/H4 bias entries/SLs. Source engines may natively exit1R/1.5R; these studies explicitly change final TP to literal2R/3R.",
+  "scope": "M1 profiles retain M15-zone eligibility from saved candidates. M15-volume and M5-Bollinger profiles are ALTERNATIVE confirmation timeframes, not M15-zone/M1-sweep strategy. No complete Abhi-live or gold-scalping parity is claimed.",
+  "exits": "No partial close, no breakeven move, no opposing-zone early exit. Actual entry-to-source-SL defines ORIGINAL R. Every filled position risks$50 and targets$100/$150 before costs.",
+  "entries": "Native next-open or capped-limit entry. Native volume pending orders expire60minutes here; cancel if2R/3R target reaches before fill, opening gaps beyond SL, missing minute or expiry. Only post-fill path suffix counts; actual favorable opening fill reprices R/TP. Missed entries disclosed.",
+  "scheduling": "Each trial independently reschedules ALL eligible signals: one pending or open position globally. Reuse of same M1 zone needs5minutes after exit and new pattern start after exit. Non-zone signals have unique source signal key.",
+  "combined": "Mix m1_volume, m15_volume_h4_ema_far and bollinger_m5 under ONE position/pending cap. Simultaneous priority: M15-volume/Far, then M5-Bollinger, then M1-volume. Not a sum of independent ledgers and not increased concurrent risk.",
+  "selection": "Use Sep18-Oct31 only: at least12 closed trades BOTH paths, unresolved<=20% of entries, positive cost020 net, final TP count >full SL count. Rank worst-path cost020 net, tie lower drawdown then id. Freeze before Nov1-Dec17 later check. If none qualifies, no candidate selected.",
+  "later": "Reset flat Nov1; same count/uncertainty/positive-net/TP>SL criteria. All months previously viewed; adaptive historical research, not untouched validation.",
+  "gaps": "Strict missing-minute censor inherited from previous studies; includes daily/weekend closures. Unresolved excluded from closed P/L. Disclose separate stress net assuming each unresolved remaining position exits at original SL (not an observed result or bound on gap losses).",
+  "costs": "Fixed$50 initial risk, fractional lots, bid-OHLC paths HL/LH, assumed0.20/0.50 price-unit round-trip sensitivity. No measured spread/commission/tick fills/volume-step execution. Past broker DST not independently verified.",
+  "preservation": "Research files only. No broker orders, production edits or live deployment."
+}

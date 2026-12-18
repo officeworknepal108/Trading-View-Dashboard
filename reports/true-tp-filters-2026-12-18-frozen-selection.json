@@ -1,0 +1,12 @@
+{
+  "frozenUTC": "2026-12-18T06:42:23.575Z",
+  "selected": {
+    "id": "baseline76",
+    "hours": "sessions",
+    "tests": [],
+    "cooldown": 900,
+    "benchmark": "sessions-wick"
+  },
+  "eligible": [],
+  "trainingOnly": true
+}

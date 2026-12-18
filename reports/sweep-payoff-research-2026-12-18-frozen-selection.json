@@ -1,0 +1,12 @@
+{
+  "frozenUTC": "2026-12-18T06:32:03.352Z",
+  "selected": {
+    "id": "hold69",
+    "partial": 0.5,
+    "buffer": 5,
+    "cooldown": 900,
+    "benchmark": "hold-benchmark"
+  },
+  "eligible": [],
+  "trainingOnly": true
+}

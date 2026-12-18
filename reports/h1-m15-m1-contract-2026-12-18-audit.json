@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "configurations": 12,
+  "tradeRowsChecked": 2088,
+  "checks": "All seven fixed user rules; fully closed H1 evidence with1500-bar cutoff; Nepal times; fresh re-entry; first-touch chronology; every added filter; initial risk and true3R target;50% sweep-trigger/3pip changed SL payoff and cost arithmetic; frozen training selection.",
+  "conclusion": {
+    "selected": "baseline",
+    "laterPass": false,
+    "decision": "No added filter demonstrated all declared chronological improvements. Fixed user contract is preserved; no live change."
+  }
+}

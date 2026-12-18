@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 23996,
+  "reports": [
+    {
+      "report": "true-tp-filters-2026-12-18",
+      "trials": 32,
+      "selected": "baseline76",
+      "laterPass": false
+    },
+    {
+      "report": "true-tp-hybrid-check-2026-12-18",
+      "trials": 38,
+      "selected": "hybrid-depth",
+      "laterPass": true
+    }
+  ],
+  "checks": "Independent RSI/EMA/ATR and closed H1 values; entry-time features; every filter predicate; session/re-entry chronology; no partials; initial SL/fixed target; independent dollar costs/TP/SL totals and training-only selection reproduced."
+}

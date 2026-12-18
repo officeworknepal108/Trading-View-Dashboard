@@ -1,0 +1,352 @@
+{
+  "createdUTC": "2026-12-18T06:43:06.744Z",
+  "trials": [
+    {
+      "id": "baseline76",
+      "hours": "sessions",
+      "tests": [],
+      "cooldown": 900,
+      "benchmark": "sessions-wick"
+    },
+    {
+      "id": "sessions5-control",
+      "hours": "sessions",
+      "tests": [],
+      "cooldown": 300
+    },
+    {
+      "id": "all15-control",
+      "hours": "all",
+      "tests": [],
+      "cooldown": 900,
+      "benchmark": "all-wick"
+    },
+    {
+      "id": "all5-control",
+      "hours": "all",
+      "tests": [],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-rsiReversal",
+      "hours": "sessions",
+      "tests": [
+        "rsiReversal"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-rsiMomentum",
+      "hours": "sessions",
+      "tests": [
+        "rsiMomentum"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-volume",
+      "hours": "sessions",
+      "tests": [
+        "volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-wick",
+      "hours": "sessions",
+      "tests": [
+        "wick"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-depth",
+      "hours": "sessions",
+      "tests": [
+        "depth"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-body75",
+      "hours": "sessions",
+      "tests": [
+        "body75"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-narrowZone",
+      "hours": "sessions",
+      "tests": [
+        "narrowZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-recentZone",
+      "hours": "sessions",
+      "tests": [
+        "recentZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-ema200",
+      "hours": "sessions",
+      "tests": [
+        "ema200"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-h1Trend",
+      "hours": "sessions",
+      "tests": [
+        "h1Trend"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-rsiReversal-wick",
+      "hours": "sessions",
+      "tests": [
+        "rsiReversal",
+        "wick"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-rsiReversal-volume",
+      "hours": "sessions",
+      "tests": [
+        "rsiReversal",
+        "volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-ema200-volume",
+      "hours": "sessions",
+      "tests": [
+        "ema200",
+        "volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "sessions-depth-recentZone",
+      "hours": "sessions",
+      "tests": [
+        "depth",
+        "recentZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-rsiReversal",
+      "hours": "all",
+      "tests": [
+        "rsiReversal"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-rsiMomentum",
+      "hours": "all",
+      "tests": [
+        "rsiMomentum"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-volume",
+      "hours": "all",
+      "tests": [
+        "volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-wick",
+      "hours": "all",
+      "tests": [
+        "wick"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-depth",
+      "hours": "all",
+      "tests": [
+        "depth"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-body75",
+      "hours": "all",
+      "tests": [
+        "body75"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-narrowZone",
+      "hours": "all",
+      "tests": [
+        "narrowZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-recentZone",
+      "hours": "all",
+      "tests": [
+        "recentZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-ema200",
+      "hours": "all",
+      "tests": [
+        "ema200"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-h1Trend",
+      "hours": "all",
+      "tests": [
+        "h1Trend"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-rsiReversal-wick",
+      "hours": "all",
+      "tests": [
+        "rsiReversal",
+        "wick"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-rsiReversal-volume",
+      "hours": "all",
+      "tests": [
+        "rsiReversal",
+        "volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-ema200-volume",
+      "hours": "all",
+      "tests": [
+        "ema200",
+        "volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-depth-recentZone",
+      "hours": "all",
+      "tests": [
+        "depth",
+        "recentZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-ema200-wick-followup",
+      "hours": "all",
+      "tests": [
+        "ema200",
+        "wick"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-ema200-recentZone-followup",
+      "hours": "all",
+      "tests": [
+        "ema200",
+        "recentZone"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "all-ema200-depth-followup",
+      "hours": "all",
+      "tests": [
+        "ema200",
+        "depth"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "hybrid-volume",
+      "hours": "all",
+      "tests": [
+        "hybrid-volume"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "hybrid-depth",
+      "hours": "all",
+      "tests": [
+        "hybrid-depth"
+      ],
+      "cooldown": 300
+    },
+    {
+      "id": "hybrid-recentZone",
+      "hours": "all",
+      "tests": [
+        "hybrid-recentZone"
+      ],
+      "cooldown": 300
+    }
+  ],
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "goal": "More ACTUAL final TP and fewer absolute full SL than early-exit baseline (65 TP/11 SL). No partial closes in this study; every closed trade is final TP or full SL.",
+  "fixedExit": "Entire position exits at raw entry-to-sweep-wick distance in profit, or original known opposing M5 zone/3R if nearer. Same price-based exit rule for every trial, never tuned per filter. Initial SL50 pips beyond confirmation wick; $50 initial risk.",
+  "filters": {
+    "rsiReversal": "Last closed M5 RSI14 <=50 BUY / >=50 SELL.",
+    "rsiMomentum": "Last closed M5 RSI14 >50 BUY / <50 SELL.",
+    "volume": "Confirmation M1 tick volume >=mean of previous20 closed M1 bars. Tick volume is quote-update activity, not centralized traded volume.",
+    "wick": "BUY lower wick / confirmation full range >=10%; SELL upper wick >=10%.",
+    "depth": "Sweep beyond reference wick >=3 pips and <=0.5 times previous M1 ATR14; confirmation excluded from ATR.",
+    "body75": "Confirmation body >=75% of full range (original minimum60).",
+    "narrowZone": "M15 zone width <=60 pips.",
+    "recentZone": "M15 zone activation0–24 hours before entry. This is activation AGE, not a first-touch claim.",
+    "ema200": "Last closed M5 close above EMA200 BUY/below SELL.",
+    "h1Trend": "EMA20 > EMA50 BUY / < SELL on fully closed H1 bars aggregated from exactly four complete contiguous M15 candles."
+  },
+  "indicators": "Wilder RSI14 seeded on first14 close changes; flat RSI50. Reuse repository Wilder ATR14/EMA200; H1 SMA-seeded EMA20/50. Feature cutoffs exclude forming higher bars. Fixed thresholds; no parameter search.",
+  "scheduling": "One position globally; fresh reference strictly after previous zone exit; cooldown5 minutes in filter trials. Controls include original15-minute cooldown. All signals filtered before independent rescheduling, not filtered admitted ledger.",
+  "sessions": "sessions uses existing Nepal windows; all explicitly expands entry hours. Same fully closed M15 zone/midpoint, M1 sweep/60% body and60-pip move rules.",
+  "selection": "Sep18-Oct31 only: BOTH candle paths must have MORE TP and FEWER full SL than baseline76, cost020 net >=baseline and cost020 drawdown <=1.25x baseline. Rank by worst-path cost020 net then lower drawdown. Freeze before Nov1-Dec17. If none qualifies keep baseline.",
+  "later": "Reset flat Nov1; same goal criteria. All history previously viewed, so no untouched validation. Adaptive follow-up after many trials; apparent best may be sampling noise.",
+  "costs": "Fixed $50 risk; fractional sizing/bid-OHLC, .20/.50 price-unit round-trip sensitivities are assumptions, not measured broker costs. Missing minute censors; unresolved excluded/disclosed. Past broker DST unverified.",
+  "sources": [
+    {
+      "title": "Fidelity RSI",
+      "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/rsi"
+    },
+    {
+      "title": "Fidelity EMA",
+      "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/ema"
+    },
+    {
+      "title": "Fidelity ATR",
+      "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/atr"
+    }
+  ],
+  "deployment": "Offline research only. Existing production and accepted benchmarks preserved.",
+  "adaptiveFollowup": "Six additional fixed combinations informed by first32 trials: all-hours EMA200+wick/age/depth, plus hybrid inside-Nepal wick filter / outside-Nepal EMA200+wick+volume/depth/age. Another adaptive same-history search, not untouched validation."
+}

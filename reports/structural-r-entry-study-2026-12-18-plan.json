@@ -1,0 +1,393 @@
+{
+  "createdUTC": "2026-12-18T07:04:16.432Z",
+  "rules": [
+    {
+      "id": "hold69",
+      "partial": 0.5,
+      "buffer": 5,
+      "cooldown": 900,
+      "benchmark": "hold-benchmark"
+    },
+    {
+      "id": "early76",
+      "partial": 0,
+      "buffer": 5,
+      "cooldown": 900,
+      "distance": 1,
+      "benchmark": "early-benchmark"
+    },
+    {
+      "id": "middle80",
+      "partial": 0.5,
+      "buffer": 3.5,
+      "cooldown": 300,
+      "distance": 1.25,
+      "benchmark": "B3.5-D1.25-P0.5-C5"
+    },
+    {
+      "id": "hybrid-pull0-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 2,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 2,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 3,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 3,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.25-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 2,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.25-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 2,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.25-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 3,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.25-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 3,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.5-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 2,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.5-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 2,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.5-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 3,
+      "filter": "hybrid"
+    },
+    {
+      "id": "hybrid-pull0.5-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 3,
+      "filter": "hybrid"
+    },
+    {
+      "id": "ema200-pull0-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 2,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 2,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 3,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 3,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.25-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 2,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.25-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 2,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.25-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 3,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.25-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 3,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.5-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 2,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.5-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 2,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.5-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 3,
+      "filter": "ema200"
+    },
+    {
+      "id": "ema200-pull0.5-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 3,
+      "filter": "ema200"
+    },
+    {
+      "id": "adxRange-pull0-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 2,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 2,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 3,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "structural": true,
+      "targetR": 3,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.25-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 2,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.25-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 2,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.25-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 3,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.25-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.25,
+      "structural": true,
+      "targetR": 3,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.5-2R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 2,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.5-2R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 2,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.5-3R-P0",
+      "partial": 0,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 3,
+      "filter": "adxRange"
+    },
+    {
+      "id": "adxRange-pull0.5-3R-P0.5",
+      "partial": 0.5,
+      "buffer": 0.3,
+      "cooldown": 300,
+      "retrace": 0.5,
+      "structural": true,
+      "targetR": 3,
+      "filter": "adxRange"
+    }
+  ],
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "focus": "Different risk geometry: structural3-pip sweep-wick stop and next-open or25%/50% body-pullback entry. Literal2R/3R targets; no sub-2R final exit. Three old benchmarks retained for parity only.",
+  "largerPartial": "New structural trials use NO partial, or50% at exactly1R of ORIGINAL risk. Remaining position exits only at literal2R/3R. Half-close then original structural SL is gross breakeven, not a final TP.",
+  "limits": "After confirmation, body-pullback limit good for three contiguous M1 candles. Cancel on target-before-fill, gap-past-SL or expiry. Filled zone must still be valid in fully closed M15 structure. Only post-fill OHLC suffix replayed. All-hours permitted according to trial filter; one pending order/position globally.",
+  "fills": "Intrabar fill on each hypothetical OHLC path; opening marketable limits fill at better open. No high/low before fill can affect P/L: replay only remaining path suffix. M15 zone must still be valid in fully closed M15 structure at fill. Original signal-time M5 target remains static. No spread/queue/tick execution model; touches do not guarantee real fills.",
+  "preservation": "Original M15 zone/depth/M1 different-color sweep, body60%, move60pips retained. Initial SL is CHANGED to sweep wick plus3 adverse pips, not50 beyond confirmation. Fixed$50 initial risk means larger position sizes and higher cost sensitivity.5-minute fresh re-entry. No production changes.",
+  "targets": "For structural trials target=actual entry plus/minus2 or3 times actual entry-to-structural-SL distance. Ignore nearer M5 zones as exits; they remain potential obstacles. No partial full-position target pays$100/$150 before costs. Half-at1R then2R/3R pays$75/$100 total.",
+  "selection": "Training Sep18-Oct31 only: structural trials must have at least12 closed trades on both paths, FINAL-TP count greater than FULL-SL count, unresolved<=20% of entries, and positive cost020 net on both paths. Rank worst-path cost020 net then lower drawdown. Freeze before later/full check. If none qualifies, select no structural candidate.",
+  "later": "Nov1-Dec17 reset flat, same structural eligibility criteria. History previously inspected many times. This is adaptive exploratory comparison, not untouched validation.",
+  "costs": "Gross bid OHLC, fractional position size, $50 initial risk. .20/.50 price-unit round-trip cost sensitivities are not measured fees. Missing minute censors, unresolved excluded. Historical broker DST unverified.",
+  "sources": [
+    {
+      "title": "Investor.gov: order types and fill limitations",
+      "url": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-14"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "structuralConfigurations": 36,
+  "tradeRowsChecked": 11552,
+  "pullbackFillRowsChecked": 6976,
+  "positiveWorstPathAtCost050": 0,
+  "bestWorstPathNetAtCost050": -816.4087488879812,
+  "checks": "Source hash; structural stop and fixed true-R target; half-at1R payout and breakeven residual; pullback entry/post-fill suffix; fresh re-entry; independent dollar costs/counts and frozen selection.",
+  "conclusion": {
+    "selected": "hybrid-pull0.25-2R-P0.5",
+    "laterPass": false,
+    "fullPeriodGoals": [],
+    "decision": "Keep existing benchmarks; no new rule met all chronological criteria."
+  }
+}

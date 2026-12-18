@@ -10,9 +10,9 @@ test('proper candle accepts a nonengulfing reversal; rejects equal body/wick, do
   assert.equal(properConfirmation({...bar(0,100,104,99,103),complete:false},1),false);
   assert.equal(properConfirmation(bar(0,103,104,99,100),-1),true);
 });
-test('1R half plus 3R 80% of remaining plus runner at 5R equals 2.2R',()=>{
+test('1R half plus all remaining at 3R equals 2R before a farther M5 target',()=>{
   const r=replayStudy(bracket,[bar(0,100,151,99,150)],0,'HL');
-  assert.ok(Math.abs(r.netR-2.2)<1e-10);assert.equal(r.remaining,0);
+  assert.ok(Math.abs(r.netR-2)<1e-10);assert.equal(r.remaining,0);assert.equal(r.status,'3R');
   assert.equal(r.reached1R,true);assert.equal(r.reached3R,true);
 });
 test('1R half offsets remaining original stop, gross',()=>{
@@ -24,10 +24,22 @@ test('near 5M target closes full volume before 1R',()=>{
   const r=replayStudy({...bracket,target:105},[bar(0,100,140,99,120)],0,'HL');
   assert.equal(r.netR,.5);assert.equal(r.reached1R,false);assert.equal(r.reached3R,false);
 });
-test('3R partial and stop leaves 1.6R, mirrors to sells',()=>{
+
+test('M5 target at 2R exits the remaining half before the 3R cap',()=>{
+  const r=replayStudy({...bracket,target:120},[bar(0,100,151,99,150)],0,'HL');
+  assert.equal(r.netR,1.5);assert.equal(r.remaining,0);
+  assert.equal(r.status,'5M-zone');assert.equal(r.reached3R,false);
+});
+
+test('3R exit ends the position immediately without waiting for later candles',()=>{
+  const r=replayStudy(bracket,[bar(0,100,131,99,125),bar(60,125,151,89,100)],0,'HL');
+  assert.equal(r.netR,2);assert.equal(r.remaining,0);assert.equal(r.endTime,0);
+  assert.equal(r.exitPrice,130);assert.equal(r.status,'3R');
+});
+test('3R full exit banks 2R before reversal to stop, mirrors to sells',()=>{
   const bars=[bar(0,100,131,89,95)];
   const buy=replayStudy(bracket,bars,0,'HL');
-  assert.ok(Math.abs(buy.netR-1.6)<1e-10);
+  assert.ok(Math.abs(buy.netR-2)<1e-10);assert.equal(buy.status,'3R');
   const sell=replayStudy({entry:100,stop:110,sign:-1,target:50},[bar(0,100,111,69,105)],0,'LH');
   assert.ok(Math.abs(sell.netR-buy.netR)<1e-10);
 });

@@ -97,8 +97,8 @@ export function OneMinuteEntryOverlay(props:Props) {
     const left=Math.max(0,entryX),right=Math.min(width-8,Math.max(left+100,entryX+320));
     const line=(label:string,p:number,color:string,dash='5 3',start=left)=>({label:`${label} ${price(p)}`,y:y(p),color,dash,left:start,right});
     const lines=[line('1M ENTRY',selected.entry,'#0369a1',''),line('SL',selected.stop,'#dc2626',''),
-      line('1R - CLOSE 50%',selected.oneR,'#b45309'),line('3R - CLOSE 80% REMAINING',selected.threeR,'#7c3aed'),
-      line(`FINAL 5M ${selected.targetName}`,selected.target,'#047857',''),
+      line('1R - CLOSE 50%',selected.oneR,'#b45309'),line('3R - CLOSE ALL REMAINING',selected.threeR,'#7c3aed'),
+      line(`5M ${selected.targetName}${selected.targetR>3?' - BEYOND 3R EXIT':''}`,selected.target,'#047857',''),
       line('1M FIB 50%',selected.fib50,'#c026d3','3 3',Math.max(0,originX??left)),
       line('FIB 1',selected.fibSourcePrice,'#a21caf','2 4',Math.max(0,originX??left)),
       line('FIB 0',selected.fibZeroPrice,'#a21caf','2 4',Math.max(0,zeroX??left)),
@@ -175,7 +175,7 @@ export function OneMinuteEntryOverlay(props:Props) {
                 <span>Entry <b>{price(selected.entry)}</b></span><span>SL <b className="text-rose-700">{price(selected.stop)}</b></span>
                 <span>Risk <b>{selected.riskPips.toFixed(1)} pips</b></span><span>Fib 50% <b>{price(selected.fib50)}</b></span>
                 <span>1R <b>{price(selected.oneR)}</b></span><span>3R <b>{price(selected.threeR)}</b></span>
-                <span className="col-span-2">Final 5M TP <b className="text-emerald-700">{price(selected.target)} · {selected.targetName} · {selected.targetR.toFixed(2)}R</b></span>
+                <span className="col-span-2">5M target{selected.targetR>3?' (exit at 3R first)':''} <b className="text-emerald-700">{price(selected.target)} · {selected.targetName} · {selected.targetR.toFixed(2)}R</b></span>
               </div>
               <div className="rounded bg-fuchsia-50 p-2 text-[10px] text-fuchsia-900">
                 <b>Measured 1M fib</b><br/>1: {price(selected.fibSourcePrice)} · {date(selected.fibSourceTime,props.timeZone)}<br/>
@@ -186,7 +186,7 @@ export function OneMinuteEntryOverlay(props:Props) {
                 <b>Alignment at entry:</b> M1 / M5 / M15 {selected.direction==='BUY'?'bullish':'bearish'}<br/>
                 <b>SL reference:</b> {selected.stopKind} at {price(selected.stopReference)} + 3-pip buffer{selected.equalLevels?' · equal highs/lows':''}</p>
               {selected.targetReplaced&&<p className="rounded bg-amber-50 p-2 text-[10px] text-amber-900">Nearest 5M {selected.nearestTargetName} at {price(selected.nearestTarget)} offered {selected.nearestTargetR.toFixed(3)}R. Final TP uses the next opposing 5M zone at least 1R away.</p>}
-              <p className="text-[10px] text-slate-500">50% at 1R; 80% of remaining at 3R; rest at 5M TP. Original SL retained. {selected.remaining>0?`${(selected.remaining*100).toFixed(0)}% remains; simulated partial result ${selected.realizedR.toFixed(2)}R.`:''}</p>
+              <p className="text-[10px] text-slate-500">50% at 1R; close all remaining at 3R or the earlier 5M TP. Original SL retained. {selected.remaining>0?`${(selected.remaining*100).toFixed(0)}% remains; simulated partial result ${selected.realizedR.toFixed(2)}R.`:''}</p>
               {(selected.ambiguous||selected.status==='HISTORY GAP')&&<p className="text-amber-800">{selected.ambiguous?'Candle paths disagree; no confirmed result is assigned.':'A history gap prevents a complete result.'}</p>}
               <button type="button" className={button} aria-label="Focus selected 1M Entry drawing" onClick={()=>focus(selected)}>Focus drawing</button>
             </div>}

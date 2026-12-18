@@ -1,0 +1,214 @@
+{
+  "createdUTC": "2026-12-18T06:20:31.178Z",
+  "trials": [
+    {
+      "id": "hold-benchmark",
+      "stopBuffer": 5,
+      "multiplier": null,
+      "partial": 0.5,
+      "cooldown": 900,
+      "benchmark": true
+    },
+    {
+      "id": "early-benchmark",
+      "stopBuffer": 5,
+      "multiplier": 1,
+      "partial": 0,
+      "cooldown": 900,
+      "benchmark": true
+    },
+    {
+      "id": "B3.5-D1.25-P0.5-C5",
+      "stopBuffer": 3.5,
+      "multiplier": 1.25,
+      "partial": 0.5,
+      "cooldown": 300
+    },
+    {
+      "id": "B3.5-D1.25-P0.5-C15",
+      "stopBuffer": 3.5,
+      "multiplier": 1.25,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "B3.5-D1.25-P0-C5",
+      "stopBuffer": 3.5,
+      "multiplier": 1.25,
+      "partial": 0,
+      "cooldown": 300
+    },
+    {
+      "id": "B3.5-D1.25-P0-C15",
+      "stopBuffer": 3.5,
+      "multiplier": 1.25,
+      "partial": 0,
+      "cooldown": 900
+    },
+    {
+      "id": "B3.5-D1.5-P0.5-C5",
+      "stopBuffer": 3.5,
+      "multiplier": 1.5,
+      "partial": 0.5,
+      "cooldown": 300
+    },
+    {
+      "id": "B3.5-D1.5-P0.5-C15",
+      "stopBuffer": 3.5,
+      "multiplier": 1.5,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "B3.5-D1.5-P0-C5",
+      "stopBuffer": 3.5,
+      "multiplier": 1.5,
+      "partial": 0,
+      "cooldown": 300
+    },
+    {
+      "id": "B3.5-D1.5-P0-C15",
+      "stopBuffer": 3.5,
+      "multiplier": 1.5,
+      "partial": 0,
+      "cooldown": 900
+    },
+    {
+      "id": "B3.5-D2-P0.5-C5",
+      "stopBuffer": 3.5,
+      "multiplier": 2,
+      "partial": 0.5,
+      "cooldown": 300
+    },
+    {
+      "id": "B3.5-D2-P0.5-C15",
+      "stopBuffer": 3.5,
+      "multiplier": 2,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "B3.5-D2-P0-C5",
+      "stopBuffer": 3.5,
+      "multiplier": 2,
+      "partial": 0,
+      "cooldown": 300
+    },
+    {
+      "id": "B3.5-D2-P0-C15",
+      "stopBuffer": 3.5,
+      "multiplier": 2,
+      "partial": 0,
+      "cooldown": 900
+    },
+    {
+      "id": "B5-D1.25-P0.5-C5",
+      "stopBuffer": 5,
+      "multiplier": 1.25,
+      "partial": 0.5,
+      "cooldown": 300
+    },
+    {
+      "id": "B5-D1.25-P0.5-C15",
+      "stopBuffer": 5,
+      "multiplier": 1.25,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "B5-D1.25-P0-C5",
+      "stopBuffer": 5,
+      "multiplier": 1.25,
+      "partial": 0,
+      "cooldown": 300
+    },
+    {
+      "id": "B5-D1.25-P0-C15",
+      "stopBuffer": 5,
+      "multiplier": 1.25,
+      "partial": 0,
+      "cooldown": 900
+    },
+    {
+      "id": "B5-D1.5-P0.5-C5",
+      "stopBuffer": 5,
+      "multiplier": 1.5,
+      "partial": 0.5,
+      "cooldown": 300
+    },
+    {
+      "id": "B5-D1.5-P0.5-C15",
+      "stopBuffer": 5,
+      "multiplier": 1.5,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "B5-D1.5-P0-C5",
+      "stopBuffer": 5,
+      "multiplier": 1.5,
+      "partial": 0,
+      "cooldown": 300
+    },
+    {
+      "id": "B5-D1.5-P0-C15",
+      "stopBuffer": 5,
+      "multiplier": 1.5,
+      "partial": 0,
+      "cooldown": 900
+    },
+    {
+      "id": "B5-D2-P0.5-C5",
+      "stopBuffer": 5,
+      "multiplier": 2,
+      "partial": 0.5,
+      "cooldown": 300
+    },
+    {
+      "id": "B5-D2-P0.5-C15",
+      "stopBuffer": 5,
+      "multiplier": 2,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "B5-D2-P0-C5",
+      "stopBuffer": 5,
+      "multiplier": 2,
+      "partial": 0,
+      "cooldown": 300
+    },
+    {
+      "id": "B5-D2-P0-C15",
+      "stopBuffer": 5,
+      "multiplier": 2,
+      "partial": 0,
+      "cooldown": 900
+    },
+    {
+      "id": "35pip-original-exit",
+      "stopBuffer": 3.5,
+      "multiplier": null,
+      "partial": 0.5,
+      "cooldown": 900
+    },
+    {
+      "id": "35pip-early-exit",
+      "stopBuffer": 3.5,
+      "multiplier": 1,
+      "partial": 0,
+      "cooldown": 900
+    }
+  ],
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "goal": "Seek better profit with at least the holding benchmark trade/TP count, no increase in FULL SL count, and bounded drawdown. Preserve both benchmarks and disclose all trials.",
+  "entry": "Only different-color M1 sweep candidates at valid M15 zones, same 60% body/60-pip move/depth rules and Nepal sessions. No extra entry-pattern or trend selection.",
+  "stops": "Initial SL 35 or 50 pips beyond confirmation wick. Fixed $50 sizing and risk targets recalculated for every trial; position size is not increased independently of risk.",
+  "exits": "Normal benchmark: half at raw entry-to-sweep-wick distance, remainder at 3R or nearer opposing M5 zone. Distance trials: final target is 1.25/1.5/2 times raw sweep distance, capped at 3R and earlier known M5 target. P0 means NO partial and NO changed stop; P0.5 retains half-close and changed sweep-wick SL plus3 pips.",
+  "reentry": "One open position globally. Re-entry needs new setup reference strictly after previous zone exit, plus 5 or15 minute minimum cooldown. No stacking.",
+  "selection": "Sep18-Oct31 only. For BOTH OHLC paths: at least holding-benchmark closed trades and TP, no more FULL SL, higher 0.20-cost net, max 0.20-cost drawdown <=1.25x holding benchmark. Choose highest worst-path 0.20-cost net; tie lower drawdown then id. Freeze before later/full evaluation. If none, retain holding benchmark.",
+  "later": "Nov1-Dec17 starts flat; compare frozen choice with independently scheduled holding benchmark using the same criteria. All history was previously inspected, so this is exploratory chronological comparison, NOT untouched validation.",
+  "costs": "$50 initial risk, fractional sizing, gross bid-OHLC; .20/.50 price-unit round-trip sensitivities, not measured spread/fees. Missing minute censors; unresolved excluded. Historical broker DST unverified.",
+  "warning": "Adaptive follow-up after previous searches; 28 more configurations increase overfitting risk. Earlier exits and P0 are alternative management rules, not the original risk-free method. No live changes."
+}

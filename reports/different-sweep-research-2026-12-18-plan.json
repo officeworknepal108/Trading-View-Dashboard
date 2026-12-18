@@ -1,0 +1,82 @@
+{
+  "createdUTC": "2026-12-18T05:51:30.183Z",
+  "rules": [
+    {
+      "id": "baseline",
+      "name": "Preserved different-color sweep"
+    },
+    {
+      "id": "target05",
+      "name": "Nearest M5 target at least 0.5R",
+      "minR": 0.5
+    },
+    {
+      "id": "target1",
+      "name": "Nearest M5 target at least 1R",
+      "minR": 1
+    },
+    {
+      "id": "target15",
+      "name": "Nearest M5 target at least 1.5R",
+      "minR": 1.5
+    },
+    {
+      "id": "ema200",
+      "name": "M5 close on trade side of EMA200"
+    },
+    {
+      "id": "ema2050",
+      "name": "M5 EMA20/50 agree with trade"
+    },
+    {
+      "id": "ema15",
+      "name": "M15 close on trade side of EMA50"
+    },
+    {
+      "id": "adxtrend",
+      "name": "M5 ADX14 >=25 and DI direction agrees"
+    },
+    {
+      "id": "adxrange",
+      "name": "M5 ADX14 <25 (reversal regime)"
+    },
+    {
+      "id": "atr",
+      "name": "Confirmation range <=2 previous M1 ATR14"
+    },
+    {
+      "id": "strongClose",
+      "name": "Sweep closes beyond swept candle opposite wick"
+    },
+    {
+      "id": "buffer",
+      "name": "Include 3-pip buffer in 50% partial trigger",
+      "buffer": 0.3
+    }
+  ],
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "training": "2026-09-18 through 2026-10-31 UTC",
+  "laterCheck": "2026-11-01 through 2026-12-17 UTC",
+  "selection": "Training only: at least 12 closed trades; worse-path net at 0.20 price-unit round-trip cost must beat baseline; worst closed drawdown cannot exceed baseline. Rank by worse-path 0.20-cost net, then lower drawdown, then rule id. No rule combinations or parameter retuning. If none qualifies, retain baseline.",
+  "leakage": "Indicators use only fully closed bars available at entry; prior M1 ATR excludes confirmation candle. Each period starts flat, and history ends at its cutoff. Full-period results computed only AFTER writing frozen selection. This is not untouched validation: all periods were previously viewed when developing the base strategy.",
+  "preservation": "The accepted different-color sweep remains the baseline. No source/dashboard/MT5 execution changes. All existing depth, body, SL, M5/3R target, sessions and sizing rules preserved except stated single trial.",
+  "scheduling": "All eligible saved candidates, filtered before portfolio scheduling. One position, one zone entry. Independently reschedule every variant and period for both OHLC paths. Unresolved excluded and disclosed.",
+  "buffer": "Only buffer trial adds 0.30 price units (3 pips) to raw entry-to-sweep distance for the half-close trigger. Changed stop remains 3 pips beyond sweep wick. Initial SL unchanged.",
+  "indicators": "Reuse repository bollingerIndicators for Wilder ATR14/ADX14 and SMA-seeded EMA200. SMA-seeded EMA20/50 and Wilder +/-DM direction are calculated on full closed history with no future values.",
+  "sources": [
+    {
+      "title": "Fidelity: EMA",
+      "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/ema"
+    },
+    {
+      "title": "Fidelity: ATR",
+      "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/atr"
+    },
+    {
+      "title": "Fidelity: DMI / ADX",
+      "url": "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/dmi"
+    }
+  ],
+  "limits": "Exploratory small-sample bid-OHLC; fractional position sizing; no measured broker spread, commissions or slippage. 0.20/0.50 price-unit costs are sensitivity assumptions. Current broker UTC offset used historically; past broker DST unverified. Multiple trials inflate chance of apparent improvement; literature explains indicators, not profitability of this strategy."
+}

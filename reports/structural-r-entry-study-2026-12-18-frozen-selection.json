@@ -1,0 +1,17 @@
+{
+  "frozenUTC": "2026-12-18T07:04:19.210Z",
+  "selected": {
+    "id": "hybrid-pull0.25-2R-P0.5",
+    "partial": 0.5,
+    "buffer": 0.3,
+    "cooldown": 300,
+    "retrace": 0.25,
+    "structural": true,
+    "targetR": 2,
+    "filter": "hybrid"
+  },
+  "eligible": [
+    "hybrid-pull0.25-2R-P0.5"
+  ],
+  "trainingOnly": true
+}

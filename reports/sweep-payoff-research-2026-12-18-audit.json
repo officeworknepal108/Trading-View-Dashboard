@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "tradeRowsChecked": 6144,
+  "limitFillRowsChecked": 1756,
+  "configurations": 23,
+  "newConfigurations": 20,
+  "checks": "Source hash, initial stop/risk, partial-weight payoff, actual limit entry and post-fill OHLC suffix, fresh re-entry chronology, P/L/cost and TP/profitable-partial win counts, frozen selection.",
+  "conclusion": {
+    "selected": "hold69",
+    "laterPass": false,
+    "fullPeriodGoals": [],
+    "decision": "Keep existing benchmarks; no new rule met all chronological criteria."
+  }
+}

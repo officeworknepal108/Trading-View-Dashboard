@@ -1,0 +1,177 @@
+{
+  "createdUTC": "2026-12-18T06:32:01.588Z",
+  "rules": [
+    {
+      "id": "hold69",
+      "partial": 0.5,
+      "buffer": 5,
+      "cooldown": 900,
+      "benchmark": "hold-benchmark"
+    },
+    {
+      "id": "early76",
+      "partial": 0,
+      "buffer": 5,
+      "cooldown": 900,
+      "distance": 1,
+      "benchmark": "early-benchmark"
+    },
+    {
+      "id": "middle80",
+      "partial": 0.5,
+      "buffer": 3.5,
+      "cooldown": 300,
+      "distance": 1.25,
+      "benchmark": "B3.5-D1.25-P0.5-C5"
+    },
+    {
+      "id": "market-P0.75-B3.5-C5",
+      "partial": 0.75,
+      "buffer": 3.5,
+      "cooldown": 300
+    },
+    {
+      "id": "market-P0.75-B3.5-C15",
+      "partial": 0.75,
+      "buffer": 3.5,
+      "cooldown": 900
+    },
+    {
+      "id": "market-P0.75-B5-C5",
+      "partial": 0.75,
+      "buffer": 5,
+      "cooldown": 300
+    },
+    {
+      "id": "market-P0.75-B5-C15",
+      "partial": 0.75,
+      "buffer": 5,
+      "cooldown": 900
+    },
+    {
+      "id": "market-P0.8-B3.5-C5",
+      "partial": 0.8,
+      "buffer": 3.5,
+      "cooldown": 300
+    },
+    {
+      "id": "market-P0.8-B3.5-C15",
+      "partial": 0.8,
+      "buffer": 3.5,
+      "cooldown": 900
+    },
+    {
+      "id": "market-P0.8-B5-C5",
+      "partial": 0.8,
+      "buffer": 5,
+      "cooldown": 300
+    },
+    {
+      "id": "market-P0.8-B5-C15",
+      "partial": 0.8,
+      "buffer": 5,
+      "cooldown": 900
+    },
+    {
+      "id": "market-D2-P0.75-C5",
+      "partial": 0.75,
+      "buffer": 5,
+      "cooldown": 300,
+      "distance": 2
+    },
+    {
+      "id": "market-D2-P0.75-C15",
+      "partial": 0.75,
+      "buffer": 5,
+      "cooldown": 900,
+      "distance": 2
+    },
+    {
+      "id": "market-D2-P0.8-C5",
+      "partial": 0.8,
+      "buffer": 5,
+      "cooldown": 300,
+      "distance": 2
+    },
+    {
+      "id": "market-D2-P0.8-C15",
+      "partial": 0.8,
+      "buffer": 5,
+      "cooldown": 900,
+      "distance": 2
+    },
+    {
+      "id": "limit-R0.25-P0.5-B3.5",
+      "retrace": 0.25,
+      "partial": 0.5,
+      "buffer": 3.5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.25-P0.5-B5",
+      "retrace": 0.25,
+      "partial": 0.5,
+      "buffer": 5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.25-P0.75-B3.5",
+      "retrace": 0.25,
+      "partial": 0.75,
+      "buffer": 3.5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.25-P0.75-B5",
+      "retrace": 0.25,
+      "partial": 0.75,
+      "buffer": 5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.5-P0.5-B3.5",
+      "retrace": 0.5,
+      "partial": 0.5,
+      "buffer": 3.5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.5-P0.5-B5",
+      "retrace": 0.5,
+      "partial": 0.5,
+      "buffer": 5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.5-P0.75-B3.5",
+      "retrace": 0.5,
+      "partial": 0.75,
+      "buffer": 3.5,
+      "cooldown": 300
+    },
+    {
+      "id": "limit-R0.5-P0.75-B5",
+      "retrace": 0.5,
+      "partial": 0.75,
+      "buffer": 5,
+      "cooldown": 300
+    }
+  ],
+  "riskUSD": 50,
+  "pipSize": 0.1,
+  "focus": "Higher positive-P/L win rate, higher dollar profit, fewer full losses and enough trades. Win rate includes profitable partial-then-SL; TP count is separately disclosed.",
+  "largerPartial": "Close 75%/80% at original raw entry-to-sweep distance; retain changed SL 3 pips beyond sweep wick and final M5/3R target. This changes the original half-close rule. It may raise win rate while reducing large winners.",
+  "limits": "After confirmation closes, place a limit 25%/50% of its BODY behind the next-open price. Good for three consecutive M1 candles. Cancel if planned target hits before fill, history gaps, opening price is beyond initial SL, or fill is outside sessions. One pending order or position globally.",
+  "fills": "Intrabar fill on each hypothetical OHLC path; opening marketable limits fill at better open. No high/low before fill can affect P/L: replay only remaining path suffix. M15 zone must still be valid in fully closed M15 structure at fill. Original signal-time M5 target remains static. No spread/queue/tick execution model; touches do not guarantee real fills.",
+  "preservation": "Keep all three existing benchmarks. Candidate patterns, 60% body, 60-pip move, midpoint gate, Nepal sessions and fixed $50 initial risk remain; trial stops 35/50 pips beyond confirmation wick. Fresh reference after prior zone exit and cooldown required; no stacking.",
+  "targets": "Original known opposing M5 zone or3R of actual initial risk, whichever closer. D2 caps at2x actual entry-to-sweep distance. Initial dollar risk stays50 for every filled order.",
+  "selection": "Sep18-Oct31 only, both paths: at least holding benchmark closed count and 65% gross positive-P/L win rate, full SL no greater than holding benchmark, cost020 net above holding benchmark, and cost020 drawdown <=1.25x holding benchmark. Rank worst-path cost020 net, then drawdown. Freeze before later/full comparison. If no rule qualifies, retain hold69.",
+  "later": "Nov1-Dec17 reset flat. Apply same criteria. All months already inspected, so neither selection nor this check is untouched validation. Adaptive repeated search; full-period best must not be portrayed as validated.",
+  "costs": "Gross bid OHLC, fractional position size, $50 initial risk. .20/.50 price-unit round-trip cost sensitivities are not measured fees. Missing minute censors, unresolved excluded. Historical broker DST unverified.",
+  "sources": [
+    {
+      "title": "Investor.gov: order types and fill limitations",
+      "url": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-14"
+    }
+  ]
+}

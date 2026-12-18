@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "candidateRowsChecked": 2008,
+  "tradeRowsChecked": 15660,
+  "pendingFillRowsChecked": 3868,
+  "reports": [
+    {
+      "report": "existing-code-methods-2026-12-18",
+      "trials": 12,
+      "selection": null,
+      "laterPass": false
+    },
+    {
+      "report": "existing-code-methods-abhi-2026-12-18",
+      "trials": 16,
+      "selection": null,
+      "laterPass": false
+    }
+  ],
+  "checks": "Price hashes; native volume/pattern-wick stop, Abhi250-gap/body/entry and H4/H1 availability evidence; native Bollinger entry/SL predicates; no native future outcomes in candidates; true2R/3R actual-fill targets; post-fill path suffix; one-position scheduling; independent costs/P&L/unresolved stress; frozen selection."
+}
