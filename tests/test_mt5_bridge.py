@@ -24,6 +24,53 @@ class BridgeTestCase(unittest.TestCase):
 
 
 class StrategyRiskTests(BridgeTestCase):
+    def test_gold_zone_allocation_halves_selected_risk_once_on_both_routes(self):
+        for zone_tf, entry_tf in [('M15', 'M1'), ('H1', 'M5')]:
+            signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING',
+                      'zoneTimeframe': zone_tf, 'signalTimeframe': entry_tf}
+            for allocation, cash in [(1, 50), (.5, 25)]:
+                self.assertEqual(bridge.signal_risk_money({**signal, 'zoneRiskMultiplier': allocation},
+                                                        {'scalpingRiskPercent': .5}, 10000), cash)
+            for invalid in [True, False, 0, .75, 2, '0.5']:
+                with self.assertRaises(RuntimeError):
+                    bridge.signal_risk_percent({**signal, 'zoneRiskMultiplier': invalid}, {'scalpingRiskPercent': .5})
+        self.assertEqual(bridge.signal_risk_percent({'tradeStyle': 'INTRADAY', 'zoneRiskMultiplier': .5},
+                                                   {'intradayRiskPercent': 1}), 1)
+
+    def test_gold_zone_exit_choice_and_pattern_stop_are_checked_before_execution(self):
+        epoch = int(datetime(2026, 12, 23).timestamp())
+        bars = [{'time': epoch + 60, 'open': 102, 'high': 102.2, 'low': 100.5, 'close': 101},
+                {'time': epoch + 120, 'open': 100.9, 'high': 103.1, 'low': 100.7, 'close': 102.9}]
+        signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING', 'zoneTimeframe': 'M15',
+                  'signalTimeframe': 'M1', 'zoneName': 'TJL2', 'zoneRiskMultiplier': 1,
+                  'zoneExitMode': 'FULL_3R', 'engulfingType': 'T1', 'orderType': 'MARKET',
+                  'direction': 'BUY', 'signalAt': epoch + 120, 'calculatedAt': epoch + 180,
+                  'entry': 103, 'stopLoss': 100, 'takeProfit': 112,
+                  'journalContext': {'biasAtEntry': {'H1': 'bullish'}, 'entrySnapshotCandles': bars}}
+        with patch.object(bridge, 'is_nepal_trading_time', return_value=True):
+            bridge.validate_zone_engulfing(signal, {'zoneEngulfingExitMode': 'FULL_3R'})
+            for changes in [{'zoneRiskMultiplier': .5}, {'stopLoss': 99.5}, {'takeProfit': 110},
+                            {'engulfingType': 'T4'}, {'calculatedAt': epoch + 240}]:
+                with self.assertRaises(RuntimeError):
+                    bridge.validate_zone_engulfing({**signal, **changes}, {'zoneEngulfingExitMode': 'FULL_3R'})
+            with self.assertRaises(RuntimeError):
+                bridge.validate_zone_engulfing(signal, {})
+
+    def test_gold_zone_break_even_stop_preserves_target_and_never_widens(self):
+        position = SimpleNamespace(price_open=100, sl=99, tp=103, symbol='XAUUSD', ticket=7,
+                                   type=bridge.mt5.POSITION_TYPE_BUY)
+        record = {}
+        with patch.object(bridge.mt5, 'order_send', return_value=SimpleNamespace(retcode=bridge.mt5.TRADE_RETCODE_DONE)) as send:
+            bridge.move_zone_stop_to_entry(position, record)
+            self.assertEqual(send.call_args.args[0]['sl'], 100)
+            self.assertEqual(send.call_args.args[0]['tp'], 103)
+        with patch.object(bridge.mt5, 'order_send') as send:
+            bridge.move_zone_stop_to_entry(SimpleNamespace(**{**position.__dict__, 'sl': 101}), {})
+            send.assert_not_called()
+        with patch.object(bridge.mt5, 'order_send', return_value=None):
+            with self.assertRaisesRegex(RuntimeError, 'waiting'):
+                bridge.move_zone_stop_to_entry(position, {})
+
     def test_intraday_after_scalp_halves_the_setup_budget_once_across_both_entries(self):
         config = {'intradayRiskPercent': .5}
         total = 0

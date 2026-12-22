@@ -55,6 +55,8 @@ export interface JournalTradeRecord extends TradeExitMetadata {
   completedAt: number;
   source: 'ENGULFING' | 'MTF' | 'BOLLINGER';
   tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5';
+  zoneRiskMultiplier?: 1 | 0.5;
+  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
   scalpEntry?: import('../services/mt5Automation').ScalpPullbackEntry;
   intradayEntry?: import('../services/intradayPullback').IntradayPullbackEntry;
   intradaySetupRiskMultiplier?: 1 | 0.5;

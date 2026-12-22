@@ -122,6 +122,10 @@ export interface OpenPositionDirection {
 }
 
 export interface TradeLevels extends TradeExitMetadata {
+  /** Selected-risk allocation for the Gold M15/M1 and H1/M5 engulfing routes. */
+  zoneRiskMultiplier?: 1 | 0.5;
+  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
+  zoneOutcomeUncertain?: boolean;
   /** Display-only reference; Intraday executes its two derived limits. */
   intradayReference?: boolean;
   entry: number;

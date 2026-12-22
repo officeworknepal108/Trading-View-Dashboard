@@ -11,7 +11,6 @@
       "paths": [
         "src/components/OandaProChart.tsx",
         "src/components/BollingerStudy.tsx",
-        "src/components/OneMinuteEntryOverlay.tsx",
         "src/services/autoTrendlines.ts",
         "src/services/trendlineStudy.ts",
         "src/services/trendlineStudy.worker.ts",
@@ -52,8 +51,6 @@
         "src/services/marketSymbols.ts",
         "src/services/mtf.ts",
         "src/services/oneMinuteGenesis.ts",
-        "src/services/oneMinuteEntry.ts",
-        "src/services/oneMinuteEntry.worker.ts",
         "src/services/replay.ts",
         "src/services/swingFib.ts",
         "src/services/swingFibConfluence.ts",
@@ -70,7 +67,6 @@
         "tests/marketSymbols.test.ts",
         "tests/mtf.test.ts",
         "tests/oneMinuteGenesis.test.ts",
-        "tests/oneMinuteEntry.test.ts",
         "tests/replay.test.ts",
         "tests/swingFib.test.ts",
         "tests/swingFibConfluence.test.ts",
@@ -84,6 +80,7 @@
       "paths": [
         "src/services/goldScalping.ts",
         "tests/goldScalping.test.ts",
+        "tests/goldZoneEngulfing.test.ts",
         "src/services/abhiScalpM15Fib.ts",
         "src/services/scalpOneToOne.ts",
         "src/services/scalpOneToOne.worker.ts",

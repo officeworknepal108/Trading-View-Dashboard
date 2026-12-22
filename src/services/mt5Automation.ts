@@ -325,6 +325,8 @@ export function shouldRemoveOpenMt5JournalRecord(status: Mt5SignalStatus): boole
 }
 
 export interface Mt5AutomationConfig extends ScalpingControls {
+  /** No default: new zone routes wait for an explicit exit selection. */
+  zoneEngulfingExitMode?: 'FULL_3R' | 'HALF_1R_BE';
   manualTradeTimeframes?: Record<string, TradeTimeframe>;
   enabled: boolean;
   tradingTimeEnabled: boolean;
@@ -450,6 +452,9 @@ export function bollingerM5SignalError(signal: Mt5SignalInput): string | undefin
 }
 
 export interface Mt5SignalInput {
+  /** Scanner-owned allocation: preferred zone or numerical Fib = 1, other zone = 0.5. */
+  zoneRiskMultiplier?: 1 | 0.5;
+  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
   id: string;
   /** Frozen favorable zone-move limit; server-owned execution metadata. */
   intradayZoneLimitPrice?: number;
@@ -527,6 +532,7 @@ export function goldM5ScalpingBuyCountertrendBlocked(
 
 export function goldAutomationCountertrendBlocked(signal: Mt5SignalInput): boolean {
   const bias = signal.journalContext?.biasAtEntry;
+  if (signal.zoneRiskMultiplier !== undefined) return bias?.H1 !== (signal.direction === 'BUY' ? 'bullish' : 'bearish');
   return goldM1BuyCountertrendBlocked(
     signal.signalTimeframe, signal.direction, bias?.M15, bias?.H1,
   ) || (signal.source === 'ENGULFING' && signal.tradeStyle === 'SCALPING'
@@ -585,11 +591,12 @@ export function opposingFibProfitZones(zones: readonly StructureZone[], timefram
 /** Only an already-confirmed opposing zone can block entry before one full stop distance. */
 export function goldOpposingZoneBeforeOneR(
   signal: Pick<Mt5SignalInput, 'direction' | 'entry' | 'stopLoss' | 'signalAt'>
-    & { calculatedAt?: number; tradeStyle?: Mt5SignalInput['tradeStyle'] },
+    & { calculatedAt?: number; tradeStyle?: Mt5SignalInput['tradeStyle']; zoneRiskMultiplier?: 1 | 0.5 },
   zones: readonly GoldOpposingZone[],
 ): { zone: GoldOpposingZone; rewardRisk: number } | undefined {
   // These strategies enter normally and manage opposing Fib zones after the fill.
-  if (signal.tradeStyle === 'INTRADAY' || signal.tradeStyle === 'SCALP_1_1') return undefined;
+  if (signal.tradeStyle === 'INTRADAY' || signal.tradeStyle === 'SCALP_1_1'
+    || signal.zoneRiskMultiplier !== undefined) return undefined;
   const risk = Math.abs(signal.entry - signal.stopLoss);
   if (!Number.isFinite(risk) || risk <= 0 || !Number.isFinite(signal.entry)) return undefined;
   let nearest: { zone: GoldOpposingZone; rewardRisk: number } | undefined;
@@ -1244,7 +1251,7 @@ export function positionFibExitTimeframe(
   const matches = signals.filter(signal => mt5ConnectionMatches(connection, signal)
     && [position.ticket, position.identifier].some(ticket => ticket !== undefined
       && (signal.brokerPosition === ticket || signal.brokerTicket === ticket)));
-  if (matches.some(signal => signal.tradeStyle === 'BOLLINGER_M5')) return undefined;
+  if (matches.some(signal => signal.tradeStyle === 'BOLLINGER_M5' || signal.zoneRiskMultiplier !== undefined)) return undefined;
   const timeframes = new Set(matches.map(signal => signal.zoneTimeframe));
   const value = timeframes.size === 1 ? [...timeframes][0] : undefined;
   return value && MT5_FIB_EXIT_TIMEFRAMES.includes(value) ? value : undefined;
@@ -1340,6 +1347,8 @@ export function tradeToMt5Signal(options: {
     rewardRisk: trade.rewardRisk,
     normalRewardRisk: trade.rewardRisk,
     riskPips: trade.riskPips,
+    zoneRiskMultiplier: trade.zoneRiskMultiplier,
+    zoneExitMode: trade.zoneExitMode,
     expiresAt: options.now + options.pendingExpiryMinutes * 60,
     confluenceZones: options.confluenceZones,
   };

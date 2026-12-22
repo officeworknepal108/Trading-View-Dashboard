@@ -5,7 +5,6 @@ import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbac
 import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../services/fibExitHistory';
 import { reconcileScalpingHistory } from '../services/scalpingHistory';
 import { BollingerStudy } from './BollingerStudy';
-import { OneMinuteEntryOverlay } from './OneMinuteEntryOverlay';
 import { CodeUpdateStatus } from './CodeUpdateStatus';
 import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
@@ -86,6 +85,10 @@ import {
   goldScalpingCandleTimeframe,
   goldScalpingChochTradeRule,
   goldScalpingTradeRule,
+  goldScalpingEntryLevels,
+  selectGoldScalpingPortfolio,
+  resolveGoldScalpingTrade,
+  goldScalpingH1TrendResolver,
   goldScalpingZoneWidthPips,
   goldIntradayMtfTradeRule,
   isGoldIntradayCandleRoute,
@@ -757,6 +760,7 @@ export function internalSbrTableSourceVisible(
 }
 
 function tradeStatusLabel(trade: TradeLevels): string {
+  if (trade.zoneOutcomeUncertain) return 'UNCERTAIN CANDLE ORDER';
   const exit = tradeExitLabel(trade);
   if (exit) return exit;
   if (trade.status === 'pending') return 'CHART PENDING';
@@ -768,6 +772,7 @@ function tradeStatusLabel(trade: TradeLevels): string {
 }
 
 const TradeStatusText: React.FC<{ trade: TradeLevels }> = ({ trade }) => {
+  if (trade.zoneOutcomeUncertain) return <>UNCERTAIN CANDLE ORDER</>;
   if (tradeExitLabel(trade)) return <>{tradeExitLabel(trade)}</>;
   const riskFreePrice = (
     <span className="tabular-nums text-[9px] font-semibold text-slate-700">
@@ -829,6 +834,7 @@ function isCompletedTrade(trade: TradeLevels | undefined): boolean {
 }
 
 export function resolveRetainedTrade(trade: TradeLevels, candles: OandaCandle[]): TradeLevels {
+  if (trade.zoneExitMode && !trade.result) return resolveGoldScalpingTrade(trade, candles);
   if (trade.result || trade.filledAt === undefined) return trade;
   const isBuy = trade.signal.direction === 'bullish';
   let reachedRiskFree = false;
@@ -2243,10 +2249,13 @@ export function tradeDrawingFromRecord(record: JournalTradeRecord): TradeLevels 
   const bullish = record.direction === 'bullish';
   return {
     ...sanitizeTradeExitMetadata(record),
+    zoneRiskMultiplier: record.zoneRiskMultiplier, zoneExitMode: record.zoneExitMode,
     entry: record.entry, stopLoss: record.stopLoss, takeProfit: record.takeProfit,
     riskFree: record.entry + (bullish ? 1 : -1) * Math.abs(record.entry - record.stopLoss),
-    riskFreeEnabled: record.tradeStyle === 'SCALPING', riskPips: record.riskPips, rewardRisk: record.rewardRisk,
-    status: record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit' : 'risk-free',
+    riskFreeEnabled: record.zoneExitMode ? record.zoneExitMode === 'HALF_1R_BE'
+      : record.tradeStyle === 'SCALPING', riskPips: record.riskPips, rewardRisk: record.rewardRisk,
+    status: record.zoneExitMode && record.result === 'open' ? 'active'
+      : record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit' : 'risk-free',
     result: ['tp', 'sl', 'rf', 'closed'].includes(record.result) ? record.result as TradeResult : undefined,
     resolvedAt: ['tp', 'sl', 'rf', 'closed'].includes(record.result) ? record.closedAt ?? record.completedAt : undefined,
     partialClosedAt: record.partialClosedAt, filledAt: record.openedAt, pendingAtCreation: false,
@@ -3167,12 +3176,6 @@ export const OandaProChart: React.FC<{
     DEFAULT_CHOCH_FIB_VISIBILITY,
   );
   const [showEngulfing, setShowEngulfing] = useState(true);
-  const [showOneMinuteEntry, setShowOneMinuteEntry] = useState(() => {
-    try { return userStorage.getItem('one-minute-entry-visible') === '1'; } catch { return false; }
-  });
-  useEffect(() => {
-    try { userStorage.setItem('one-minute-entry-visible', showOneMinuteEntry ? '1' : '0'); } catch {}
-  }, [showOneMinuteEntry]);
   const [tradingTimeEnabled, setTradingTimeEnabled] = useState(false);
   const [telegramMessagesEnabled, setTelegramMessagesEnabled] = useState(true);
   const [showInvalidZones, setShowInvalidZones] = useState(false);
@@ -4448,7 +4451,8 @@ export const OandaProChart: React.FC<{
     return blockedByTimeframe;
   }, [marketConfig.pipSize, tableTimeframeData]);
   const goldScalpingCandidates = useMemo(() => {
-    if (marketSymbol !== 'XAUUSD') return [];
+    if (marketSymbol !== 'XAUUSD' || !mt5Status?.config.zoneEngulfingExitMode) return [];
+    const h1TrendAt = goldScalpingH1TrendResolver(tableTimeframeData.H1?.candles ?? []);
     const rows: Array<{
       zone: StructureZone;
       zoneTimeframe: 'M15' | 'H1';
@@ -4475,8 +4479,9 @@ export const OandaProChart: React.FC<{
         );
         const signalData = signalTimeframe && tableTimeframeData[signalTimeframe];
         if (!signalTimeframe || !signalData) continue;
+        if (!tradeStyleEnabled({ tradeStyle: 'SCALPING', source: 'ENGULFING', signalTimeframe })) continue;
         const signal = findGoldScalpingCandleSignal(
-          zone, zoneTimeframe, signalData.candles,
+          zone, zoneTimeframe, signalData.candles, h1TrendAt,
         );
         const rule = goldScalpingTradeRule(zoneTimeframe, signalTimeframe);
         if (!signal || !rule) continue;
@@ -4485,27 +4490,14 @@ export const OandaProChart: React.FC<{
         if (isGoldZoneEntryBlocked(
           zone, zoneData.candles, zoneTimeframe, marketConfig.pipSize, signal.time,
         )) continue;
-        const trade = calculateTradeLevels({
-          sourceCandles: signalData.candles,
-          executionCandles: signalData.candles,
-          signal,
-          rule,
-        });
+        const trade = goldScalpingEntryLevels(zone, zoneTimeframe, signalData.candles, signal,
+          mt5Status.config.zoneEngulfingExitMode);
         if (!trade) continue;
-        const opposingZoneBlock = goldOpposingZoneBeforeOneR({
-          direction: signal.direction === 'bullish' ? 'BUY' : 'SELL',
-          entry: trade.entry,
-          stopLoss: trade.stopLoss,
-          signalAt: signal.time,
-          calculatedAt: trade.calculatedAt,
-        }, opposingGoldZones);
-        rows.push({ zone, zoneTimeframe, trade, countertrendBlocked: blockedGoldChartEntry(
-          signal.time, signal.timeframe, signal.direction, true,
-        ), opposingZoneBlock });
+        rows.push({ zone, zoneTimeframe, trade, countertrendBlocked: false });
       }
     }
-    return rows;
-  }, [dayFibAsOf, blockedGoldChartEntry, extremeAPlusMtfBlockedZoneIds, marketConfig.pipSize, marketSymbol, opposingGoldZones, swingFibMoves, tableTimeframeData, zoneEntryRecords]);
+    return selectGoldScalpingPortfolio(rows);
+  }, [dayFibAsOf, blockedGoldChartEntry, extremeAPlusMtfBlockedZoneIds, marketConfig.pipSize, marketSymbol, mt5Status?.config.zoneEngulfingExitMode, opposingGoldZones, swingFibMoves, tableTimeframeData, tradeStyleEnabled, zoneEntryRecords]);
   const goldScalpingAccuracyTrades = useMemo(() => goldScalpingCandidates.filter(
     (candidate) => !candidate.countertrendBlocked && !candidate.opposingZoneBlock,
   ), [goldScalpingCandidates]);
@@ -4696,6 +4688,9 @@ export const OandaProChart: React.FC<{
         takeProfit: trade.takeProfit,
         rewardRisk: trade.rewardRisk,
         riskPips: trade.riskPips,
+        zoneRiskMultiplier: trade.zoneRiskMultiplier,
+        zoneExitMode: trade.zoneExitMode,
+        realizedReturnR: trade.realizedReturnR,
         signalAt: trade.signal.time,
         openedAt: trade.filledAt,
         outsideTradingTime: !isNepalTradingTime(trade.signal.time + TIMEFRAME_SECONDS[trade.signal.timeframe])
@@ -5017,6 +5012,7 @@ export const OandaProChart: React.FC<{
         engulfingType: trade.signal.type, engulfingCandleCount: trade.signal.candleCount,
         direction: trade.signal.direction, entry: trade.entry, stopLoss: trade.stopLoss,
         takeProfit: trade.takeProfit, rewardRisk: trade.rewardRisk, riskPips: trade.riskPips,
+        zoneRiskMultiplier: trade.zoneRiskMultiplier, zoneExitMode: trade.zoneExitMode,
       };
       const zone = zoneId ? displayZones.find(zone => zone.id === zoneId) : undefined;
       if (source === 'ENGULFING' && zone) Object.assign(reference, journalFibMetadata(zone, trade.signal, zoneTimeframe));
@@ -5080,10 +5076,6 @@ export const OandaProChart: React.FC<{
   }, [marketSymbol, intradayEnabled, tradeStyleEnabled, tradeDisplayAsOf, tableTimeframeData, mt5Status,
     directZoneEntryDecisions, displayZones, granularity, allMtfTradeRows]);
   const bollingerCandles = useMemo(() => ({ M5: tableTimeframeData.M5?.candles ?? [], H4: tableTimeframeData.H4?.candles ?? [] }), [tableTimeframeData]);
-  const oneMinuteEntryCandles = useMemo(() => ({
-    m1: granularity === 'M1' ? displayCandles : vipCandles.M1 ?? [],
-    m5: vipCandles.M5 ?? [], m15: vipCandles.M15 ?? [],
-  }), [granularity, displayCandles, vipCandles]);
   const blockedGoldHistoricalTrade = useCallback((record: AccuracyTradeRecord) => {
     if ((record.symbol ?? 'XAUUSD') === marketSymbol && !tradeConfirmationHasRequiredWick(record,
       record.signalTimeframe === granularity ? displayCandles : tableTimeframeData[record.signalTimeframe]?.candles)) return true;
@@ -5522,12 +5514,13 @@ export const OandaProChart: React.FC<{
         ? signalAt + TIMEFRAME_SECONDS[signalTimeframe]
         : storedSignal?.calculatedAt ?? position.openedAt;
       const trade: TradeLevels & { partialClosedAt?: number } = {
+        zoneRiskMultiplier: storedSignal?.zoneRiskMultiplier, zoneExitMode: storedSignal?.zoneExitMode,
         entry: position.priceOpen,
         stopLoss: position.stopLoss,
         takeProfit: position.takeProfit,
         riskFree: isBuy ? position.priceOpen + riskDistance : position.priceOpen - riskDistance,
-        riskFreeEnabled: storedSignal?.tradeStyle === 'SCALPING'
-          || storedSignal?.status === 'RISK_FREE',
+        riskFreeEnabled: storedSignal?.zoneExitMode ? storedSignal.zoneExitMode === 'HALF_1R_BE'
+          : storedSignal?.tradeStyle === 'SCALPING' || storedSignal?.status === 'RISK_FREE',
         riskPips: Math.round(riskDistance / 0.1 * 100) / 100,
         rewardRisk,
         status: storedSignal?.status === 'RISK_FREE' || position.signalStatus === 'RISK_FREE' ? 'risk-free' : 'active',
@@ -9727,6 +9720,9 @@ export const OandaProChart: React.FC<{
           <td className="px-2 py-1 font-black text-slate-800">
             <div>SCALP · {zone}<ZoneSourceTimeframeLabel timeframe={sourceSetup?.zoneTimeframe
               ?? chartEntryRecords.find(record => record.id === id)?.zoneTimeframe} /></div>
+            {sourceTrade.zoneRiskMultiplier !== undefined && <div className="text-[9px] font-bold text-indigo-700">
+              {sourceTrade.zoneRiskMultiplier * 100}% of selected risk
+            </div>}
             <div className="text-[8px] font-semibold text-slate-500">
               {formatAccuracyTradeTime(
                 trade.signal.time + TIMEFRAME_SECONDS[trade.signal.timeframe],
@@ -10513,7 +10509,19 @@ export const OandaProChart: React.FC<{
                         </div>
                       </div>;
                     })}
-                    <p className="text-[8px] text-slate-500">MTF M5 uses H1 zones. Allowed Trade Timeframes below must also be enabled.</p>
+                    <p className="text-[8px] text-slate-500">Engulfing: M15/M1 (5-pip SL), H1/M5 (8-pip SL). TJL2, QML grades or valid Fib use full risk; other zones use half. One trade per zone. Nepal sessions apply.</p>
+                    <label className="block text-[9px] font-bold text-indigo-800">
+                      Zone engulfing exits
+                      <select aria-label="Gold zone engulfing exit rule"
+                        value={mt5Status.config.zoneEngulfingExitMode ?? ''}
+                        onChange={event => { if (event.target.value) void updateMt5Config({
+                          zoneEngulfingExitMode: event.target.value as 'FULL_3R' | 'HALF_1R_BE' }); }}
+                        className="mt-1 block w-full rounded border border-indigo-200 bg-white p-1">
+                        <option value="" disabled>Choose an exit rule to enable these entries</option>
+                        <option value="HALF_1R_BE">50% at 1R, move SL to entry, remainder at 3R</option>
+                        <option value="FULL_3R">Full position at 3R, keep original SL</option>
+                      </select>
+                    </label>
                   </fieldset>}
                   <span className="mt-1 block text-[8px] font-semibold text-slate-500">
                     Gold scalping uses M15/H1 zones with M1/M5 confirmation. Each style can be enabled independently.
@@ -10735,18 +10743,6 @@ export const OandaProChart: React.FC<{
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-1">
-            <button type="button" aria-label="Toggle 1M Entry indicator" aria-pressed={showOneMinuteEntry}
-              disabled={marketSymbol !== 'XAUUSD'}
-              onClick={() => {
-                setShowOneMinuteEntry(value => !value);
-                if (!showOneMinuteEntry && granularity !== 'M1') changeTimeframe('M1');
-              }}
-              title={marketSymbol === 'XAUUSD' ? 'Draw 1M Entry Fibonacci, confirmation, entry, SL and 5M targets in live charts and replay' : 'Select Gold / XAUUSD to review 1M Entry'}
-              className={`whitespace-nowrap rounded-full border px-2 py-1 text-[9px] font-black transition disabled:opacity-40 ${
-                showOneMinuteEntry ? 'border-cyan-400 bg-cyan-100 text-cyan-950' : 'border-cyan-200 bg-white text-cyan-800'
-              }`}>
-              1M ENTRY {showOneMinuteEntry ? 'ON' : 'OFF'}
-            </button>
             <div className="relative">
               <button
                 type="button"
@@ -11711,11 +11707,6 @@ export const OandaProChart: React.FC<{
           }}
         >
           <div ref={hostRef} className="absolute inset-0" />
-          {showOneMinuteEntry && marketSymbol === 'XAUUSD' && <OneMinuteEntryOverlay
-            {...oneMinuteEntryCandles} cutoff={tradeDisplayAsOf} replay={replayIndex !== null}
-            timeframe={granularity} timeZone={chartTimeZone}
-            chartRef={chartRef} seriesRef={candleSeriesRef} hostRef={hostRef}
-            onClose={() => setShowOneMinuteEntry(false)} onShowM1={() => changeTimeframe('M1')} />}
           {marketSymbol === 'XAUUSD' && <BollingerStudy open={canAdmin && showBollingerStudy}
             enabled={showBollingerStudy || (showEntryArrows && historyStrategies.includes('BOLLINGER_M5')) || showAccuracyTable || showJournal || bollingerM5Enabled}
             showArrows={historyStrategies.includes('BOLLINGER_M5') && showEntryArrows} timeframe={granularity} symbol={marketSymbol}

@@ -15,16 +15,16 @@ import {
   savedGoldScalpMatchesReversal,
 } from '../src/services/goldScalping';
 import type { StructureCandle, StructureZone } from '../src/services/marketStructure';
-import { calculateTradeLevels } from '../src/services/tradeLevels';
+const SESSION = Date.UTC(2026, 11, 23) / 1000;
 
 test('Gold scalp zone width routes follow only M15 and H1', () => {
   assert.equal(goldScalpingCandleTimeframe('M15', 20), 'M1');
   assert.equal(goldScalpingCandleTimeframe('M15', 40), 'M1');
-  assert.equal(goldScalpingCandleTimeframe('M15', 40.1), 'M5');
-  assert.equal(goldScalpingCandleTimeframe('M15', 100), 'M5');
+  assert.equal(goldScalpingCandleTimeframe('M15', 40.1), 'M1');
+  assert.equal(goldScalpingCandleTimeframe('M15', 100), 'M1');
   assert.equal(goldScalpingCandleTimeframe('H1', 20), 'M5');
   assert.equal(goldScalpingCandleTimeframe('H1', 40), 'M5');
-  assert.equal(goldScalpingCandleTimeframe('H1', 41), undefined);
+  assert.equal(goldScalpingCandleTimeframe('H1', 41), 'M5');
   assert.equal(goldScalpingCandleTimeframe('H4', 30), undefined);
   assert.equal(isGoldScalpingChochZone('M15', 41), true);
   assert.equal(isGoldScalpingChochZone('H1', 100), true);
@@ -86,7 +86,7 @@ test('Gold intraday accepts only the four candle pairs and two MTF pairs', () =>
   });
 });
 
-test('Gold candle confirmation waits for zone midline and a qualified Fib zone', () => {
+test('Gold narrow-zone confirmation requires a zone touch and 60% body, without mandatory Fib', () => {
   const zone: StructureZone = {
     id: 'gold-zone', name: 'TJL1', category: 'mg', isBuy: true,
     startTime: 0, endTime: 1000, activeFromTime: 0,
@@ -94,17 +94,17 @@ test('Gold candle confirmation waits for zone midline and a qualified Fib zone',
     fibStatus: 'a-plus', fibBand: '0.71-0.79',
   };
   const noMidline: StructureCandle[] = [
-    { time: 60, open: 102.8, close: 102.3, high: 103, low: 102.1, complete: true },
-    { time: 120, open: 102.2, close: 103.2, high: 103.4, low: 102, complete: true },
+    { time: SESSION + 60, open: 102.8, close: 102.3, high: 103, low: 102.1, complete: true },
+    { time: SESSION + 120, open: 102.2, close: 103.2, high: 103.4, low: 102, complete: true },
   ];
-  assert.equal(findGoldScalpingCandleSignal(zone, 'M15', noMidline), undefined);
+  assert.equal(findGoldScalpingCandleSignal(zone, 'M15', noMidline)?.type, 'T1');
   const withMidline: StructureCandle[] = [
-    { time: 60, open: 102, close: 101.7, high: 102.2, low: 101.4, complete: true },
-    { time: 120, open: 101.6, close: 102.4, high: 102.5, low: 101.2, complete: true },
+    { time: SESSION + 60, open: 102, close: 101.7, high: 102.2, low: 101.4, complete: true },
+    { time: SESSION + 120, open: 101.6, close: 102.4, high: 102.5, low: 101.2, complete: true },
   ];
   assert.equal(findGoldScalpingCandleSignal(zone, 'M15', withMidline)?.type, 'T1');
   assert.equal(findGoldScalpingCandleSignal({ ...zone, fibStatus: undefined },
-    'M15', withMidline), undefined);
+    'M15', withMidline)?.type, 'T1');
 });
 
 test('Gold M15 sell scalp rejects a replacement candle after a break entirely above the zone', () => {
@@ -115,9 +115,9 @@ test('Gold M15 sell scalp rejects a replacement candle after a break entirely ab
     fibStatus: 'a-plus', fibBand: '0.5-0.618',
   };
   const candles: StructureCandle[] = [
-    { time: 60, open: 101, close: 102, high: 102.2, low: 100.8, complete: true },
-    { time: 120, open: 104, close: 105, high: 105.2, low: 103.8, complete: true },
-    { time: 180, open: 105.1, close: 103.7, high: 105.3, low: 103.5, complete: true },
+    { time: SESSION + 60, open: 101, close: 102, high: 102.2, low: 100.8, complete: true },
+    { time: SESSION + 120, open: 104, close: 105, high: 105.2, low: 103.8, complete: true },
+    { time: SESSION + 180, open: 105.1, close: 103.7, high: 105.3, low: 103.5, complete: true },
   ];
   const signal = findGoldScalpingCandleSignal(zone, 'M15', candles);
   assert.equal(signal, undefined);
@@ -131,12 +131,12 @@ test('Gold M15 scalp rejects a later zone engulfing below the sell reversal high
     fibStatus: 'a-plus', fibBand: '0.5-0.618',
   };
   const candles: StructureCandle[] = [
-    { time: 60, open: 101, close: 102, high: 102.2, low: 100.8, complete: true },
-    { time: 120, open: 104, close: 105, high: 105.2, low: 103.8, complete: true },
-    { time: 180, open: 105.1, close: 105.05, high: 105.3, low: 104.8, complete: true },
-    { time: 240, open: 103.2, close: 102.8, high: 103.3, low: 100.5, complete: true },
-    { time: 300, open: 102.5, close: 102.9, high: 103, low: 102.4, complete: true },
-    { time: 360, open: 103, close: 102.2, high: 103.1, low: 102.1, complete: true },
+    { time: SESSION + 60, open: 101, close: 102, high: 102.2, low: 100.8, complete: true },
+    { time: SESSION + 120, open: 104, close: 105, high: 105.2, low: 103.8, complete: true },
+    { time: SESSION + 180, open: 105.1, close: 105.05, high: 105.3, low: 104.8, complete: true },
+    { time: SESSION + 240, open: 103.2, close: 102.8, high: 103.3, low: 100.5, complete: true },
+    { time: SESSION + 300, open: 102.5, close: 102.9, high: 103, low: 102.4, complete: true },
+    { time: SESSION + 360, open: 103, close: 102.2, high: 103.1, low: 102.1, complete: true },
   ];
   assert.equal(findGoldScalpingCandleSignal(zone, 'M15', candles), undefined);
 });
@@ -149,9 +149,9 @@ test('Gold M15 buy scalp rejects a replacement candle after a break entirely bel
     fibStatus: 'a-plus', fibBand: '0.5-0.618',
   };
   const candles: StructureCandle[] = [
-    { time: 60, open: 102, close: 101, high: 102.2, low: 100.8, complete: true },
-    { time: 120, open: 99, close: 98, high: 99.2, low: 97.8, complete: true },
-    { time: 180, open: 97.9, close: 99.3, high: 99.5, low: 97.7, complete: true },
+    { time: SESSION + 60, open: 102, close: 101, high: 102.2, low: 100.8, complete: true },
+    { time: SESSION + 120, open: 99, close: 98, high: 99.2, low: 97.8, complete: true },
+    { time: SESSION + 180, open: 97.9, close: 99.3, high: 99.5, low: 97.7, complete: true },
   ];
   const signal = findGoldScalpingCandleSignal(zone, 'M15', candles);
   assert.equal(signal, undefined);
@@ -164,29 +164,29 @@ test('saved Gold scalp arrows reject outside-zone resets and retain zone-touchin
     top: 103, bottom: 100, active: false, status: 'superseded',
   };
   const candles: StructureCandle[] = [
-    { time: 60, open: 101, close: 102, high: 102.2, low: 100.8, complete: true },
-    { time: 120, open: 104, close: 105, high: 105.2, low: 103.8, complete: true },
-    { time: 180, open: 105.1, close: 103.7, high: 105.3, low: 103.5, complete: true },
-    { time: 240, open: 102.5, close: 102.9, high: 103, low: 102.4, complete: true },
-    { time: 300, open: 103, close: 102.2, high: 103.1, low: 102.1, complete: true },
+    { time: SESSION + 60, open: 101, close: 102, high: 102.2, low: 100.8, complete: true },
+    { time: SESSION + 120, open: 104, close: 105, high: 105.2, low: 103.8, complete: true },
+    { time: SESSION + 180, open: 105.1, close: 103.7, high: 105.3, low: 103.5, complete: true },
+    { time: SESSION + 240, open: 102.5, close: 102.9, high: 103, low: 102.4, complete: true },
+    { time: SESSION + 300, open: 103, close: 102.2, high: 103.1, low: 102.1, complete: true },
   ];
-  const saved = (signalAt: number) => ({
+  const saved = (offset: number) => { const signalAt = SESSION + offset; return ({
     id: `GOLD_SCALP:M15:source-zone:${signalAt}:102.2`,
     source: 'ENGULFING', tradeStyle: 'SCALPING', zoneTimeframe: 'M15' as const,
     signalAt, engulfingType: 'T1',
-  });
+  }); };
   assert.equal(savedGoldScalpMatchesReversal(saved(180), [zone], candles), false,
     'a break entirely above the zone cannot replace candle 1');
   candles[1] = { ...candles[1], low: 102.8 };
   candles[2] = { ...candles[2], close: 102.7, low: 102.5 };
   assert.equal(savedGoldScalpMatchesReversal(saved(180), [zone], candles), true);
   assert.equal(savedGoldScalpMatchesReversal(saved(180), [{ ...zone,
-    status: 'invalidated', invalidatedAt: 240 }], candles), true,
+    status: 'invalidated', invalidatedAt: SESSION + 240 }], candles), true,
   'a later source-zone invalidation must not erase a verified historical entry');
   assert.equal(savedGoldScalpMatchesReversal(saved(300), [zone], candles), false);
 });
 
-test('57.75-pip M15 TJL2 accepts its M5 Type 3 after a midline touch', () => {
+test('M15 zones no longer use M5 confirmation even when wider than 40 pips', () => {
   const zone: StructureZone = {
     id: 'TJL2-1790597700-4171.42', name: 'TJL2', category: 'mg', isBuy: false,
     startTime: 1790597700, endTime: 1790700000, activeFromTime: 1790604900,
@@ -200,16 +200,5 @@ test('57.75-pip M15 TJL2 accepts its M5 Type 3 after a midline touch', () => {
     { time: 1790692500, open: 4168.135, high: 4169.185, low: 4162.855, close: 4165.115, complete: true },
   ];
   const signal = findGoldScalpingCandleSignal(zone, 'M15', candles);
-  assert.equal(signal?.type, 'T3');
-  assert.equal(signal?.timeframe, 'M5');
-  const rule = goldScalpingTradeRule('M15', 'M5');
-  assert.ok(signal && rule);
-  const trade = calculateTradeLevels({
-    sourceCandles: candles, executionCandles: candles, signal, rule,
-  });
-  assert.ok(trade);
-  assert.ok(Math.abs(trade.stopLoss - 4176.01) < 0.00001);
-  assert.equal(trade.riskPips, 78.75);
-  assert.equal(trade.rewardRisk, 3);
-  assert.ok(Math.abs(trade.takeProfit - 4144.51) < 0.00001);
+  assert.equal(signal, undefined);
 });

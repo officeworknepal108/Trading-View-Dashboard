@@ -452,6 +452,14 @@ def signal_risk_percent(signal: dict[str, Any], config: dict[str, Any]) -> float
         value *= multiplier
     elif controlled_trade_style(signal) == 'SCALPING':
         value = float(config.get('scalpingRiskPercent', config.get('riskPercent', .25)))
+        multiplier = signal.get('zoneRiskMultiplier', 1)
+        if isinstance(multiplier, bool) or multiplier not in (1, .5):
+            raise RuntimeError('Invalid Gold zone risk allocation.')
+        if 'zoneRiskMultiplier' in signal:
+            pair = (signal.get('zoneTimeframe'), signal.get('signalTimeframe'))
+            if signal.get('source') != 'ENGULFING' or pair not in (('M15', 'M1'), ('H1', 'M5')):
+                raise RuntimeError('Zone risk allocation requires M15/M1 or H1/M5 engulfing.')
+        value *= multiplier
     else:
         value = float(config["riskPercent"])
     if not math.isfinite(value) or value <= 0:
@@ -628,8 +636,10 @@ def calculate_volume(signal: dict[str, Any], config: dict[str, Any], symbol_info
         )
     volume = normalize_volume(raw_volume, symbol_info)
     # Only scalping positions need enough volume for the 50%-at-1R exit.
-    if signal.get("tradeStyle") == "SCALPING":
-        calculate_partial_close_volume(volume, volume, symbol_info)
+    if signal.get("tradeStyle") == "SCALPING" and signal.get('zoneExitMode') != 'FULL_3R':
+        partial = calculate_partial_close_volume(volume, volume, symbol_info)
+        if signal.get('zoneExitMode') == 'HALF_1R_BE' and abs(partial - volume / 2) > float(symbol_info.volume_step) * 1e-6:
+            raise RuntimeError('Gold zone volume must support an exact 50% partial close.')
     return volume
 
 
@@ -929,8 +939,53 @@ def check_bollinger_position_isolation(signal: dict[str, Any], account: Any, sym
         raise RuntimeError('Bollinger M5 cannot merge into an existing netting-account position; independent exits are required.')
 
 
+def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> None:
+    mode = signal.get('zoneExitMode')
+    pair = (signal.get('zoneTimeframe'), signal.get('signalTimeframe'))
+    if (signal.get('tradeStyle') != 'SCALPING' or signal.get('source') != 'ENGULFING'
+            or pair not in (('M15', 'M1'), ('H1', 'M5'))
+            or mode not in ('FULL_3R', 'HALF_1R_BE') or config.get('zoneEngulfingExitMode') != mode):
+        raise RuntimeError('Gold zone engulfing requires its configured exit rule and timeframe pair.')
+    kind = signal.get('engulfingType')
+    if kind not in ('T1', 'T2', 'T3') or signal.get('orderType') != 'MARKET':
+        raise RuntimeError('Gold zone entry requires one T1/T2/T3 next-open market entry.')
+    context = signal.get('journalContext') or {}
+    direction = 'bullish' if signal.get('direction') == 'BUY' else 'bearish'
+    if (context.get('biasAtEntry') or {}).get('H1') != direction:
+        raise RuntimeError('Closed H1 direction does not agree with this zone entry.')
+    seconds = 60 if pair[1] == 'M1' else 300
+    at = float(signal['signalAt'])
+    if abs(float(signal['calculatedAt']) - at - seconds) > 1e-6 or not is_nepal_trading_time(at + seconds):
+        raise RuntimeError('Gold zone entry must use the next candle in a Nepal trading session.')
+    count = 2 if kind == 'T1' else 3
+    bars = [b for b in context.get('entrySnapshotCandles', []) if at - (count - 1) * seconds <= b['time'] <= at]
+    if len(bars) != count or any(b.get('complete') is False or b['time'] != at - (count - 1 - i) * seconds
+                                  for i, b in enumerate(bars)):
+        raise RuntimeError('Complete contiguous engulfing-pattern evidence is missing.')
+    final = bars[-1]
+    body = abs(final['close'] - final['open'])
+    if final['high'] <= final['low'] or body + 1e-8 < .6 * (final['high'] - final['low']):
+        raise RuntimeError('Gold engulfing confirmation body is below 60%.')
+    buy = direction == 'bullish'
+    if (final['close'] <= final['open'] if buy else final['close'] >= final['open']):
+        raise RuntimeError('Gold confirmation must close in the entry direction.')
+    wick = min(b['low'] for b in bars) if buy else max(b['high'] for b in bars)
+    stop = wick + (-1 if buy else 1) * (.5 if seconds == 60 else .8)
+    risk = (1 if buy else -1) * (float(signal['entry']) - stop)
+    if risk <= 0 or abs(float(signal['stopLoss']) - stop) > 1e-6:
+        raise RuntimeError('Gold zone stop must use the whole pattern plus its 5/8-pip buffer.')
+    if abs(float(signal['takeProfit']) - (float(signal['entry']) + (1 if buy else -1) * 3 * risk)) > 1e-6:
+        raise RuntimeError('Gold zone final target must remain at 3R of original risk.')
+    preferred = signal.get('zoneName') in ('TJL2', 'QML', 'QML+', 'QML++', 'QML A+', 'QML A++')
+    expected = 1 if preferred or context.get('fibSource') == 'ZONE FIB' else .5
+    if isinstance(signal.get('zoneRiskMultiplier'), bool) or signal.get('zoneRiskMultiplier') != expected:
+        raise RuntimeError('Gold zone risk allocation does not match the qualified zone.')
+
+
 def check_safety(signal: dict[str, Any], config: dict[str, Any]) -> tuple[Any, Any]:
     check_strategy_selection(signal, config)
+    if 'zoneRiskMultiplier' in signal:
+        validate_zone_engulfing(signal, config)
     if signal.get('tradeStyle') == 'BOLLINGER_M5':
         validate_bollinger_m5(signal, config)
     if signal.get('intradayEntry'):
@@ -985,6 +1040,9 @@ def check_safety(signal: dict[str, Any], config: dict[str, Any]) -> tuple[Any, A
         raise RuntimeError(f"Spread {spread_points:.0f} points exceeds the configured maximum.")
     positions = [position for position in (mt5.positions_get() or []) if position.magic == MAGIC_NUMBER]
     orders = [order for order in (mt5.orders_get() or []) if order.magic == MAGIC_NUMBER]
+    if 'zoneRiskMultiplier' in signal and (any(p.symbol == symbol for p in (mt5.positions_get() or []))
+            or any(o.symbol == symbol for o in (mt5.orders_get() or []))):
+        raise RuntimeError('Only one Gold zone engulfing position/order is allowed across both routes.')
     if len(positions) + len(orders) >= int(config["maximumOpenTrades"]):
         raise RuntimeError("Maximum number of automated open trades has been reached.")
     if daily_risk_snapshot(config)["limitReached"]:
@@ -1161,7 +1219,7 @@ def place_signal(signal: dict[str, Any], config: dict[str, Any]) -> dict[str, An
     execution_price = float(result.price or price)
     initial_stop_loss = float(signal["stopLoss"])
     actual_risk = abs(execution_price - initial_stop_loss)
-    risk_multiple = float(config.get("moveStopToBreakEvenAtR", 1))
+    risk_multiple = 1.0 if 'zoneRiskMultiplier' in signal else float(config.get("moveStopToBreakEvenAtR", 1))
     actual_risk_free = execution_price + actual_risk * risk_multiple if is_buy else execution_price - actual_risk * risk_multiple
     details = {
         "status": status,
@@ -1193,6 +1251,22 @@ def find_position(record: dict[str, Any]) -> Any | None:
         if position.magic == MAGIC_NUMBER and (not comment or position.comment == comment):
             return position
     return None
+
+
+def move_zone_stop_to_entry(position: Any, record: dict[str, Any]) -> None:
+    """Retry safely after a confirmed partial; never widen an already better stop."""
+    entry = float(position.price_open)
+    current = float(position.sl or 0)
+    buy = position.type == mt5.POSITION_TYPE_BUY
+    if current and (current >= entry if buy else current <= entry):
+        record['breakEvenStopApplied'] = True
+        return
+    request = {'action': mt5.TRADE_ACTION_SLTP, 'symbol': position.symbol,
+               'position': int(position.ticket), 'sl': entry, 'tp': float(position.tp)}
+    result = mt5.order_send(request)
+    if not result or result.retcode != mt5.TRADE_RETCODE_DONE:
+        raise RuntimeError('Partial closed; waiting to move remaining Gold zone SL to entry.')
+    record['breakEvenStopApplied'] = True
 
 
 def close_half_position(position: Any, record: dict[str, Any]) -> dict[str, Any]:
@@ -1374,7 +1448,7 @@ def position_fib_exit_timeframe(position: Any, status_payload: dict[str, Any],
         value = assignments.get(key) if key and isinstance(assignments, dict) else None
         return value if isinstance(value, str) and value in FIB_EXIT_TIMEFRAME_SECONDS else None
     matches = position_fib_exit_records(position, status_payload, state)
-    if any(record.get('tradeStyle') == 'BOLLINGER_M5' for record in matches):
+    if any(record.get('tradeStyle') == 'BOLLINGER_M5' or 'zoneRiskMultiplier' in record for record in matches):
         return None  # Fixed SL/TP only; no opposing-Fib partial or full exit.
     timeframes = {record.get('zoneTimeframe') for record in matches}
     value = next(iter(timeframes)) if len(timeframes) == 1 else None
@@ -1828,7 +1902,7 @@ def manage_open_signals(
                 execution_price = float(position.price_open)
                 initial_stop_loss = float(record.get("initialStopLoss") or position.sl or record["stopLoss"])
                 actual_risk = abs(execution_price - initial_stop_loss)
-                risk_multiple = float(config.get("moveStopToBreakEvenAtR", 1))
+                risk_multiple = 1.0 if 'zoneRiskMultiplier' in record else float(config.get("moveStopToBreakEvenAtR", 1))
                 risk_free = execution_price + actual_risk * risk_multiple if position.type == mt5.POSITION_TYPE_BUY else execution_price - actual_risk * risk_multiple
                 record["brokerPosition"] = int(position.ticket)
                 record["status"] = "ACTIVE"
@@ -1867,14 +1941,16 @@ def manage_open_signals(
             )
             state.pop(signal_id, None)
             continue
-        if record.get('tradeStyle') in ('SCALP_1_1', 'BOLLINGER_M5') or record.get('opposingFibProfitTaken'):
+        if record.get('tradeStyle') in ('SCALP_1_1', 'BOLLINGER_M5') or record.get('opposingFibProfitTaken') or record.get('zoneExitMode') == 'FULL_3R':
             continue  # Its remaining position must reach the original TP/SL, without another 1R partial close.
+        if record.get('zoneExitMode') == 'HALF_1R_BE' and record.get('partialClosedAt'):
+            move_zone_stop_to_entry(position, record)
         is_buy = position.type == mt5.POSITION_TYPE_BUY
         tick = mt5.symbol_info_tick(position.symbol)
         execution_price = float(position.price_open)
         initial_stop_loss = float(record.get("initialStopLoss") or position.sl or record["stopLoss"])
         actual_risk = abs(execution_price - initial_stop_loss)
-        risk_multiple = float(config.get("moveStopToBreakEvenAtR", 1))
+        risk_multiple = 1.0 if 'zoneRiskMultiplier' in record else float(config.get("moveStopToBreakEvenAtR", 1))
         risk_free = execution_price + actual_risk * risk_multiple if is_buy else execution_price - actual_risk * risk_multiple
         if status != "RISK_FREE" and abs(float(record.get("riskFree") or 0) - risk_free) > 1e-9:
             record["executionPrice"] = execution_price
@@ -1898,6 +1974,8 @@ def manage_open_signals(
         if status != "RISK_FREE" and partial_already_done and (
             record.get("tradeStyle") == "SCALPING" or record.get("partialClosedAt")
         ):
+            if record.get('zoneExitMode') == 'HALF_1R_BE':
+                move_zone_stop_to_entry(position, record)
             partial_details = {
                 "initialVolume": initial_volume,
                 "partialClosedVolume": max(0.0, initial_volume - current_volume),
@@ -1912,18 +1990,24 @@ def manage_open_signals(
                 signal_id,
                 "RISK_FREE",
                 **partial_details,
-                message="50% was closed at 1R; the remaining position keeps its original SL and TP.",
+                message=("50% closed at 1R; remaining SL is at entry and TP stays at 3R."
+                         if record.get('zoneExitMode') == 'HALF_1R_BE'
+                         else "50% was closed at 1R; the remaining position keeps its original SL and TP."),
             )
             continue
         if status != "RISK_FREE" and record.get("tradeStyle") == "SCALPING" and reached:
             partial_details = close_half_position(position, record)
             record.update(partial_details)
+            if record.get('zoneExitMode') == 'HALF_1R_BE':
+                move_zone_stop_to_entry(position, record)
             record["status"] = "RISK_FREE"
             update_status(
                 signal_id,
                 "RISK_FREE",
                 **partial_details,
-                message="50% closed at 1R; remaining volume continues with the original SL and TP.",
+                message=("50% closed at 1R; remaining SL is at entry and TP stays at 3R."
+                         if record.get('zoneExitMode') == 'HALF_1R_BE'
+                         else "50% closed at 1R; remaining volume continues with the original SL and TP."),
             )
             print(
                 f"RISK FREE: closed {partial_details['partialClosedVolume']:g} {position.symbol}; "

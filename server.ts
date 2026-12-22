@@ -105,6 +105,10 @@ import {
   goldScalpingCandleTimeframe,
   goldScalpingChochTradeRule,
   goldScalpingTradeRule,
+  goldScalpingEntryLevels,
+  goldScalpingH1TrendAt,
+  goldScalpingHasFibConfluence,
+  goldScalpingH1TrendResolver,
   goldScalpingZoneWidthPips,
   goldIntradayMtfTradeRule,
   isGoldIntradayCandleRoute,
@@ -302,7 +306,7 @@ let configWriteQueue: Promise<unknown> = Promise.resolve();
 let telegramAlertQueue: Promise<unknown> = Promise.resolve();
 let sharedFibProfitAnalysis: { key: string; zones: OpposingFibProfitZone[]; at: number } | undefined;
 const sharedStrategyFields = ['tradingTimeEnabled', 'telegramMessagesEnabled', 'scalpingEnabled',
-  'scalpingEngulfingTimeframes', 'scalpingMtfTimeframes',
+  'scalpingEngulfingTimeframes', 'scalpingMtfTimeframes', 'zoneEngulfingExitMode',
   'intradayEnabled', 'scalpOneToOneEnabled', 'mtfLtfFibRequired', 'enabledTimeframes', 'maximumSpreadPoints',
   'signalMaxAgeSeconds', 'pendingExpiryMinutes', 'moveStopToBreakEvenAtR'] as const;
 
@@ -472,6 +476,8 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
     return {
       ...DEFAULT_MT5_CONFIG,
       ...parsed,
+      zoneEngulfingExitMode: ['FULL_3R', 'HALF_1R_BE'].includes(parsed?.zoneEngulfingExitMode)
+        ? parsed.zoneEngulfingExitMode : undefined,
       telegramMessagesEnabled: parsed?.telegramMessagesEnabled !== false,
       scalpingEnabled: parsed?.scalpingEnabled !== false,
       scalpingEngulfingTimeframes: normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes),
@@ -620,6 +626,12 @@ function validateMt5Signal(candidate: any): string | undefined {
     const error = intradayPullbackSignalError(candidate);
     if (error) return error;
   }
+  if (candidate.zoneRiskMultiplier !== undefined && (
+    ![1, .5].includes(candidate.zoneRiskMultiplier) || candidate.tradeStyle !== 'SCALPING'
+    || candidate.source !== 'ENGULFING'
+    || !((candidate.zoneTimeframe === 'M15' && candidate.signalTimeframe === 'M1')
+      || (candidate.zoneTimeframe === 'H1' && candidate.signalTimeframe === 'M5'))
+  )) return 'Invalid Gold zone risk allocation or timeframe pair.';
   return undefined;
 }
 
@@ -630,6 +642,8 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
   };
   return {
     ...current,
+    zoneEngulfingExitMode: ['FULL_3R', 'HALF_1R_BE'].includes(candidate?.zoneEngulfingExitMode)
+      ? candidate.zoneEngulfingExitMode : current.zoneEngulfingExitMode,
     enabled: candidate?.enabled === undefined ? current.enabled : candidate.enabled === true,
     tradingTimeEnabled: candidate?.tradingTimeEnabled === undefined
       ? current.tradingTimeEnabled : candidate.tradingTimeEnabled === true,
@@ -689,6 +703,13 @@ async function enqueueMt5Signal(
   if (candidate.tradeStyle === 'SCALP_1_1' && !scannerQualified) {
     throw new Error('Scalp 1:1 signals must be qualified by the server strategy scanner.');
   }
+  if (candidate.zoneRiskMultiplier !== undefined && !scannerQualified) {
+    throw new Error('Gold zone engulfing signals must be qualified by the server strategy scanner.');
+  }
+  if (candidate.zoneRiskMultiplier !== undefined && (!candidate.zoneExitMode
+    || candidate.zoneExitMode !== config.zoneEngulfingExitMode)) {
+    throw new Error('Choose the Gold zone engulfing exit rule before enabling entries.');
+  }
   if (candidate.intradayEntry && !scannerQualified) {
     throw new Error('Intraday pullback signals must be qualified by the server strategy scanner.');
   }
@@ -718,6 +739,7 @@ async function enqueueMt5Signal(
       server: executionConnection?.server, brokerSymbol: executionConnection?.brokerSymbol };
     const consumedSetupStatuses = new Set<Mt5SignalStatus>([
       'QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF',
+      ...(candidate.zoneRiskMultiplier !== undefined ? ['CLOSED' as const] : []),
     ]);
     const exactExisting = signals.find((signal) => signal.id === candidate.id || (
       signal.symbol === candidate.symbol
@@ -792,7 +814,13 @@ async function enqueueMt5Signal(
     if (candidate.tradeStyle === 'BOLLINGER_M5' && signals.some(s => s.tradeStyle === 'BOLLINGER_M5'
       && ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(s.status)
       && mt5ConnectionMatches(executionConnection, s))) throw new Error('A Bollinger M5 position or order is already open.');
-    if (candidate.symbol === 'XAUUSD' && candidate.tradeStyle !== 'INTRADAY'
+    if (candidate.zoneRiskMultiplier !== undefined && (
+      (mt5Context().mt5BridgeHeartbeat?.positions ?? []).some(p => p.symbol === executionConnection?.brokerSymbol)
+      || signals.some(s => s.id !== candidate.id && s.zoneRiskMultiplier !== undefined
+        && ['QUEUED', 'CLAIMED', 'PLACED', 'ACTIVE', 'RISK_FREE'].includes(s.status)
+        && mt5ConnectionMatches(executionConnection, s))
+    )) throw new Error('Only one Gold zone engulfing position across M15/M1 and H1/M5 is allowed.');
+    if (candidate.symbol === 'XAUUSD' && candidate.zoneRiskMultiplier === undefined && candidate.tradeStyle !== 'INTRADAY'
       && candidate.tradeStyle !== 'SCALP_1_1' && candidate.tradeStyle !== 'BOLLINGER_M5') {
       const zones = opposingZones ?? await loadGoldOpposingZones();
       if (!zones) throw new Error('Unable to verify opposing Gold zones; new entry is paused.');
@@ -1219,6 +1247,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
     }
   }
 
+  const zoneH1TrendAt = goldScalpingH1TrendResolver(candles.H1);
   for (const zoneTimeframe of AUTOMATION_DIRECT_TIMEFRAMES) {
     const sourceCandles = candles[zoneTimeframe];
     const latest = sourceCandles[sourceCandles.length - 1];
@@ -1261,22 +1290,17 @@ async function scanMt5AutomationSignals(): Promise<number> {
       const scalpTimeframe = goldScalpingCandleTimeframe(
         zoneTimeframe, goldScalpingZoneWidthPips(zone),
       );
-      if (scalpTimeframe && config.scalpingEnabled) {
+      if (scalpTimeframe && config.scalpingEnabled && config.zoneEngulfingExitMode) {
         const scalpSignal = findGoldScalpingCandleSignal(
-          zone, zoneTimeframe, candles[scalpTimeframe],
+          zone, zoneTimeframe, candles[scalpTimeframe], zoneH1TrendAt,
         );
         const scalpRule = goldScalpingTradeRule(zoneTimeframe, scalpTimeframe);
         if (scalpSignal && scalpRule && !isGoldZoneEntryBlocked(
           zone, sourceCandles, zoneTimeframe, 0.1, scalpSignal.time,
         )) {
           const scalpClose = scalpSignal.time + AUTOMATION_SECONDS[scalpTimeframe];
-          const scalpTrade = (!config.tradingTimeEnabled || isNepalTradingTime(scalpClose))
-            ? calculateTradeLevels({
-              sourceCandles: candles[scalpTimeframe],
-              executionCandles: candles[scalpTimeframe],
-              signal: scalpSignal,
-              rule: scalpRule,
-            }) : undefined;
+          const scalpTrade = goldScalpingEntryLevels(zone, zoneTimeframe, candles[scalpTimeframe], scalpSignal,
+            config.zoneEngulfingExitMode);
           if (scalpTrade && isExecutableTrade(scalpTrade)
             && (!config.tradingTimeEnabled || scalpTrade.filledAt === undefined
               || isNepalTradingTime(scalpTrade.filledAt))) {
@@ -1289,9 +1313,9 @@ async function scanMt5AutomationSignals(): Promise<number> {
             scalpCandidate.zoneId = zone.id;
             const volumeContext = journalVolumeContext(candles[scalpTimeframe], scalpSignal);
             scalpCandidate.journalContext = {
-              biasAtEntry: journalBiasAt(candles, scalpClose),
-              autoReason: `Gold scalping ${zoneTimeframe} ${scalpCandidate.zoneName}: zone Fib, zone midline, ${scalpTimeframe} ${scalpSignal.type} engulfing.`,
-              fibSource: zone.majorLiquidity ? 'MAJOR LIQUIDITY' : 'ZONE FIB',
+              biasAtEntry: { ...journalBiasAt(candles, scalpClose), H1: goldScalpingH1TrendAt(candles.H1, scalpClose) },
+              autoReason: `Gold zone engulfing ${zoneTimeframe}/${scalpTimeframe}: closed H1 direction, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, one trade per zone.`,
+              fibSource: goldScalpingHasFibConfluence(zone, scalpClose) ? 'ZONE FIB' : undefined,
               fibBand: zone.fibBand,
               fibLevels: journalFibLevels(zone.fibSourcePrice, zone.fibZeroPrice),
               ...volumeContext,
@@ -1662,6 +1686,8 @@ async function updateMt5JournalRecord(
       zoneTimeframe: signal.zoneTimeframe,
       source: signal.source,
       tradeStyle: signal.tradeStyle,
+      zoneRiskMultiplier: signal.zoneRiskMultiplier,
+      zoneExitMode: signal.zoneExitMode,
       intradaySetupRiskMultiplier: signal.intradaySetupRiskMultiplier,
       intradayAfterScalpSignalId: signal.intradayAfterScalpSignalId,
       scalpEntry: signal.scalpEntry,
