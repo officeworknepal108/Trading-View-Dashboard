@@ -146,6 +146,7 @@ const MT5_TERMINAL_STATUSES = new Set<Mt5SignalStatus>([
 ]);
 
 const DEFAULT_MT5_CONFIG: Mt5AutomationConfig = {
+  zoneEngulfingExitMode: 'HALF_3R_ZONE',
   enabled: false,
   tradingTimeEnabled: false,
   telegramMessagesEnabled: true,
@@ -476,8 +477,7 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
     return {
       ...DEFAULT_MT5_CONFIG,
       ...parsed,
-      zoneEngulfingExitMode: ['FULL_3R', 'HALF_1R_BE'].includes(parsed?.zoneEngulfingExitMode)
-        ? parsed.zoneEngulfingExitMode : undefined,
+      zoneEngulfingExitMode: 'HALF_3R_ZONE',
       telegramMessagesEnabled: parsed?.telegramMessagesEnabled !== false,
       scalpingEnabled: parsed?.scalpingEnabled !== false,
       scalpingEngulfingTimeframes: normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes),
@@ -642,8 +642,7 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
   };
   return {
     ...current,
-    zoneEngulfingExitMode: ['FULL_3R', 'HALF_1R_BE'].includes(candidate?.zoneEngulfingExitMode)
-      ? candidate.zoneEngulfingExitMode : current.zoneEngulfingExitMode,
+    zoneEngulfingExitMode: 'HALF_3R_ZONE',
     enabled: candidate?.enabled === undefined ? current.enabled : candidate.enabled === true,
     tradingTimeEnabled: candidate?.tradingTimeEnabled === undefined
       ? current.tradingTimeEnabled : candidate.tradingTimeEnabled === true,
@@ -1292,7 +1291,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
       );
       if (scalpTimeframe && config.scalpingEnabled && config.zoneEngulfingExitMode) {
         const scalpSignal = findGoldScalpingCandleSignal(
-          zone, zoneTimeframe, candles[scalpTimeframe], zoneH1TrendAt,
+          zone, zoneTimeframe, candles[scalpTimeframe], zoneH1TrendAt, zones,
         );
         const scalpRule = goldScalpingTradeRule(zoneTimeframe, scalpTimeframe);
         if (scalpSignal && scalpRule && !isGoldZoneEntryBlocked(
@@ -1300,7 +1299,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
         )) {
           const scalpClose = scalpSignal.time + AUTOMATION_SECONDS[scalpTimeframe];
           const scalpTrade = goldScalpingEntryLevels(zone, zoneTimeframe, candles[scalpTimeframe], scalpSignal,
-            config.zoneEngulfingExitMode);
+            config.zoneEngulfingExitMode, { opposingZones: zones, h1Zones: structures.H1?.zones ?? [] });
           if (scalpTrade && isExecutableTrade(scalpTrade)
             && (!config.tradingTimeEnabled || scalpTrade.filledAt === undefined
               || isNepalTradingTime(scalpTrade.filledAt))) {
@@ -1314,7 +1313,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
             const volumeContext = journalVolumeContext(candles[scalpTimeframe], scalpSignal);
             scalpCandidate.journalContext = {
               biasAtEntry: { ...journalBiasAt(candles, scalpClose), H1: goldScalpingH1TrendAt(candles.H1, scalpClose) },
-              autoReason: `Gold zone engulfing ${zoneTimeframe}/${scalpTimeframe}: closed H1 direction, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, one trade per zone.`,
+              autoReason: `Gold zone engulfing ${zoneTimeframe}/${scalpTimeframe}: H1 structure agreement, H1 overlap priority, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, maximum 50-pip risk, half at 3R / remainder at opposing zone, original SL retained, one trade per zone.`,
               fibSource: goldScalpingHasFibConfluence(zone, scalpClose) ? 'ZONE FIB' : undefined,
               fibBand: zone.fibBand,
               fibLevels: journalFibLevels(zone.fibSourcePrice, zone.fibZeroPrice),
@@ -1687,7 +1686,7 @@ async function updateMt5JournalRecord(
       source: signal.source,
       tradeStyle: signal.tradeStyle,
       zoneRiskMultiplier: signal.zoneRiskMultiplier,
-      zoneExitMode: signal.zoneExitMode,
+      zoneExitMode: signal.zoneExitMode, zoneTarget: signal.zoneTarget, zoneEntry: signal.zoneEntry,
       intradaySetupRiskMultiplier: signal.intradaySetupRiskMultiplier,
       intradayAfterScalpSignalId: signal.intradayAfterScalpSignalId,
       scalpEntry: signal.scalpEntry,

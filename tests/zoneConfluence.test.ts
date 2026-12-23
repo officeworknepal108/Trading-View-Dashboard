@@ -336,7 +336,7 @@ test('Extreme A+ permits only the lower of two structural BUY TJL2 zones within 
 
   const selection = selectExtremeAPlusTjl2Zones([higherInternalDb, higher, lower], 0.1);
   assert.deepEqual([...selection.extremeZoneIds], ['lower-tjl2']);
-  assert.deepEqual([...selection.blockedZoneIds].sort(), ['higher-internal-db', 'higher-tjl2']);
+  assert.deepEqual([...selection.blockedZoneIds], ['higher-tjl2']);
 });
 
 test('Extreme A+ does not pair TJL2 zones separated by more than 50 pips', () => {
@@ -348,11 +348,25 @@ test('Extreme A+ does not pair TJL2 zones separated by more than 50 pips', () =>
   assert.equal(selection.blockedZoneIds.size, 0);
 });
 
-test('Extreme A+ does not infer an untaught bearish mirror rule', () => {
+test('Extreme A+ permits only the higher SELL TJL2 and leaves Internal DT independent', () => {
   const lowerSell = zone({ id: 'lower-sell', isBuy: false, bottom: 4150, top: 4152 });
-  const higherSell = zone({ id: 'higher-sell', isBuy: false, bottom: 4156, top: 4160 });
+  const higherSell = zone({ id: 'higher-sell', isBuy: false, bottom: 4157, top: 4160 });
+  const internalDt = zone({ ...lowerSell, id: 'lower-internal-dt', name: 'Internal DT', category: 'internal' });
 
-  const selection = selectExtremeAPlusTjl2Zones([lowerSell, higherSell], 0.1);
+  const selection = selectExtremeAPlusTjl2Zones([internalDt, lowerSell, higherSell], 0.1);
+  assert.deepEqual([...selection.extremeZoneIds], ['higher-sell']);
+  assert.deepEqual([...selection.blockedZoneIds], ['lower-sell']);
+  const distant = selectExtremeAPlusTjl2Zones([lowerSell, { ...higherSell, bottom: 4157.1 }], 0.1);
+  assert.equal(distant.extremeZoneIds.size, 0);
+  assert.equal(distant.blockedZoneIds.size, 0);
+});
+
+test('Extreme A+ does not pair opposite directions or use internal or inactive TJL2 zones', () => {
+  const buy = zone({ id: 'buy', bottom: 4150, top: 4152 });
+  const sell = zone({ id: 'sell', isBuy: false, bottom: 4156, top: 4160 });
+  const internal = zone({ id: 'internal', name: 'Internal TJL2', category: 'internal', bottom: 4145, top: 4148 });
+  const inactive = zone({ id: 'inactive', active: false, bottom: 4145, top: 4148 });
+  const selection = selectExtremeAPlusTjl2Zones([buy, sell, internal, inactive], 0.1);
   assert.equal(selection.extremeZoneIds.size, 0);
   assert.equal(selection.blockedZoneIds.size, 0);
 });

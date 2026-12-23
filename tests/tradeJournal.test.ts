@@ -168,3 +168,13 @@ test('Gold intraday journal uses full-position R while scalping keeps half-at-1R
   ]);
   assert.equal(performance.totalR, 4);
 });
+
+
+test('zone 3R partial results never use the legacy 1R/breakeven payoff', () => {
+  const base: JournalTradeRecord = { ...setupLeg(10, 'tp'), tradeStyle: 'SCALPING', scalpEntry: undefined,
+    intradayEntry: undefined, zoneExitMode: 'HALF_3R_ZONE', rewardRisk: 5 };
+  assert.equal(calculateJournalPerformance([base]).totalR, 4);
+  assert.equal(calculateJournalPerformance([{ ...base, result: 'sl' }]).totalR, -1);
+  assert.equal(calculateJournalPerformance([{ ...base, result: 'sl', partialClosedAt: 123 }]).totalR, 1);
+  assert.equal(calculateJournalPerformance([{ ...base, realizedReturnR: 3.75 }]).totalR, 3.75);
+});

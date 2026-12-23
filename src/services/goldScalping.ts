@@ -8,7 +8,6 @@ import {
 } from './marketStructure';
 import {
   TRADE_PIP_SIZE,
-  calculateTradeLevels,
   getDirectTradeRule,
   getMtfTradeRule,
   isZoneEngulfingFibQualified,
@@ -18,6 +17,7 @@ import {
   type TradeLevels,
 } from './tradeLevels';
 import { isNepalTradingTime } from './tradingTime';
+import { selectExtremeAPlusTjl2Zones } from './zoneConfluence';
 
 export type GoldScalpingRoute = 'CANDLE' | 'MTF_CHOCH';
 
@@ -77,7 +77,7 @@ export function goldScalpingTradeRule(
     ...base,
     rewardRisk: 3,
     stopBufferPips: signalTimeframe === 'M1' ? 5 : 8,
-    maximumRiskPips: signalTimeframe === 'M1' ? 40 : 80,
+    maximumRiskPips: 50,
   };
 }
 
@@ -135,6 +135,7 @@ export function isGoldTradeRecordRoute(record: {
   scalpEntry?: { leg: number; riskShare: number; version: number };
   intradayEntry?: { leg: number; riskShare: number; version: number };
   fibSource?: string;
+  zoneExitMode?: TradeLevels['zoneExitMode'];
 }, requireLtfFib = false): boolean {
   if (record.tradeStyle === 'SCALP_1_1') {
     return record.source === 'ENGULFING' && record.zoneTimeframe === 'M15'
@@ -145,7 +146,8 @@ export function isGoldTradeRecordRoute(record: {
         : record.rewardRisk === 1);
   }
   if (record.tradeStyle === 'SCALPING') {
-    return record.rewardRisk === 3 && (
+    return (record.zoneExitMode === 'HALF_3R_ZONE'
+      ? Number.isFinite(record.rewardRisk) && record.rewardRisk >= 3 - 1e-8 : record.rewardRisk === 3) && (
       (record.source === 'MTF' && record.signalTimeframe === 'M1'
         && (!requireLtfFib || record.fibSource === 'MTF FIB')
         && (record.zoneTimeframe === 'M15' || record.zoneTimeframe === 'H1'))
@@ -172,8 +174,11 @@ export function findGoldScalpingCandleSignal(
   zoneTimeframe: TradeTimeframe,
   candles: StructureCandle[],
   h1Candles?: readonly StructureCandle[] | ((at: number) => ReturnType<typeof goldScalpingH1TrendAt>),
+  peerZones: readonly StructureZone[] = [zone],
 ): EngulfingTradeSignal | undefined {
   if (!isZoneEligibleForEngulfingEntry(zone)) return undefined;
+  // Compare structural TJL2 zones from the same timeframe; internal zones qualify independently.
+  if (selectExtremeAPlusTjl2Zones(peerZones, TRADE_PIP_SIZE).blockedZoneIds.has(zone.id)) return undefined;
   return findGoldScalpingReversalSignal(zone, zoneTimeframe, candles, h1Candles);
 }
 
@@ -191,7 +196,7 @@ export function goldScalpingHasFibConfluence(zone: StructureZone, at = Infinity)
 }
 
 export function goldScalpingRiskAllocation(zone: StructureZone, at = Infinity): 1 | 0.5 {
-  return ['TJL2', 'QML', 'QML A+', 'QML A++'].includes(zone.name)
+  return ['TJL2', 'QML', 'QML A+', 'QML A++', 'ISS L4'].includes(zone.name)
     || goldScalpingHasFibConfluence(zone, at) ? 1 : 0.5;
 }
 
@@ -264,10 +269,33 @@ export function findGoldScalpingReversalSignal(
   return undefined;
 }
 
-/** Market entry at the next contiguous bar; never replace it with a capped limit order. */
+function goldZoneAvailableAt(zone: StructureZone, at: number): boolean {
+  return zone.active && zone.status === 'valid'
+    && Math.max(zone.startTime, zone.activeFromTime ?? 0, zone.confirmationTime ?? 0) <= at;
+}
+
+/** Any active, valid H1 area takes priority over its overlapping M15 area. */
+export function goldScalpingHigherZoneOverlap(zone: StructureZone, zoneTimeframe: TradeTimeframe,
+  h1Zones: readonly StructureZone[], at: number): boolean {
+  return zoneTimeframe === 'M15' && h1Zones.some(higher => goldZoneAvailableAt(higher, at)
+    && higher.bottom <= zone.top && higher.top >= zone.bottom);
+}
+
+/** Nearest opposing zone's facing edge, frozen from information available at entry planning. */
+export function goldScalpingOpposingTarget(zone: StructureZone, zoneTimeframe: TradeTimeframe,
+  zones: readonly StructureZone[], entry: number, at: number): TradeLevels['zoneTarget'] {
+  return zones.filter(z => z.id !== zone.id && z.isBuy !== zone.isBuy
+    && goldZoneAvailableAt(z, at) && (zone.isBuy ? z.top >= entry : z.bottom <= entry))
+    .map(z => ({ id: z.id, timeframe: zoneTimeframe, bottom: z.bottom, top: z.top,
+      price: zone.isBuy ? Math.max(entry, z.bottom) : Math.min(entry, z.top), knownAt: at }))
+    .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry) || a.id.localeCompare(b.id))[0];
+}
+
+/** Next-open entry capped at 50 pips; larger patterns wait for a limit fill. */
 export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: TradeTimeframe,
   candles: StructureCandle[], signal: EngulfingTradeSignal,
-  exitMode?: TradeLevels['zoneExitMode']): TradeLevels | undefined {
+  exitMode?: TradeLevels['zoneExitMode'],
+  context?: { opposingZones: readonly StructureZone[]; h1Zones: readonly StructureZone[] }): TradeLevels | undefined {
   const rule = goldScalpingTradeRule(zoneTimeframe, signal.timeframe as 'M1' | 'M5');
   const seconds = signal.timeframe === 'M1' ? 60 : 300;
   const next = candles.find(c => c.time === signal.time + seconds);
@@ -280,15 +308,89 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
   const wick = zone.isBuy ? Math.min(...pattern.map(c => c.low)) : Math.max(...pattern.map(c => c.high));
   const stop = wick + (zone.isBuy ? -1 : 1) * rule.stopBufferPips * TRADE_PIP_SIZE;
   if ((zone.isBuy ? 1 : -1) * (next.open - stop) <= 0) return;
-  const trade = calculateTradeLevels({ sourceCandles: candles, executionCandles: candles, signal,
-    rule: { ...rule, maximumRiskPips: Number.MAX_VALUE }, riskFreeEnabled: false });
-  if (!trade) return;
-  const entry = { ...trade, zoneRiskMultiplier: goldScalpingRiskAllocation(zone, signal.time + seconds), zoneExitMode: exitMode };
-  return exitMode ? resolveGoldScalpingTrade(entry, candles) : entry;
+  const sign = zone.isBuy ? 1 : -1;
+  const immediate = sign * (next.open - stop) <= 50 * TRADE_PIP_SIZE + 1e-9;
+  const price = immediate ? next.open : stop + sign * 50 * TRADE_PIP_SIZE;
+  const risk = sign * (price - stop);
+  let target = price + sign * 3 * risk;
+  let zoneTarget: TradeLevels['zoneTarget'];
+  if (exitMode === 'HALF_3R_ZONE') {
+    if (!context || goldScalpingHigherZoneOverlap(zone, zoneTimeframe, context.h1Zones, next.time)) return;
+    zoneTarget = goldScalpingOpposingTarget(zone, zoneTimeframe, context.opposingZones, price, next.time);
+    if (!zoneTarget || sign * (zoneTarget.price - price) + 1e-8 < 3 * risk) return;
+    target = zoneTarget.price;
+  }
+  const trade: TradeLevels = { entry: price, stopLoss: stop, takeProfit: target,
+    riskFree: price + sign * (exitMode === 'HALF_3R_ZONE' ? 3 : 1) * risk,
+    riskPips: Math.round(risk / TRADE_PIP_SIZE * 100) / 100, rewardRisk: sign * (target - price) / risk,
+    riskFreeEnabled: false, pendingAtCreation: !immediate, status: immediate ? 'active' : 'pending',
+    filledAt: immediate ? next.time : undefined, calculatedAt: next.time, signal,
+    zoneRiskMultiplier: goldScalpingRiskAllocation(zone, next.time), zoneExitMode: exitMode, zoneTarget,
+    zoneEntry: { id: zone.id, name: zone.name, timeframe: zoneTimeframe, bottom: zone.bottom, top: zone.top, startTime: zone.startTime, knownAt: next.time } };
+  return exitMode ? resolveGoldScalpingTrade(trade, candles) : trade;
+}
+
+/** Pending fills and both exits are evaluated in path order; the SL never moves. */
+function resolveGoldZoneTargetTrade(trade: TradeLevels, candles: readonly StructureCandle[]): TradeLevels {
+  const sign = trade.signal.direction === 'bullish' ? 1 : -1;
+  const risk = sign * (trade.entry - trade.stopLoss);
+  if (!(risk > 0)) return trade;
+  const seconds = trade.signal.timeframe === 'M1' ? 60 : 300;
+  const firstTarget = trade.entry + sign * 3 * risk;
+  const bars = candles.filter(b => b.time >= trade.calculatedAt);
+  const run = (path: 'HL' | 'LH') => {
+    let filled = !trade.pendingAtCreation, filledAt = filled ? trade.calculatedAt : undefined;
+    let partial = false, net = 0, remaining = 1, end: number | undefined, cancelled = false;
+    let result: TradeLevels['result'];
+    const close = (p: number, fraction: number) => { net += fraction * sign * (p - trade.entry) / risk; remaining -= fraction; };
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      if (b.time !== (i ? bars[i - 1].time + seconds : trade.calculatedAt)) break;
+      // A forming candle supplies only its opening price, never its unfinished range.
+      const visit = (p: number, opening = false) => {
+        if (!filled) {
+          if (!isNepalTradingTime(b.time) || sign * (p - trade.takeProfit) >= -1e-9) {
+            cancelled = true; end = b.time; return;
+          }
+          if (sign * (p - trade.entry) > 1e-9) return;
+          filled = true; filledAt = b.time;
+        }
+        if (sign * (p - trade.stopLoss) <= 1e-9) {
+          close(opening ? p : trade.stopLoss, remaining); result = 'sl'; end = b.time; return;
+        }
+        if (!partial && sign * (trade.takeProfit - firstTarget) > 1e-8
+          && sign * (p - firstTarget) >= -1e-9) { close(firstTarget, .5); partial = true; }
+        if (sign * (p - trade.takeProfit) >= -1e-9) {
+          close(trade.takeProfit, remaining); result = 'tp'; end = b.time; return;
+        }
+      };
+      visit(b.open, true);
+      if (b.complete === false) break;
+      const points = path === 'HL' ? [b.open, b.high, b.low, b.close] : [b.open, b.low, b.high, b.close];
+      for (let j = 1; j < points.length && !cancelled && !result; j++) {
+        const a = points[j - 1], z = points[j];
+        const levels = [trade.entry, trade.stopLoss, firstTarget, trade.takeProfit]
+          .filter(p => p >= Math.min(a, z) && p <= Math.max(a, z)).sort((x, y) => z >= a ? x - y : y - x);
+        for (const p of [...levels, z]) { visit(p); if (cancelled || result) break; }
+      }
+      if (cancelled || result) break;
+    }
+    return { filled, filledAt, partial, net, remaining, result, end, cancelled };
+  };
+  const hl = run('HL'), lh = run('LH');
+  const uncertain = hl.filledAt !== lh.filledAt || hl.result !== lh.result || hl.end !== lh.end
+    || hl.cancelled !== lh.cancelled || hl.partial !== lh.partial || Math.abs(hl.net - lh.net) > 1e-8;
+  const result = uncertain ? undefined : hl.result;
+  return { ...trade, result, filledAt: uncertain ? undefined : hl.filledAt,
+    resolvedAt: !uncertain ? hl.end : undefined, zoneOutcomeUncertain: uncertain,
+    status: uncertain ? 'pending' : hl.cancelled ? 'closed' : result === 'tp' ? 'tp-hit'
+      : result === 'sl' ? 'sl-hit' : hl.filled ? 'active' : 'pending',
+    riskFreeEnabled: false, realizedReturnR: result ? hl.net : undefined };
 }
 
 /** Compare both OHLC paths; unknown ordering or missing bars never becomes a chart win. */
 export function resolveGoldScalpingTrade(trade: TradeLevels, candles: readonly StructureCandle[]): TradeLevels {
+  if (trade.zoneExitMode === 'HALF_3R_ZONE') return resolveGoldZoneTargetTrade(trade, candles);
   if (!trade.zoneExitMode || trade.filledAt === undefined) return trade;
   const sign = trade.signal.direction === 'bullish' ? 1 : -1;
   const risk = sign * (trade.entry - trade.stopLoss);

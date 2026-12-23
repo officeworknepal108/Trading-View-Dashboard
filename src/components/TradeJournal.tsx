@@ -56,7 +56,9 @@ export interface JournalTradeRecord extends TradeExitMetadata {
   source: 'ENGULFING' | 'MTF' | 'BOLLINGER';
   tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5';
   zoneRiskMultiplier?: 1 | 0.5;
-  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
+  zoneExitMode?: import('../services/tradeLevels').TradeLevels['zoneExitMode'];
+  zoneTarget?: import('../services/tradeLevels').TradeLevels['zoneTarget'];
+  zoneEntry?: import('../services/tradeLevels').TradeLevels['zoneEntry'];
   scalpEntry?: import('../services/mt5Automation').ScalpPullbackEntry;
   intradayEntry?: import('../services/intradayPullback').IntradayPullbackEntry;
   intradaySetupRiskMultiplier?: 1 | 0.5;
@@ -258,6 +260,10 @@ export function tradeResultR(trade: JournalTradeRecord): number | undefined {
   const share = trade.pullbackFallback === 'SECOND_ONLY' ? 1
     : trade.tradeStyle === 'SCALP_1_1' ? trade.scalpEntry?.riskShare ?? 1 : trade.intradayEntry?.riskShare ?? 1;
   if (Number.isFinite(trade.realizedReturnR)) return trade.realizedReturnR! * share;
+  if (trade.zoneExitMode === 'HALF_3R_ZONE') {
+    if (trade.result === 'tp') return (3 + trade.rewardRisk) / 2;
+    if (trade.result === 'sl') return trade.partialClosedAt ? 1 : -1;
+  }
   if (trade.result === 'closed') {
     if (trade.realizedProfit === 0) return 0;
     const exit = trade.exitAveragePrice ?? trade.closePrice;

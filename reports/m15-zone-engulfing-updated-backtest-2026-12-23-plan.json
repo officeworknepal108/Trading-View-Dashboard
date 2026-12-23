@@ -1,0 +1,95 @@
+{
+  "createdUTC": "2026-12-23T04:23:07.396Z",
+  "source": "reports/gold-zone-market-data-2026-12-23.json",
+  "sourceSHA256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a",
+  "sourceFiles": {
+    "src/services/goldScalping.ts": "62158732deb3a224ba0e2b7d9050220a7ee4582ed497bb9cfeb05efbad64f1dd",
+    "src/services/marketStructure.ts": "02cf000c1f4b2a862aebe7c31472a7589e099ec34a9e49fa8ba49ac654d5cf45",
+    "src/services/tradeLevels.ts": "35b882529fafe52b3cb58d0eb788af5b994ea7e602a6736503595432f15752ef",
+    "src/services/swingFib.ts": "9f4885cadefc94781b206a93ef78ca22d0b060710bc8bd306566233108da436b",
+    "src/services/swingFibConfluence.ts": "236be92a5580a0376db2a0c4f557426899045bf89d00a4b63f5c48f793bac9f6",
+    "src/services/dayFib.ts": "011cc2c80f8dfc2b1e795a5ff43f6652ff9298de22124bfd1bb0ea4a60fd358b",
+    "src/services/dayFibConfluence.ts": "207cf6200fb570951e5e139b7a470104d803cb9f0f9985f529859e9c8f64c1f4",
+    "src/services/zoneConfluence.ts": "c4db741e180666189737e5ea73217b0bdb477912787482a143311824004acecf",
+    "src/services/tradingTime.ts": "2062be15f68f3a15ce015fdccd0d4803c973872cf40194baa45c1070c1fde0af"
+  },
+  "periodNepal": "2026-09-23 00:00 inclusive through 2026-12-23 00:00 exclusive (last full Nepal day: December 22)",
+  "fromUTC": "2026-09-22T18:15:00.000Z",
+  "untilExclusiveUTC": "2026-12-22T18:15:00.000Z",
+  "selectedRiskUSD": 50,
+  "fullRiskUSD": 50,
+  "otherZoneRiskUSD": 25,
+  "modes": [
+    "FULL_3R",
+    "HALF_1R_BE"
+  ],
+  "routes": [
+    "M15/M1"
+  ],
+  "paths": [
+    "HL",
+    "LH"
+  ],
+  "riskAllocation": "TJL2, QML grades and ISS L4 use full selected risk; other eligible zones use full risk with numerical Fib confluence, otherwise half. Extreme A+ blocks the higher structural BUY TJL2 and grouped Internal DB when within 50 pips.",
+  "qualification": "Current production engulfing finder and entry/SL/risk-allocation functions. Closed H1 bias, 60% body, valid zone depth and existing zone opportunity guards. No separate sweep.",
+  "structure": "Rolling 1500 FULLY CLOSED native bars. Same source/confirmation mappings, higher-timeframe VIP support, structure/Swing/Day/H1-swing Fib as server; no future bars or current completed HTF extrema.",
+  "firstSignal": "First qualifying signal per zone. Earlier qualifying signals returned by production finder retire later entries. Seven calendar days before study initialize used/first-signal state; portfolios reset flat at study start.",
+  "portfolio": "M15/M1 route only; one position at a time and one entry per zone. Same-time candidates choose stable zone ID. No outcome-based zone or type selection.",
+  "replay": "All executions resolved on observed M1 bid OHLC, including H1/M5 entries. Separate monotone O-H-L-C and O-L-H-C scenarios and independent portfolio schedules. Carry across observed price gaps; adverse opening gaps fill stop at opening price. No assumed ticks inside gaps. Gap-exposed outcomes disclosed separately.",
+  "costs": "Gross USD before measured costs. Separate assumed 0.20 and 0.50 price-unit round-trip cost sensitivities. Fractional lot sizing, fixed dollars, no compounding. No actual spread, commissions, slippage distribution or broker volume-step enforcement.",
+  "limits": "Core strategy research, not broker-execution replication: historical news calendar, daily-loss cap, live spread/freshness/volatility/repeat-area broker guards are not reconstructed. Current broker UTC offset applied across history; historical DST not independently verified. No profitability filter optimization.",
+  "sessionsNepal": [
+    {
+      "startMinute": 345,
+      "endMinute": 495,
+      "label": "5:45 AM–8:15 AM"
+    },
+    {
+      "startMinute": 705,
+      "endMinute": 885,
+      "label": "11:45 AM–2:45 PM"
+    },
+    {
+      "startMinute": 1065,
+      "endMinute": 1245,
+      "label": "5:45 PM–8:45 PM"
+    }
+  ],
+  "coverage": {
+    "M1": {
+      "bars": 98886,
+      "firstUTC": "2026-09-11T20:10:00.000Z",
+      "lastUTC": "2026-12-22T18:14:00.000Z"
+    },
+    "M5": {
+      "bars": 34977,
+      "firstUTC": "2026-06-26T11:05:00.000Z",
+      "lastUTC": "2026-12-22T18:10:00.000Z"
+    },
+    "M15": {
+      "bars": 19992,
+      "firstUTC": "2026-02-18T16:30:00.000Z",
+      "lastUTC": "2026-12-22T18:00:00.000Z"
+    },
+    "M30": {
+      "bars": 11995,
+      "firstUTC": "2025-12-16T21:00:00.000Z",
+      "lastUTC": "2026-12-22T17:30:00.000Z"
+    },
+    "H1": {
+      "bars": 14997,
+      "firstUTC": "2024-06-11T11:00:00.000Z",
+      "lastUTC": "2026-12-22T17:00:00.000Z"
+    },
+    "H4": {
+      "bars": 5999,
+      "firstUTC": "2023-02-07T10:00:00.000Z",
+      "lastUTC": "2026-12-22T14:00:00.000Z"
+    },
+    "D": {
+      "bars": 1806,
+      "firstUTC": "2019-12-22T22:00:00.000Z",
+      "lastUTC": "2026-12-20T22:00:00.000Z"
+    }
+  }
+}

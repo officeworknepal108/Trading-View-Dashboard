@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { seedDashboardSession } from './helpers/dashboardSession';
+import { tradeToMt5Signal, applySignalOppositePositionTarget } from '../src/services/mt5Automation';
 import { analyzeMarketStructure, type StructureCandle as Bar, type StructureZone } from '../src/services/marketStructure';
 import { findGoldScalpingCandleSignal, goldScalpingRiskAllocation, goldScalpingEntryLevels,
   goldScalpingH1TrendAt, selectGoldScalpingPortfolio, resolveGoldScalpingTrade } from '../src/services/goldScalping';
@@ -24,9 +25,9 @@ const mirror = (bars: Bar[]) => bars.map(b => ({ ...b,
   open: 203 - b.open, close: 203 - b.close, high: 203 - b.low, low: 203 - b.high }));
 
 test('preferred zones use full risk; DB/DT and liquidity labels alone do not count as Fib', () => {
-  for (const name of ['TJL2', 'QML', 'QML A+', 'QML A++'] as const)
+  for (const name of ['TJL2', 'QML', 'QML A+', 'QML A++', 'ISS L4'] as const)
     assert.equal(goldScalpingRiskAllocation(zone({ name })), 1);
-  for (const name of ['TJL1', 'DB', 'DT', 'SUPPLY', 'DEMAND', 'SBR', 'RBS'] as const) {
+  for (const name of ['TJL1', 'DB', 'DT', 'SUPPLY', 'DEMAND', 'SBR', 'RBS', 'ISS L3'] as const) {
     assert.equal(goldScalpingRiskAllocation(zone({ name })), .5, name);
     assert.equal(goldScalpingRiskAllocation(zone({ name, fibStatus: 'a-plus', fibBand: 'deep' })), 1, name);
   }
@@ -47,6 +48,36 @@ test('first T1 can qualify without a sweep; inactive or untradeable zones cannot
   assert.equal(findGoldScalpingCandleSignal(zone({ active: false }), 'M15', t1), undefined);
   const later = [...t1, bar(180, 103, 103.2, 102, 102.2), bar(240, 102, 104, 102, 103.8)];
   assert.equal(findGoldScalpingCandleSignal(zone(), 'M15', later)?.time, SESSION + 120);
+});
+
+test('zone engulfing selects the extreme BUY/SELL TJL2 while internal DB/DT qualify independently', () => {
+  const lower = zone({ id: 'lower', bottom: 92, top: 95 });
+  const higher = zone({ id: 'higher' });
+  const internal = zone({ id: 'higher-db', name: 'Internal DB', category: 'internal' });
+  const peers = [higher, internal, lower];
+  for (const [tf, scale] of [['M15', 1], ['H1', 5]] as const) {
+    const bars = t1.map(b => ({ ...b, time: SESSION + (b.time - SESSION) * scale }));
+    const lowerBars = bars.map(b => ({ ...b, open: b.open - 8, high: b.high - 8,
+      low: b.low - 8, close: b.close - 8 }));
+    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish')?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish', peers), undefined);
+    assert.equal(findGoldScalpingCandleSignal(internal, tf, bars, () => 'bullish', peers)?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(lower, tf, lowerBars, () => 'bullish', peers)?.type, 'T1');
+    // Selecting the extreme zone does not bypass the H1 direction requirement.
+    assert.equal(findGoldScalpingCandleSignal(lower, tf, lowerBars, () => 'bearish', peers), undefined);
+    const distant = { ...lower, top: 94.9 };
+    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish', [higher, distant])?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish',
+      [higher, { ...lower, active: false }])?.type, 'T1');
+    const lowerSell = zone({ id: 'lower-sell', isBuy: false });
+    const higherSell = zone({ id: 'higher-sell', isBuy: false, bottom: 108, top: 111 });
+    const internalDt = zone({ ...lowerSell, id: 'lower-dt', name: 'Internal DT', category: 'internal' });
+    const sells = [lowerSell, higherSell, internalDt];
+    assert.equal(findGoldScalpingCandleSignal(lowerSell, tf, mirror(bars), () => 'bearish', sells), undefined);
+    assert.equal(findGoldScalpingCandleSignal(higherSell, tf, mirror(lowerBars), () => 'bearish', sells)?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(internalDt, tf, mirror(bars), () => 'bearish', sells)?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(higherSell, tf, mirror(lowerBars), () => 'bullish', sells), undefined);
+  }
 });
 
 test('60-pip zones require midpoint or deeper on both routes and sides', () => {
@@ -77,17 +108,17 @@ test('weak, forming, noncontiguous, pre-activation and outside-session confirmat
   assert.equal(findGoldScalpingCandleSignal(zone(), 'M15', t1.map(b => ({ ...b, time: b.time + 3 * 3600 }))), undefined);
 });
 
-test('whole-pattern stop uses 5/8 pips and next open is never replaced by a capped limit', () => {
+test('whole-pattern stop uses 5/8 pips and both routes cap limit risk at 50 pips', () => {
   for (const [tf, seconds, buffer] of [['M15', 60, .5], ['H1', 300, .8]] as const) {
     const bars = [...t1.map((b, i) => ({ ...b, time: SESSION + (i + 1) * seconds })),
       bar(3 * seconds, 110, 110, 110, 110)];
     const signal = findGoldScalpingCandleSignal(zone(), tf, bars)!;
     assert.ok(signal);
     const trade = goldScalpingEntryLevels(zone(), tf, bars, signal)!;
-    assert.equal(trade.entry, 110);
+    assert.equal(trade.entry, 100.5 - buffer + 5);
     assert.equal(trade.stopLoss, 100.5 - buffer);
-    assert.equal(trade.takeProfit, 110 + 3 * (110 - trade.stopLoss));
-    assert.equal(trade.pendingAtCreation, false);
+    assert.equal(trade.takeProfit, trade.entry + 15);
+    assert.equal(trade.pendingAtCreation, true);
     assert.equal(trade.zoneRiskMultiplier, 1);
     assert.equal(goldScalpingEntryLevels(zone(), tf, bars.slice(0, 2), signal), undefined);
     assert.equal(goldScalpingEntryLevels(zone(), tf, [...bars.slice(0, 2),
@@ -151,7 +182,7 @@ test('explicit exit choices produce correct whole-position R and preserve uncert
   assert.equal(sell.result, 'tp'); assert.equal(sell.realizedReturnR, 2);
 });
 
-test('exit selection starts unset, persists through the API and is shared across terminal profiles', async () => {
+test('zone exits use the agreed 3R/opposing-zone rule across terminal profiles', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'gold-zone-test-'));
   const cookie = await seedDashboardSession(workspace);
   const port = await new Promise<number>((resolve, reject) => {
@@ -183,14 +214,14 @@ test('exit selection starts unset, persists through the API and is shared across
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.ok(status, output);
-    assert.equal(status.config.zoneEngulfingExitMode, undefined);
+    assert.equal(status.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
     for (const mode of ['FULL_3R', 'HALF_1R_BE']) {
       const response = await request('/api/mt5/config', { zoneEngulfingExitMode: mode });
       assert.equal(response.status, 200, await response.clone().text());
       const primary = await (await request('/api/mt5/status')).json();
-      assert.equal(primary.config.zoneEngulfingExitMode, mode);
+      assert.equal(primary.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
       const secondary = await (await request('/api/mt5/status?terminal=secondary')).json();
-      assert.equal(secondary.config.zoneEngulfingExitMode, mode);
+      assert.equal(secondary.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
     }
   } finally {
     const stopped = new Promise<void>(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', () => resolve()); });
@@ -198,4 +229,84 @@ test('exit selection starts unset, persists through the API and is shared across
     assert.ok(path.resolve(workspace).startsWith(path.resolve(tmpdir()) + path.sep + 'gold-zone-test-'));
     await rm(workspace, { recursive: true, force: true });
   }
+});
+
+
+test('same-timeframe opposing target is mandatory, nearest, and must leave at least 3R', () => {
+  const signal = findGoldScalpingCandleSignal(zone(), 'M15', t1)!;
+  const bars = [...t1, bar(180, 103, 103, 103, 103)];
+  const target = zone({ id: 'target', isBuy: false, bottom: 115, top: 117 });
+  const plan = (zones: StructureZone[], h1Zones: StructureZone[] = []) => goldScalpingEntryLevels(
+    zone(), 'M15', bars, signal, 'HALF_3R_ZONE', { opposingZones: zones, h1Zones });
+  assert.equal(plan([]), undefined);
+  assert.equal(plan([{ ...target, bottom: 111 }, target]), undefined);
+  assert.equal(plan([{ ...target, activeFromTime: SESSION + 240 }]), undefined);
+  const trade = plan([target])!;
+  assert.equal(trade.takeProfit, 115);
+  assert.equal(trade.riskFree, 112);
+  assert.equal(trade.rewardRisk, 4);
+  assert.equal(trade.riskFreeEnabled, false);
+  assert.equal(trade.zoneTarget?.timeframe, 'M15');
+  assert.equal(trade.zoneEntry?.timeframe, 'M15');
+  assert.equal(trade.zoneEntry?.bottom, 100);
+  assert.equal(trade.zoneEntry?.top, 103);
+  assert.equal(plan([target], [zone({ id: 'h1' })]), undefined);
+  assert.ok(plan([target], [zone({ id: 'h1', bottom: 80, top: 90 })]));
+  assert.ok(plan([target], [zone({ id: 'h1', active: false })]));
+});
+
+test('50-pip limits fill on retracement or cancel at target; both routes and directions agree', () => {
+  for (const [tf, step, buffer] of [['M15', 60, .5], ['H1', 300, .8]] as const) {
+    const pattern = t1.map((b, i) => ({ ...b, time: SESSION + (i + 1) * step }));
+    const signal = findGoldScalpingCandleSignal(zone(), tf, pattern)!;
+    const stop = 100.5 - buffer, entry = stop + 5, targetPrice = entry + 25;
+    const target = zone({ id: 'target', isBuy: false, bottom: targetPrice, top: targetPrice + 2 });
+    const pending = [...pattern, bar(3 * step, 110, 110, 110, 110)];
+    const make = (bars: Bar[], sell = false) => goldScalpingEntryLevels(zone({ isBuy: !sell }), tf,
+      sell ? mirror(bars) : bars, { ...signal, direction: sell ? 'bearish' : 'bullish' }, 'HALF_3R_ZONE',
+      { opposingZones: [sell ? { ...target, isBuy: true, bottom: 203 - target.top, top: 203 - target.bottom } : target], h1Zones: [] });
+    for (const sell of [false, true]) {
+      const unfilled = make(pending, sell)!;
+      assert.equal(unfilled.pendingAtCreation, true);
+      assert.equal(unfilled.status, 'pending');
+      assert.equal(unfilled.riskPips, 50);
+      const broker = tradeToMt5Signal({ source: 'ENGULFING', zoneName: 'TJL2', zoneTimeframe: tf,
+        trade: { ...unfilled, status: 'active' }, now: unfilled.calculatedAt, pendingExpiryMinutes: 240 });
+      assert.equal(broker.orderType, 'LIMIT');
+      assert.equal(broker.expiresAt, SESSION + 9060);
+      assert.equal(broker.zoneTarget?.timeframe, tf);
+      assert.deepEqual(broker.zoneEntry, unfilled.zoneEntry);
+      assert.equal(applySignalOppositePositionTarget({ ...broker, tradeStyle: 'SCALPING' }, [{ direction: 'SELL' }]).takeProfit,
+        broker.takeProfit);
+      const fill = [...pending, bar(4 * step, entry, entry, entry, entry)];
+      assert.equal(make(fill, sell)?.filledAt, SESSION + 4 * step);
+      const partial = [...fill, bar(5 * step, entry + 15, entry + 15, entry + 15, entry + 15)];
+      const stopped = make([...partial, bar(6 * step, stop, stop, stop, stop)], sell)!;
+      assert.equal(stopped.result, 'sl');
+      assert.equal(stopped.realizedReturnR, 1);
+      assert.equal(stopped.riskFreeEnabled, false);
+      const full = make([...partial, bar(6 * step, targetPrice, targetPrice, targetPrice, targetPrice)], sell)!;
+      assert.equal(full.result, 'tp');
+      assert.ok(Math.abs(full.realizedReturnR! - 4) < 1e-8);
+      const cancelled = make([...pending, bar(4 * step, targetPrice, targetPrice, targetPrice, targetPrice)], sell)!;
+      assert.equal(cancelled.status, 'closed');
+      assert.equal(cancelled.filledAt, undefined);
+      assert.equal(cancelled.result, undefined);
+      assert.equal(cancelled.realizedReturnR, undefined);
+    }
+    const atCap = goldScalpingEntryLevels(zone(), tf, [...pattern, bar(3 * step, entry, entry, entry, entry)], signal,
+      'HALF_3R_ZONE', { opposingZones: [target], h1Zones: [] })!;
+    assert.equal(atCap.pendingAtCreation, false);
+  }
+});
+
+test('exact 3R opposing target closes fully; uncertain pending fill/target order is not a chart win', () => {
+  const signal = findGoldScalpingCandleSignal(zone(), 'M15', t1)!;
+  const plan = (bars: Bar[], price: number) => goldScalpingEntryLevels(zone(), 'M15', bars, signal,
+    'HALF_3R_ZONE', { opposingZones: [zone({ id: 'target', isBuy: false, bottom: price, top: price + 1 })], h1Zones: [] });
+  const immediate = [...t1, bar(180, 103, 103, 103, 103), bar(240, 112, 112, 112, 112)];
+  assert.equal(plan(immediate, 112)?.realizedReturnR, 3);
+  const ambiguous = plan([...t1, bar(180, 110, 130, 105, 110)], 130)!;
+  assert.equal(ambiguous.zoneOutcomeUncertain, true);
+  assert.equal(ambiguous.result, undefined);
 });

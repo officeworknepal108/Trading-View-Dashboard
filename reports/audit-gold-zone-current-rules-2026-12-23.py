@@ -1,0 +1,216 @@
+"""Independent numeric/ledger replay. Qualification uses the frozen production-rule evidence."""
+import bisect
+import hashlib
+import json
+from datetime import datetime
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+stem = root / 'reports/gold-zone-current-rules-backtest-2026-12-23'
+a = json.loads(stem.with_suffix('.json').read_text(encoding='utf-8'))
+method = a['method']
+source = root / method['source']
+assert hashlib.sha256(source.read_bytes()).hexdigest() == method['sourceSHA256']
+for file, digest in method['sourceFiles'].items():
+    assert hashlib.sha256((root / file).read_bytes()).hexdigest() == digest, file
+archive = json.loads(source.read_text(encoding='utf-8'))
+until = int(datetime.fromisoformat(method['untilExclusiveUTC'].replace('Z', '+00:00')).timestamp())
+start = int(datetime.fromisoformat(method['fromUTC'].replace('Z', '+00:00')).timestamp())
+bars = sorted({b['time']: b for b in archive['candles']['M1'] if b.get('complete') is not False
+               and b['time'] + 60 <= until}.values(), key=lambda b: b['time'])
+times = [b['time'] for b in bars]
+native = {tf: {b['time']: b for b in items} for tf, items in archive['candles'].items()}
+
+def near(x, y):
+    assert abs(x - y) <= 1e-6 * max(1, abs(x), abs(y)), (x, y)
+
+def minute(t):
+    return ((int(t) + 20700) // 60) % 1440
+
+def session(t):
+    return any(lo <= minute(t) <= hi for lo, hi in [(345,495),(705,885),(1065,1245)])
+
+def session_end(t):
+    for lo, hi in [(345,495),(705,885),(1065,1245)]:
+        if lo <= minute(t) <= hi:
+            return (int(t) // 60) * 60 + (hi-minute(t)+1)*60
+    raise AssertionError('Outside session')
+
+def check_candidate(r):
+    assert start <= r['plannedAt'] < until and session(r['plannedAt'])
+    step = 60 if r['confirmationTimeframe'] == 'M1' else 300
+    assert (r['zoneTimeframe'],r['confirmationTimeframe']) in [('M15','M1'),('H1','M5')]
+    assert r['signalAt'] + step == r['plannedAt']
+    assert r['h1LastClosed'] + 3600 <= r['plannedAt']
+    assert r['h1Structure'] == ('bullish' if r['sign'] == 1 else 'bearish')
+    assert r['direction'] == ('BUY' if r['sign'] == 1 else 'SELL')
+    if r['zoneTimeframe'] == 'M15':
+        assert r['h1OverlapCount'] == 0
+    pattern = r['pattern']
+    assert len(pattern) == (2 if r['engulfingType'] == 'T1' else 3)
+    assert r['engulfingType'] in ['T1','T2','T3']
+    assert all(b['time'] == pattern[0]['time'] + i*step for i,b in enumerate(pattern))
+    for b in pattern:
+        assert b.get('complete') is not False
+        raw = native[r['confirmationTimeframe']][b['time']]
+        for key in ['open','high','low','close']:
+            near(b[key], raw[key])
+    first, final = pattern[0], pattern[-1]
+    body = abs(final['close'] - final['open'])
+    assert body / (final['high'] - final['low']) + 1e-9 >= .6
+    if r['sign'] == 1:
+        assert final['close'] > final['open'] and body > final['high']-final['close']
+        if r['engulfingType'] == 'T1':
+            assert first['close'] < first['open'] and final['close'] > first['high']
+        else:
+            mid = pattern[1]
+            assert first['close'] < first['open'] and mid['close'] > mid['open'] and mid['low'] < first['low']
+            assert final['close'] > (first['high'] if r['engulfingType'] == 'T2' else mid['high'])
+    else:
+        assert final['close'] < final['open'] and body > final['close']-final['low']
+        if r['engulfingType'] == 'T1':
+            assert first['close'] > first['open'] and final['close'] < first['low']
+        else:
+            mid = pattern[1]
+            assert first['close'] > first['open'] and mid['close'] < mid['open'] and mid['high'] > first['high']
+            assert final['close'] < (first['low'] if r['engulfingType'] == 'T2' else mid['low'])
+    wick = min(b['low'] for b in pattern) if r['sign'] == 1 else max(b['high'] for b in pattern)
+    near(r['stop'], wick-r['sign']*(.5 if step == 60 else .8))
+    near(r['risk'], r['sign']*(r['entry']-r['stop']))
+    assert 0 < r['risk'] <= 5+1e-8
+    open_risk = r['sign'] * (r['nextOpen']-r['stop'])
+    assert r['orderType'] == ('MARKET' if open_risk <= 5+1e-9 else 'LIMIT')
+    near(r['entry'], r['nextOpen'] if r['orderType'] == 'MARKET' else r['stop']+r['sign']*5)
+    near(r['tp1'], r['entry']+r['sign']*3*r['risk'])
+    assert r['targetR'] >= 3-1e-8
+    near(r['targetR'], r['sign']*(r['target']-r['entry'])/r['risk'])
+    target = r['zoneTarget']
+    assert target['timeframe'] == r['zoneTimeframe'] and target['knownAt'] == r['plannedAt']
+    near(r['target'], target['bottom'] if r['sign'] == 1 else target['top'])
+    possible = []
+    for z in r['opposingEvidence']:
+        assert max(z['startTime'],z.get('activeFromTime',0),z.get('confirmationTime',0)) <= r['plannedAt']
+        if (z['top'] >= r['entry'] if r['sign'] == 1 else z['bottom'] <= r['entry']):
+            price = max(r['entry'],z['bottom']) if r['sign'] == 1 else min(r['entry'],z['top'])
+            possible.append((abs(price-r['entry']),z['id'],price))
+    assert possible
+    nearest = min(possible)
+    assert nearest[1] == target['id']
+    near(nearest[2],r['target'])
+    preferred = r['zoneName'] in ['TJL2','QML','QML A+','QML A++','ISS L4']
+    near(r['cashRisk'],50 if preferred or r['fibConfluence'] else 25)
+    near(r['cashRisk'],50*r['multiplier'])
+    assert r['expiresAt'] == min(r['plannedAt']+240*60,session_end(r['plannedAt']))
+    touched = [b for b in pattern if b['time'] >= r['zoneActivated'] and b['time'] > r['zoneStart']
+               and b['low'] <= r['zoneTop'] and b['high'] >= r['zoneBottom']]
+    assert touched
+    if r['zoneTop']-r['zoneBottom'] >= 6-1e-8:
+        midpoint = (r['zoneTop']+r['zoneBottom'])/2
+        assert any(b['low'] <= midpoint if r['sign'] == 1 else b['high'] >= midpoint for b in touched)
+
+def replay(row,path,policy):
+    filled = row['orderType'] == 'MARKET'
+    filled_at = row['plannedAt'] if filled else None
+    partial = False
+    tp1_hit = False
+    remaining = 1.0
+    net = 0.0
+    status = 'OPEN_AT_END'
+    end = until
+    gaps = 0
+    done = False
+    index = bisect.bisect_left(times,row['plannedAt'])
+    assert times[index] == row['plannedAt']
+    def visit(value,t,opening=False):
+        nonlocal filled,filled_at,partial,tp1_hit,remaining,net,status,end,done
+        if not filled:
+            if t >= row['expiresAt'] or not session(t):
+                status,end,done='CANCELLED_SESSION',min(t,row['expiresAt']),True
+                return
+            if value >= row['targetR']-1e-9:
+                status,end,done='CANCELLED_TARGET',t+60,True
+                return
+            if value > 1e-9:
+                return
+            filled,filled_at=True,t
+        if value <= -1+1e-9:
+            net += remaining*(value if opening else -1)
+            remaining=0.0
+            status,end,done=('TP1_THEN_SL' if partial else 'SL'),t+60,True
+            return
+        if not partial and row['targetR'] > 3+1e-8 and value >= 3-1e-9:
+            net += 1.5
+            remaining -= .5
+            partial,tp1_hit=True,True
+        if value >= row['targetR']-1e-9:
+            net += remaining*row['targetR']
+            remaining=0.0
+            tp1_hit,status,end,done=True,'TP2',t+60,True
+    for i in range(index,len(bars)):
+        b=bars[i]
+        if i>index and b['time'] != bars[i-1]['time']+60:
+            gaps+=1
+            if policy == 'STRICT_GAP_STOP':
+                status='HISTORY_GAP'
+                break
+        keys=['open','high','low','close'] if path=='HL' else ['open','low','high','close']
+        points=[row['sign']*(b[k]-row['entry'])/row['risk'] for k in keys]
+        visit(points[0],b['time'],True)
+        for x,z in zip(points,points[1:]):
+            if done: break
+            levels=sorted([v for v in [-1.0,0.0,3.0,row['targetR']] if min(x,z)<=v<=max(x,z)],reverse=z<x)
+            for v in levels+[z]:
+                visit(v,b['time'])
+                if done: break
+        if done: break
+    return dict(status=status,filled=filled,filledAt=filled_at,partial=partial,tp1Hit=tp1_hit,
+                remaining=remaining,netR=net,endTime=end,gapCrossings=gaps)
+
+for r in a['candidates'] if 'candidates' in a else json.loads(Path(str(stem)+'-candidates.json').read_text())['candidates']:
+    check_candidate(r)
+candidates=json.loads(Path(str(stem)+'-candidates.json').read_text())['candidates']
+checked=0
+for policy,scenarios in a['results'].items():
+    for path in ['HL','LH']:
+        bundle=scenarios[path]
+        expected=[]
+        busy=float('-inf')
+        used=set()
+        for candidate in candidates:
+            if candidate['plannedAt']<busy or candidate['zoneKey'] in used:
+                continue
+            out=replay(candidate,path,policy)
+            expected.append((candidate,out))
+            busy=out['endTime']
+            used.add(candidate['zoneKey'])
+        assert [c['id'] for c,o in expected]==[r['id'] for r in bundle['rows']]
+        for (c,out),r in zip(expected,bundle['rows']):
+            for key in ['status','filled','filledAt','partial','tp1Hit','endTime','gapCrossings']:
+                assert out[key]==r.get(key),(r['id'],key,out[key],r.get(key))
+            near(out['netR'],r['netR']);near(out['remaining'],r['remaining'])
+            if r['filled']:
+                assert session(r['filledAt'])
+            if r['filled'] and r['remaining']<1e-8:
+                near(r['grossUSD'],out['netR']*r['cashRisk'])
+                near(r['cost020USD'],r['grossUSD']-.2/r['risk']*r['cashRisk'])
+                near(r['cost050USD'],r['grossUSD']-.5/r['risk']*r['cashRisk'])
+            checked+=1
+        rows=bundle['rows']
+        closed=[r for r in rows if r['filled'] and r['remaining']<1e-8]
+        summary=bundle['summary']
+        assert summary['closed']==len(closed)
+        assert summary['TP2']+summary['SL']+summary['TP1ThenSL']==len(closed)
+        near(summary['grossUSD'],sum(r['grossUSD'] for r in closed))
+        near(summary['winPercent'],100*sum(r['grossUSD']>1e-7 for r in closed)/len(closed) if closed else 0)
+        for name,groups in bundle.items():
+            if not name.startswith('by'): continue
+            assert sum(s['closed'] for s in groups.values())==len(closed)
+            assert sum(s['admitted'] for s in groups.values())==len(rows)
+            near(sum(s['grossUSD'] for s in groups.values()),summary['grossUSD'])
+
+result=dict(passed=True,candidatesChecked=len(candidates),scenarioRowsIndependentlyReplayed=checked,
+            sourceAndCodeHashesVerified=True,nearestTargetEvidenceChecked=True,patternStopAndRiskChecked=True,
+            schedulingAndGroupedTotalsReconciled=True,
+            limitation='Qualification uses production market-structure logic; this is not an independent reimplementation of the structure detector.')
+Path(str(stem)+'-audit.json').write_text(json.dumps(result,indent=2))
+print(json.dumps(result,indent=2))

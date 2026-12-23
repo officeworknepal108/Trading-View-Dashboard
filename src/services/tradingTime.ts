@@ -25,3 +25,11 @@ export function isNepalTradingTime(epochSeconds: number): boolean {
     minute >= session.startMinute && minute <= session.endMinute
   ));
 }
+
+/** Exclusive end of the current entry session, including its final allowed minute. */
+export function nepalTradingSessionEnd(epochSeconds: number): number | undefined {
+  if (!Number.isFinite(epochSeconds)) return undefined;
+  const minute = nepalMinuteOfDay(epochSeconds);
+  const session = NEPAL_TRADING_SESSIONS.find(s => minute >= s.startMinute && minute <= s.endMinute);
+  return session ? Math.floor(epochSeconds / 60) * 60 + (session.endMinute - minute + 1) * 60 : undefined;
+}

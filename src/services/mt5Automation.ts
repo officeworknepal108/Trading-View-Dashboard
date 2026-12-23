@@ -1,4 +1,5 @@
 import { pullbackExpirySeconds } from './pullbackExpiry';
+import { nepalTradingSessionEnd } from './tradingTime';
 import { controlledTradeStyle, scalpingRouteEnabled, type ScalpingControls, type ControlledTrade } from './scalpingControls';
 import { BOLLINGER_M5_MAX_SL_PIPS } from './bollingerM5';
 import {
@@ -325,8 +326,8 @@ export function shouldRemoveOpenMt5JournalRecord(status: Mt5SignalStatus): boole
 }
 
 export interface Mt5AutomationConfig extends ScalpingControls {
-  /** No default: new zone routes wait for an explicit exit selection. */
-  zoneEngulfingExitMode?: 'FULL_3R' | 'HALF_1R_BE';
+  /** New entries use half at 3R and the remainder at their own timeframe's opposing zone. */
+  zoneEngulfingExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE';
   manualTradeTimeframes?: Record<string, TradeTimeframe>;
   enabled: boolean;
   tradingTimeEnabled: boolean;
@@ -454,7 +455,9 @@ export function bollingerM5SignalError(signal: Mt5SignalInput): string | undefin
 export interface Mt5SignalInput {
   /** Scanner-owned allocation: preferred zone or numerical Fib = 1, other zone = 0.5. */
   zoneRiskMultiplier?: 1 | 0.5;
-  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
+  zoneExitMode?: TradeLevels['zoneExitMode'];
+  zoneTarget?: TradeLevels['zoneTarget'];
+  zoneEntry?: TradeLevels['zoneEntry'];
   id: string;
   /** Frozen favorable zone-move limit; server-owned execution metadata. */
   intradayZoneLimitPrice?: number;
@@ -1284,7 +1287,8 @@ export function applySignalOppositePositionTarget(
   signal: Mt5SignalInput,
   positions: readonly { direction: 'BUY' | 'SELL' }[] | undefined,
 ): Mt5SignalInput {
-  if (signal.tradeStyle === 'SCALP_1_1' || signal.tradeStyle === 'BOLLINGER_M5' || signal.intradayEntry) return signal;
+  if (signal.tradeStyle === 'SCALP_1_1' || signal.tradeStyle === 'BOLLINGER_M5' || signal.intradayEntry
+    || signal.zoneExitMode === 'HALF_3R_ZONE') return signal;
   const requestedNormalRewardRisk = signal.normalRewardRisk ?? signal.rewardRisk;
   const normalRewardRisk = Number.isFinite(requestedNormalRewardRisk)
     && requestedNormalRewardRisk > 0
@@ -1317,7 +1321,8 @@ export function tradeToMt5Signal(options: {
 }): Mt5SignalInput {
   const { trade } = options;
   const direction = trade.signal.direction === 'bullish' ? 'BUY' : 'SELL';
-  const orderType = trade.status === 'pending' ? 'LIMIT' : 'MARKET';
+  const orderType = trade.status === 'pending'
+    || trade.zoneExitMode === 'HALF_3R_ZONE' && trade.pendingAtCreation ? 'LIMIT' : 'MARKET';
   const id = buildMt5SignalId({
     source: options.source,
     signalTimeframe: trade.signal.timeframe,
@@ -1349,11 +1354,14 @@ export function tradeToMt5Signal(options: {
     riskPips: trade.riskPips,
     zoneRiskMultiplier: trade.zoneRiskMultiplier,
     zoneExitMode: trade.zoneExitMode,
-    expiresAt: options.now + options.pendingExpiryMinutes * 60,
+    zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
+    expiresAt: trade.zoneExitMode === 'HALF_3R_ZONE'
+      ? Math.min(options.now + options.pendingExpiryMinutes * 60, nepalTradingSessionEnd(trade.calculatedAt) ?? options.now)
+      : options.now + options.pendingExpiryMinutes * 60,
     confluenceZones: options.confluenceZones,
   };
 }
 
 export function isExecutableTrade(trade: TradeLevels): boolean {
-  return trade.status === 'pending' || trade.status === 'active';
+  return !trade.zoneOutcomeUncertain && (trade.status === 'pending' || trade.status === 'active');
 }

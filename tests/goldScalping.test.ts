@@ -47,11 +47,11 @@ test('Gold scalp confirms T1-T3, directional wick and specified stop limits', ()
   }, 'bearish'), false);
   assert.deepEqual(goldScalpingTradeRule('M15', 'M1'), {
     zoneTimeframe: 'M15', engulfingTimeframe: 'M1',
-    rewardRisk: 3, stopBufferPips: 5, maximumRiskPips: 40,
+    rewardRisk: 3, stopBufferPips: 5, maximumRiskPips: 50,
   });
   assert.deepEqual(goldScalpingTradeRule('H1', 'M5'), {
     zoneTimeframe: 'H1', engulfingTimeframe: 'M5',
-    rewardRisk: 3, stopBufferPips: 8, maximumRiskPips: 80,
+    rewardRisk: 3, stopBufferPips: 8, maximumRiskPips: 50,
   });
   assert.equal(goldScalpingTradeRule('M15', 'M5')?.rewardRisk, 3);
   assert.equal(goldScalpingChochTradeRule('M15', 'M1')?.rewardRisk, 3);

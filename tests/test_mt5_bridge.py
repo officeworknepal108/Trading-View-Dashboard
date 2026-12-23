@@ -56,6 +56,64 @@ class StrategyRiskTests(BridgeTestCase):
             with self.assertRaises(RuntimeError):
                 bridge.validate_zone_engulfing(signal, {})
 
+    def test_new_zone_rule_validates_limits_zone_target_and_iss_l4_risk(self):
+        epoch = 1800000000
+        for zone_tf, entry_tf, step, buffer in [('M15', 'M1', 60, .5), ('H1', 'M5', 300, .8)]:
+            bars = [{'time': epoch + step, 'open': 102, 'high': 102.2, 'low': 100.5, 'close': 101},
+                    {'time': epoch + 2 * step, 'open': 100.9, 'high': 103.1, 'low': 100.7, 'close': 102.9}]
+            stop = 100.5 - buffer
+            signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING', 'zoneTimeframe': zone_tf,
+                      'signalTimeframe': entry_tf, 'zoneName': 'ISS L4', 'zoneRiskMultiplier': 1,
+                      'zoneExitMode': 'HALF_3R_ZONE', 'engulfingType': 'T1', 'orderType': 'LIMIT',
+                      'direction': 'BUY', 'signalAt': epoch + 2 * step, 'calculatedAt': epoch + 3 * step,
+                      'entry': stop + 5, 'stopLoss': stop, 'takeProfit': 130,
+                      'zoneTarget': {'id': 'target', 'timeframe': zone_tf, 'bottom': 130, 'top': 132,
+                                     'price': 130, 'knownAt': epoch + 3 * step},
+                      'journalContext': {'biasAtEntry': {'H1': 'bullish'}, 'entrySnapshotCandles': bars}}
+            config = {'zoneEngulfingExitMode': 'HALF_3R_ZONE'}
+            with patch.object(bridge, 'is_nepal_trading_time', return_value=True):
+                bridge.validate_zone_engulfing(signal, config)
+                for update in [{'entry': stop + 5.1}, {'zoneRiskMultiplier': .5},
+                               {'takeProfit': 119}, {'zoneTarget': {**signal['zoneTarget'], 'timeframe': 'H4'}},
+                               {'zoneTarget': {**signal['zoneTarget'], 'knownAt': epoch + 4 * step}}]:
+                    with self.assertRaises(RuntimeError):
+                        bridge.validate_zone_engulfing({**signal, **update}, config)
+            self.assertFalse(bridge.pending_order_passed_one_and_half_r(signal, SimpleNamespace(bid=120, ask=120.1)))
+            self.assertTrue(bridge.pending_order_passed_one_and_half_r(signal, SimpleNamespace(bid=130, ask=130.1)))
+
+    def test_new_zone_live_quote_cannot_break_cap_or_minimum_target_space(self):
+        signal = {'direction': 'BUY', 'orderType': 'MARKET', 'entry': 104, 'stopLoss': 100,
+                  'takeProfit': 130, 'zoneExitMode': 'HALF_3R_ZONE'}
+        info = SimpleNamespace(name='XAUUSD')
+        with self.assertRaisesRegex(RuntimeError, '50 pips'):
+            bridge.checked_live_entry_price(signal, {}, info, SimpleNamespace(ask=105.01, bid=105), .01)
+        with self.assertRaisesRegex(RuntimeError, '3R'):
+            bridge.checked_live_entry_price({**signal, 'takeProfit': 115}, {}, info,
+                                            SimpleNamespace(ask=104.01, bid=104), .01)
+
+    def test_new_zone_partial_is_at_three_r_and_never_moves_stop_or_repeats(self):
+        position = SimpleNamespace(price_open=100, sl=99, tp=105, symbol='XAUUSD', ticket=7,
+                                   type=bridge.mt5.POSITION_TYPE_BUY, volume=.02)
+        record = {'zoneExitMode': 'HALF_3R_ZONE', 'stopLoss': 99, 'takeProfit': 105, 'volume': .02}
+        details = {'partialClosedAt': 123, 'partialClosedVolume': .01, 'remainingVolume': .01}
+        with patch.object(bridge.mt5, 'symbol_info', return_value=SimpleNamespace(volume_step=.01)), \
+             patch.object(bridge.mt5, 'symbol_info_tick', return_value=SimpleNamespace(bid=103, ask=103.1)), \
+             patch.object(bridge, 'close_half_position', return_value=details) as close, \
+             patch.object(bridge, 'move_zone_stop_to_entry') as move, \
+             patch.object(bridge, 'update_status') as update:
+            self.assertTrue(bridge.manage_zone_target_partial(position, record, 'signal'))
+            close.assert_called_once()
+            self.assertEqual(update.call_args.args[1], 'ACTIVE')
+            self.assertEqual(position.sl, 99)
+            bridge.manage_zone_target_partial(position, record, 'signal')
+            close.assert_called_once()
+            move.assert_not_called()
+        with patch.object(bridge.mt5, 'symbol_info', return_value=SimpleNamespace(volume_step=.01)), \
+             patch.object(bridge.mt5, 'symbol_info_tick', return_value=SimpleNamespace(bid=102.9, ask=103)), \
+             patch.object(bridge, 'close_half_position') as close:
+            bridge.manage_zone_target_partial(position, {**record, 'partialClosedAt': None}, 'signal')
+            close.assert_not_called()
+
     def test_gold_zone_break_even_stop_preserves_target_and_never_widens(self):
         position = SimpleNamespace(price_open=100, sl=99, tp=103, symbol='XAUUSD', ticket=7,
                                    type=bridge.mt5.POSITION_TYPE_BUY)
