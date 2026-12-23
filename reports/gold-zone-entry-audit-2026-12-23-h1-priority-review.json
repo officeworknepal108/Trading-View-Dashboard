@@ -1,0 +1,288 @@
+{
+  "policy": "Any active valid H1 overlap takes priority, including Internal H1 zones. Retained pending user choice.",
+  "onlyInternalCases": [
+    {
+      "time": 1791181440,
+      "nepal": "2026-10-05 12:09:00",
+      "zoneId": "TJL2-1790906400-4141.1724",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "onlyInternal": true,
+      "overlaps": [
+        {
+          "id": "Internal TJL2-1790906400-4133.74",
+          "name": "Internal TJL2",
+          "category": "internal",
+          "isBuy": true,
+          "bottom": 4133.74,
+          "top": 4151.4684
+        }
+      ]
+    },
+    {
+      "time": 1791814380,
+      "nepal": "2026-10-12 19:58:00",
+      "zoneId": "TJL2-1791553500-4175.5184",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "onlyInternal": true,
+      "overlaps": [
+        {
+          "id": "Internal TJL2-1791550800-4168.45",
+          "name": "Internal SBR",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 4168.45,
+          "top": 4175.5354
+        }
+      ]
+    },
+    {
+      "time": 1792075440,
+      "nepal": "2026-10-15 20:29:00",
+      "zoneId": "DT-1792036800-4161.79",
+      "zoneName": "DT",
+      "direction": "SELL",
+      "onlyInternal": true,
+      "overlaps": [
+        {
+          "id": "Internal TJL1-1791810000-4154.44",
+          "name": "Internal TJL1",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 4154.44,
+          "top": 4165.0927
+        }
+      ]
+    }
+  ],
+  "allPriorityRejections": [
+    {
+      "time": 1791181440,
+      "nepal": "2026-10-05 12:09:00",
+      "zoneId": "TJL2-1790906400-4141.1724",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "onlyInternal": true,
+      "overlaps": [
+        {
+          "id": "Internal TJL2-1790906400-4133.74",
+          "name": "Internal TJL2",
+          "category": "internal",
+          "isBuy": true,
+          "bottom": 4133.74,
+          "top": 4151.4684
+        }
+      ]
+    },
+    {
+      "time": 1791420000,
+      "nepal": "2026-10-08 06:25:00",
+      "zoneId": "DB-1791257400-4121.0848",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "onlyInternal": false,
+      "overlaps": [
+        {
+          "id": "TJL1-1790607600-4118.6574",
+          "name": "TJL1",
+          "category": "mg",
+          "isBuy": false,
+          "bottom": 4110.76,
+          "top": 4118.6574
+        },
+        {
+          "id": "Internal TJL1-1791255600-4103.94",
+          "name": "Internal TJL1",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 4103.94,
+          "top": 4130.1807
+        },
+        {
+          "id": "SUPPLY-1791374400-4122.62",
+          "name": "SUPPLY",
+          "category": "supplyDemand",
+          "isBuy": false,
+          "bottom": 4116.87,
+          "top": 4122.62
+        }
+      ]
+    },
+    {
+      "time": 1791814380,
+      "nepal": "2026-10-12 19:58:00",
+      "zoneId": "TJL2-1791553500-4175.5184",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "onlyInternal": true,
+      "overlaps": [
+        {
+          "id": "Internal TJL2-1791550800-4168.45",
+          "name": "Internal SBR",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 4168.45,
+          "top": 4175.5354
+        }
+      ]
+    },
+    {
+      "time": 1792075440,
+      "nepal": "2026-10-15 20:29:00",
+      "zoneId": "DT-1792036800-4161.79",
+      "zoneName": "DT",
+      "direction": "SELL",
+      "onlyInternal": true,
+      "overlaps": [
+        {
+          "id": "Internal TJL1-1791810000-4154.44",
+          "name": "Internal TJL1",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 4154.44,
+          "top": 4165.0927
+        }
+      ]
+    },
+    {
+      "time": 1792674900,
+      "nepal": "2026-10-22 19:00:00",
+      "zoneId": "TJL1-1792651500-4074.9404",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "onlyInternal": false,
+      "overlaps": [
+        {
+          "id": "DEMAND-1785888000-4075.58",
+          "name": "DEMAND",
+          "category": "supplyDemand",
+          "isBuy": true,
+          "bottom": 4065.25,
+          "top": 4075.58
+        },
+        {
+          "id": "TJL1-1791378000-4087.7922",
+          "name": "TJL1",
+          "category": "mg",
+          "isBuy": false,
+          "bottom": 4066.43,
+          "top": 4087.7922
+        },
+        {
+          "id": "Internal DB-1791378000-4066.43",
+          "name": "Internal DB",
+          "category": "internal",
+          "isBuy": true,
+          "bottom": 4066.43,
+          "top": 4087.7922
+        },
+        {
+          "id": "Internal TJL1-1791997200-4073.39",
+          "name": "Internal TJL1",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 4073.39,
+          "top": 4080.3719
+        }
+      ]
+    },
+    {
+      "time": 1793840640,
+      "nepal": "2026-11-05 06:49:00",
+      "zoneId": "TJL2-1792676700-4092.02",
+      "zoneName": "TJL2",
+      "direction": "SELL",
+      "onlyInternal": false,
+      "overlaps": [
+        {
+          "id": "SUPPLY-1792663200-4090.18",
+          "name": "SUPPLY",
+          "category": "supplyDemand",
+          "isBuy": false,
+          "bottom": 4083.03,
+          "top": 4090.18
+        }
+      ]
+    },
+    {
+      "time": 1795767900,
+      "nepal": "2026-11-27 14:10:00",
+      "zoneId": "iss-l4-1795484700",
+      "zoneName": "ISS L4",
+      "direction": "SELL",
+      "onlyInternal": false,
+      "overlaps": [
+        {
+          "id": "TJL2-1795442400-3689.71",
+          "name": "TJL2",
+          "category": "mg",
+          "isBuy": false,
+          "bottom": 3667.8856,
+          "top": 3689.71
+        },
+        {
+          "id": "Internal DT-1795442400-3689.71",
+          "name": "Internal DT",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 3667.8856,
+          "top": 3689.71
+        }
+      ]
+    },
+    {
+      "time": 1796085720,
+      "nepal": "2026-12-01 06:27:00",
+      "zoneId": "TJL1-1795660200-3607.25",
+      "zoneName": "TJL1",
+      "direction": "BUY",
+      "onlyInternal": false,
+      "overlaps": [
+        {
+          "id": "iss-l3-1795658400",
+          "name": "ISS L3",
+          "category": "iss",
+          "isBuy": true,
+          "bottom": 3588.553,
+          "top": 3607.25
+        },
+        {
+          "id": "Internal TJL1-1795669200-3605.29",
+          "name": "Internal TJL1",
+          "category": "internal",
+          "isBuy": true,
+          "bottom": 3593.9911,
+          "top": 3605.29
+        }
+      ]
+    },
+    {
+      "time": 1797206520,
+      "nepal": "2026-12-14 05:47:00",
+      "zoneId": "DT-1796989500-3740.05",
+      "zoneName": "DT",
+      "direction": "SELL",
+      "onlyInternal": false,
+      "overlaps": [
+        {
+          "id": "Internal DB-1796781600-3736.49",
+          "name": "Internal SBR",
+          "category": "internal",
+          "isBuy": false,
+          "bottom": 3736.49,
+          "top": 3745.9002
+        },
+        {
+          "id": "TJL2-1796842800-3785.7029",
+          "name": "SBR",
+          "category": "mg",
+          "isBuy": false,
+          "bottom": 3717.57,
+          "top": 3785.7029
+        }
+      ]
+    }
+  ],
+  "note": "These are confirmation-stage rejections, not approved trades. Target-space and portfolio checks under an alternative priority rule have not been simulated."
+}

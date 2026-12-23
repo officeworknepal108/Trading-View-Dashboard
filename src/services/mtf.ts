@@ -2,6 +2,7 @@ import {
   createEngulfingPatternDetector,
   findDeepFibInvalidationTime,
   isGoldZoneEntryBlocked,
+  isZoneEligibleForEngulfingEntry,
   type EngulfingDirection,
   type EngulfingType,
   type MarketStructureResult,
@@ -10,11 +11,17 @@ import {
 } from './marketStructure';
 import {
   goldScalpingConfirmationWickPasses,
+  findGoldScalpingCandleSignal,
+  isGoldScalpingEntryZoneAllowed,
+  goldScalpingCandleTimeframe,
+  goldScalpingH1TrendAt,
   goldScalpingZoneWidthPips,
   isGoldScalpingChochZone,
   isGoldScalpingEngulfingType,
 } from './goldScalping';
-import { isZoneEngulfingFibQualified } from './tradeLevels';
+import { isZoneEngulfingFibQualified, type EngulfingTradeSignal, type TradeTimeframe } from './tradeLevels';
+import { isNepalTradingTime } from './tradingTime';
+import { selectExtremeAPlusTjl2Zones } from './zoneConfluence';
 
 export type MtfGranularity = 'M1' | 'M5' | 'M15' | 'H1' | 'H4' | 'D';
 export type MtfConfirmationKind = 'choch' | 'iss';
@@ -136,11 +143,12 @@ function latestHigherTimeframeTouch(
   event: ConfirmationEvent,
   touchStartsByZone: Map<StructureZone, number[]>,
   includeOriginOnly = false,
+  requireSupplyDemandFib = true,
 ): { zone: StructureZone; time: number; sourcePairOverlaps: boolean } | undefined {
   let latest: { zone: StructureZone; time: number; sourcePairOverlaps: boolean } | undefined;
   for (const zone of zones) {
     if (!zone.active || zone.status !== 'valid' || zone.isBuy !== event.isBuy) continue;
-    if ((zone.category === 'supplyDemand' || zone.name === 'SUPPLY' || zone.name === 'DEMAND')
+    if (requireSupplyDemandFib && (zone.category === 'supplyDemand' || zone.name === 'SUPPLY' || zone.name === 'DEMAND')
       && !(['structure', 'swing', 'day'] as const).some((source) => (
         isZoneEngulfingFibQualified(zone, source)
       ))) continue;
@@ -255,13 +263,14 @@ export function matchMtfChochEvents(
   lowerZones: readonly StructureZone[],
   higherZones: readonly StructureZone[],
   includeOriginOnly = false,
+  requireSupplyDemandFib = true,
 ) {
   const timesByZone = new Map<string, number[]>();
   const touchStartsByZone = new Map<StructureZone, number[]>();
   return buildChochEvents(lowerZones).sort((first, second) => first.time - second.time)
     .flatMap((event) => {
       const higherTimeframeTouch = latestHigherTimeframeTouch(
-        lowerCandles, higherZones, event, touchStartsByZone, includeOriginOnly,
+        lowerCandles, higherZones, event, touchStartsByZone, includeOriginOnly, requireSupplyDemandFib,
       );
       if (!higherTimeframeTouch) return [];
       // Count the whole loaded history before trimming table/history rows.
@@ -272,6 +281,77 @@ export function matchMtfChochEvents(
       const chochSequence = times.indexOf(event.time) + 1;
       return [{ event, higherTimeframeTouch, chochSequence }];
     });
+}
+
+/** Current Gold zone strategy: direct engulfing, or a wide-zone MTF CHOCH
+ * followed by a retest and engulfing. Fibonacci never gates this confirmation.
+ * Both confirmations feed the same entry/SL/target and portfolio machinery. */
+export function findGoldZoneEntrySignal(
+  zone: StructureZone,
+  zoneTimeframe: TradeTimeframe,
+  candles: StructureCandle[],
+  lowerZones: readonly StructureZone[],
+  h1TrendAt: (at: number) => ReturnType<typeof goldScalpingH1TrendAt>,
+  peerZones: readonly StructureZone[] = [zone],
+): EngulfingTradeSignal | undefined {
+  if (!isGoldScalpingEntryZoneAllowed(zone)) return undefined;
+  const direct = findGoldScalpingCandleSignal(zone, zoneTimeframe, candles, h1TrendAt, peerZones);
+  const timeframe = goldScalpingCandleTimeframe(zoneTimeframe, goldScalpingZoneWidthPips(zone));
+  if (!timeframe || goldScalpingZoneWidthPips(zone) <= 100
+    || !isZoneEligibleForEngulfingEntry(zone)
+    || selectExtremeAPlusTjl2Zones(peerZones, .1).blockedZoneIds.has(zone.id)) return direct;
+  const seconds = timeframe === 'M1' ? 60 : 300;
+  const direction = zone.isBuy ? 'bullish' : 'bearish';
+  const midpoint = (zone.bottom + zone.top) / 2;
+  // The first matched CHOCH owns the attempt, as in MTF. A later CHOCH or
+  // retap cannot reset this higher-timeframe zone's entry eligibility.
+  const matched = matchMtfChochEvents(candles, lowerZones, [zone], false, false)
+    .find(item => item.chochSequence === 1 && item.higherTimeframeTouch.sourcePairOverlaps);
+  if (!matched) return direct;
+  const { event } = matched;
+  const breakCandle = candles.find(c => c.time === event.time);
+  if (!breakCandle || breakCandle.complete === false || event.isBuy !== zone.isBuy) return direct;
+  // Keep the existing wide-zone depth requirement, reached before the CHOCH closes.
+  if (!candles.some(c => c.complete !== false && c.time >= Math.max(zone.startTime + 1,
+    zone.activeFromTime ?? zone.startTime, zone.confirmationTime ?? zone.startTime)
+    && c.time <= event.time && candleTouchesZone(c, zone)
+    && (zone.isBuy ? c.low <= midpoint : c.high >= midpoint))) return direct;
+  let choch: EngulfingTradeSignal | undefined;
+  for (const entryZone of event.zones) {
+    if (!isGoldScalpingEntryZoneAllowed(entryZone) || entryZone.status === 'rejected' || entryZone.tradeable === false
+      || entryZone.confirmationRouteDisabled || entryZone.m15H1ChochClosePending
+      || entryZone.isBuy !== zone.isBuy) continue;
+    const validFrom = Math.max(event.time + seconds, entryZone.activeFromTime ?? entryZone.startTime,
+      entryZone.confirmationTime ?? entryZone.startTime);
+    const patternAt = createEngulfingPatternDetector(candles, { zone: entryZone, validFrom });
+    const midline = (entryZone.bottom + entryZone.top) / 2;
+    let retested = false;
+    for (let i = 0; i < candles.length; i++) {
+      const candle = candles[i];
+      if (candle.time < validFrom || candle.complete === false) continue;
+      if (entryZone.invalidatedAt !== undefined && candle.time >= entryZone.invalidatedAt) break;
+      if ((!entryZone.active || entryZone.status !== 'valid') && entryZone.invalidatedAt === undefined) break;
+      if (candle.low <= midline && candle.high >= midline) retested = true;
+      if (!retested) continue;
+      const pattern = patternAt(i);
+      if (!pattern || pattern.direction !== direction || !isGoldScalpingEngulfingType(pattern.type)
+        || !goldScalpingConfirmationWickPasses(candle, direction)) continue;
+      const range = candle.high - candle.low;
+      if (!(range > 0) || Math.abs(candle.close - candle.open) / range + 1e-9 < .6) continue;
+      const bars = candles.slice(pattern.startIndex, pattern.endIndex + 1);
+      if (bars.some((b, n) => b.complete === false || b.time < validFrom
+        || n > 0 && b.time !== bars[n - 1].time + seconds)
+        || !bars.some(b => candleTouchesZone(b, entryZone))) continue;
+      if (!isNepalTradingTime(candle.time + seconds) || h1TrendAt(candle.time + seconds) !== direction) continue;
+      choch = !choch || candle.time < choch.time ? {
+        type: pattern.type, direction, time: candle.time, candleCount: pattern.candleCount, timeframe,
+        choch: { time: event.time, zoneId: entryZone.id, zoneName: entryZone.name,
+          bottom: entryZone.bottom, top: entryZone.top },
+      } : choch;
+      break;
+    }
+  }
+  return direct && (!choch || direct.time <= choch.time) ? direct : choch;
 }
 
 function latestTappedZone(event: ConfirmationEvent): StructureZone | undefined {

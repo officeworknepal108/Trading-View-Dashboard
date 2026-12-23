@@ -1,4 +1,5 @@
-import { buildGoldZoneTradeDisplays, goldZoneBacktestInputs, GOLD_ZONE_ARROW, type GoldZoneDisplayInput } from '../services/goldZoneTradeDisplay';
+import { isGoldZoneTargetExitMode } from '../services/tradeLevels';
+import { buildGoldZoneTradeDisplays, goldZoneCompletedLevels, goldZoneStageFromVolumes, GOLD_ZONE_ARROW, type GoldZoneDisplayInput, type GoldZoneTradeDisplay } from '../services/goldZoneTradeDisplay';
 import { telegramAlertEventKey } from '../services/telegramMessages';
 import { controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
 import { intradaySetupRiskAllocation } from '../services/mt5Automation';
@@ -74,6 +75,7 @@ import {
   buildGoldIntradayMtfRows,
   buildGoldScalpingMtfHistoryRows,
   buildGoldScalpingMtfRows,
+  findGoldZoneEntrySignal,
   buildMtfHistoryRows,
   buildMtfRows,
   getSavedMtfEntryQualification,
@@ -82,7 +84,6 @@ import {
   type MtfRow,
 } from '../services/mtf';
 import {
-  findGoldScalpingCandleSignal,
   goldScalpingCandleTimeframe,
   goldScalpingChochTradeRule,
   goldScalpingTradeRule,
@@ -867,6 +868,56 @@ export function resolveRetainedTrade(trade: TradeLevels, candles: OandaCandle[])
 
 export const EntryFillTick: React.FC<{ filled: boolean }> = ({ filled }) => filled
   ? <span className="ml-0.5 text-[8px] text-emerald-600" role="img" aria-label="Entry filled">✓</span> : null;
+
+const GoldZoneLevelTick: React.FC<{ completed: boolean; level: string }> = ({ completed, level }) => completed
+  ? <span className="ml-0.5 text-[8px] text-emerald-600" role="img" aria-label={`${level} completed`}>✓</span> : null;
+
+export const GoldZoneTableRows: React.FC<{
+  item: GoldZoneTradeDisplay; tapBarsAgo?: number; replay: boolean; onFit: () => void;
+}> = ({ item, tapBarsAgo, replay, onFit }) => {
+  const { trade, zoneBounds } = item;
+  const buy = trade.signal.direction === 'bullish';
+  const risk = Math.abs(trade.entry - trade.stopLoss);
+  const staged = trade.zoneExitMode === 'STAGED_1R_3R_ZONE';
+  const completed = goldZoneCompletedLevels(trade);
+  const rf = trade.entry + (buy ? 1 : -1) * risk;
+  const tp1 = trade.entry + (buy ? 1 : -1) * 3 * risk;
+  const statusColor = item.statusLabel === 'SL' ? 'text-rose-700' : item.statusLabel.includes('BE')
+    ? 'text-amber-700' : item.statusLabel === 'TP2' ? 'text-emerald-700' : 'text-indigo-700';
+  return <>
+    <tr data-testid="gold-zone-trade-row" data-trade-id={item.id}
+      className={`border-t ${buy ? 'border-emerald-200 bg-emerald-50/70' : 'border-rose-200 bg-rose-50/70'}`}>
+      <td className="px-2 py-1 font-black text-slate-800">{item.zoneName}<ZoneSourceTimeframeLabel timeframe={item.zoneTimeframe} /></td>
+      <td className={`px-2 py-1 font-bold ${buy ? 'text-emerald-700' : 'text-rose-700'}`}>{buy ? 'BUY' : 'SELL'}</td>
+      <td className="whitespace-nowrap px-2 py-1">{zoneBounds ? `${formatPrice(zoneBounds.bottom)} – ${formatPrice(zoneBounds.top)}` : '—'}</td>
+      <td className={`whitespace-nowrap px-2 py-1 text-center font-black ${buy ? 'text-emerald-700' : 'text-rose-700'}`}>
+        {trade.signal.timeframe} {trade.signal.type} {buy ? 'BULL' : 'BEAR'}
+      </td>
+      <td className={`whitespace-nowrap px-2 py-1 text-right font-black ${statusColor}`}>
+        <ZoneTableTapAge barsAgo={tapBarsAgo}>{item.statusLabel}</ZoneTableTapAge>
+      </td>
+    </tr>
+    <tr data-testid="gold-zone-trade-details" data-trade-id={item.id} className="border-t border-indigo-100 bg-indigo-50/70">
+      <td colSpan={5} className="px-2 py-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap text-[9px] font-black text-slate-700">
+          <span className="text-blue-700">ENTRY <b className="tabular-nums text-slate-700">{formatPrice(trade.entry)}</b></span>
+          <span className="text-rose-700">SL <b className="tabular-nums text-slate-700">{formatPrice(trade.stopLoss)}</b></span>
+          <span className="text-amber-700">RF<GoldZoneLevelTick completed={completed.rf} level="RF" /> <b className="tabular-nums text-slate-700">{staged ? formatPrice(rf) : '—'}</b></span>
+          <span className="text-amber-700">TP1<GoldZoneLevelTick completed={completed.tp1} level="TP1" /> <b className="tabular-nums text-slate-700">{formatPrice(tp1)}</b></span>
+          <span className="text-emerald-700">TP2<GoldZoneLevelTick completed={completed.tp2} level="TP2" /> <b className="tabular-nums text-slate-700">{formatPrice(trade.takeProfit)}</b></span>
+          <span>R:R 1:{trade.rewardRisk.toFixed(2)}</span><span>SL {trade.riskPips.toFixed(2)} PIPS</span>
+          <span className={statusColor}>Status: {item.statusLabel}</span>
+          <button type="button" data-testid="gold-zone-fit-drawing" onClick={onFit}
+            className="rounded border border-indigo-200 bg-white px-1 text-[8px] font-bold text-indigo-700">Fit drawing</button>
+        </div>
+        <div className="mt-0.5 text-[8px] text-slate-500">{item.origin === 'BACKTEST' ? 'Backtest simulation' : item.origin === 'MT5' ? 'MT5 trade' : 'Chart simulation'}
+          {replay ? ' · REPLAY' : ''}{item.gapExposed ? ' · history gap' : ''}
+          {zoneBounds?.choch && ` · CHOCH → ${zoneBounds.choch.zoneName} retest`}
+        </div>
+      </td>
+    </tr>
+  </>;
+};
 
 export const TradeDetailsRow: React.FC<{
   trade: TradeLevels;
@@ -2255,10 +2306,12 @@ export function tradeDrawingFromRecord(record: JournalTradeRecord): TradeLevels 
   const bullish = record.direction === 'bullish';
   return {
     ...sanitizeTradeExitMetadata(record),
+    zoneExitStage: record.zoneExitStage ?? goldZoneStageFromVolumes(record),
+    zoneExitStageAt: record.zoneExitStageAt ?? (record.partialClosedAt ? record.completedAt : undefined),
     zoneRiskMultiplier: record.zoneRiskMultiplier, zoneExitMode: record.zoneExitMode, zoneTarget: record.zoneTarget, zoneEntry: record.zoneEntry,
     entry: record.entry, stopLoss: record.stopLoss, takeProfit: record.takeProfit,
     riskFree: record.entry + (bullish ? 1 : -1) * Math.abs(record.entry - record.stopLoss) * (record.zoneExitMode === 'HALF_3R_ZONE' ? 3 : 1),
-    riskFreeEnabled: record.zoneExitMode ? record.zoneExitMode === 'HALF_1R_BE'
+    riskFreeEnabled: record.zoneExitMode ? ['HALF_1R_BE', 'STAGED_1R_3R_ZONE'].includes(record.zoneExitMode)
       : record.tradeStyle === 'SCALPING', riskPips: record.riskPips, rewardRisk: record.rewardRisk,
     status: record.zoneExitMode && record.result === 'open' ? 'active'
       : record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit' : 'risk-free',
@@ -4486,8 +4539,8 @@ export const OandaProChart: React.FC<{
         const signalData = signalTimeframe && tableTimeframeData[signalTimeframe];
         if (!signalTimeframe || !signalData) continue;
         if (!tradeStyleEnabled({ tradeStyle: 'SCALPING', source: 'ENGULFING', signalTimeframe })) continue;
-        const signal = findGoldScalpingCandleSignal(
-          zone, zoneTimeframe, signalData.candles, h1TrendAt, zones,
+        const signal = findGoldZoneEntrySignal(
+          zone, zoneTimeframe, signalData.candles, signalData.structure.zones, h1TrendAt, zones,
         );
         const rule = goldScalpingTradeRule(zoneTimeframe, signalTimeframe);
         if (!signal || !rule) continue;
@@ -4523,7 +4576,7 @@ export const OandaProChart: React.FC<{
     const rows = new Map((marketSymbol === 'XAUUSD'
       ? buildGoldIntradayMtfRows(tableTimeframeData, mtfLtfFibRequired)
       : buildMtfRows(tableTimeframeData, mtfLtfFibRequired)).map((row) => [row.id, row]));
-    if (marketSymbol === 'XAUUSD') {
+    if (marketSymbol === 'XAUUSD' && !isGoldZoneTargetExitMode(mt5Status?.config.zoneEngulfingExitMode)) {
       for (const row of buildGoldScalpingMtfRows(tableTimeframeData, mtfLtfFibRequired)) rows.set(row.id, row);
     }
     return Array.from(rows.values())
@@ -4546,7 +4599,7 @@ export const OandaProChart: React.FC<{
     .filter((row) => row.engulfingBarsAgo !== undefined
       ? row.engulfingBarsAgo <= 100
       : (row.tapBarsAgo ?? row.confirmationBarsAgo) <= 50);
-  }, [blockedGoldChartEntry, extremeAPlusMtfBlockedZoneIds, marketConfig.pipSize, marketSymbol, mtfLtfFibRequired, tableTimeframeData]);
+  }, [blockedGoldChartEntry, extremeAPlusMtfBlockedZoneIds, marketConfig.pipSize, marketSymbol, mtfLtfFibRequired, mt5Status?.config.zoneEngulfingExitMode, tableTimeframeData]);
 
   const allMtfTradeRows = useMemo<DisplayMtfRow[]>(() => {
     const setupIds = new Map<string, string>();
@@ -4698,6 +4751,7 @@ export const OandaProChart: React.FC<{
         zoneRiskMultiplier: trade.zoneRiskMultiplier,
         zoneExitMode: trade.zoneExitMode, zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
         realizedReturnR: trade.realizedReturnR,
+        zoneExitStage: trade.zoneExitStage, zoneExitStageAt: trade.zoneExitStageAt,
         signalAt: trade.signal.time,
         openedAt: trade.filledAt,
         outsideTradingTime: !isNepalTradingTime(trade.signal.time + TIMEFRAME_SECONDS[trade.signal.timeframe])
@@ -4806,7 +4860,7 @@ export const OandaProChart: React.FC<{
     const historicalMtfRows = new Map((marketSymbol === 'XAUUSD'
       ? buildGoldIntradayMtfHistoryRows(tableTimeframeData, mtfLtfFibRequired)
       : buildMtfHistoryRows(tableTimeframeData, mtfLtfFibRequired)).map((row) => [row.id, row]));
-    if (marketSymbol === 'XAUUSD') {
+    if (marketSymbol === 'XAUUSD' && !isGoldZoneTargetExitMode(mt5Status?.config.zoneEngulfingExitMode)) {
       for (const row of buildGoldScalpingMtfHistoryRows(tableTimeframeData, mtfLtfFibRequired)) {
         historicalMtfRows.set(row.id, row);
       }
@@ -4929,6 +4983,7 @@ export const OandaProChart: React.FC<{
     goldScalpingAccuracyTrades,
     marketSymbol,
     mtfLtfFibRequired,
+    mt5Status?.config.zoneEngulfingExitMode,
     mtfRows,
     pendingM15DbBlocksSignal,
     redundantStandaloneZoneIds,
@@ -5020,6 +5075,7 @@ export const OandaProChart: React.FC<{
         direction: trade.signal.direction, entry: trade.entry, stopLoss: trade.stopLoss,
         takeProfit: trade.takeProfit, rewardRisk: trade.rewardRisk, riskPips: trade.riskPips,
         zoneRiskMultiplier: trade.zoneRiskMultiplier, zoneExitMode: trade.zoneExitMode, zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
+        zoneExitStage: trade.zoneExitStage, zoneExitStageAt: trade.zoneExitStageAt,
       };
       const zone = zoneId ? displayZones.find(zone => zone.id === zoneId) : undefined;
       if (source === 'ENGULFING' && zone) Object.assign(reference, journalFibMetadata(zone, trade.signal, zoneTimeframe));
@@ -5526,7 +5582,7 @@ export const OandaProChart: React.FC<{
         stopLoss: position.stopLoss,
         takeProfit: position.takeProfit,
         riskFree: position.priceOpen + (isBuy ? 1 : -1) * riskDistance * (storedSignal?.zoneExitMode === 'HALF_3R_ZONE' ? 3 : 1),
-        riskFreeEnabled: storedSignal?.zoneExitMode ? storedSignal.zoneExitMode === 'HALF_1R_BE'
+        riskFreeEnabled: storedSignal?.zoneExitMode ? ['HALF_1R_BE', 'STAGED_1R_3R_ZONE'].includes(storedSignal.zoneExitMode)
           : storedSignal?.tradeStyle === 'SCALPING' || storedSignal?.status === 'RISK_FREE',
         riskPips: Math.round(riskDistance / 0.1 * 100) / 100,
         rewardRisk,
@@ -5727,35 +5783,36 @@ export const OandaProChart: React.FC<{
 
   const zoneEngulfingDisplays = useMemo(() => {
     if (marketSymbol !== 'XAUUSD' || !scalpingEnabled || !['M1', 'M5', 'M15', 'H1'].includes(granularity)) return [];
-    const inputs: GoldZoneDisplayInput[] = [...goldZoneBacktestInputs()];
+    const inputs: GoldZoneDisplayInput[] = [];
     for (const row of goldScalpingAccuracyTrades) inputs.push({ id: `GOLD_SCALP:${row.zoneTimeframe}:${row.zone.id}:${row.trade.signal.time}:${row.trade.entry}`,
       trade: row.trade, zone: row.zone, zoneName: row.zone.name, zoneTimeframe: row.zoneTimeframe, origin: 'CHART' });
     for (const record of visibleCanonicalTradeRecords) {
-      if (record.zoneExitMode !== 'HALF_3R_ZONE') continue;
+      if (!isGoldZoneTargetExitMode(record.zoneExitMode)) continue;
       const zone = tableTimeframeData[record.zoneTimeframe]?.structure.zones.find(z => z.id === record.zoneId);
       inputs.push({ id: record.id, trade: tradeDrawingFromRecord(record), zone,
         zoneName: record.zoneName, zoneTimeframe: record.zoneTimeframe,
         origin: record.mt5Managed || record.brokerTicket !== undefined ? 'MT5' : 'CHART', resultKnownAt: record.completedAt });
     }
     for (const signal of mt5Status?.recentSignals ?? []) {
-      if (signal.zoneExitMode !== 'HALF_3R_ZONE' || ['REJECTED', 'SIMULATED'].includes(signal.status)) continue;
+      if (!isGoldZoneTargetExitMode(signal.zoneExitMode) || ['REJECTED', 'SIMULATED'].includes(signal.status)) continue;
       if (!mt5ConnectionMatches(mt5Status?.bridge, signal)) continue;
       const cancelled = signal.status === 'CANCELLED' || signal.status === 'EXPIRED';
       const filled = ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(signal.status);
       const result = signal.status === 'TP' ? 'tp' as const : signal.status === 'SL' ? 'sl' as const
-        : signal.status === 'CLOSED' ? 'closed' as const : undefined;
+        : signal.status === 'RF' ? 'rf' as const : signal.status === 'CLOSED' ? 'closed' as const : undefined;
       const entry = filled ? signal.executionPrice ?? signal.entry : signal.entry;
       const stop = signal.initialStopLoss ?? signal.stopLoss;
       const risk = Math.abs(entry - stop), sign = signal.direction === 'BUY' ? 1 : -1;
       inputs.push({ id: signal.id, zoneTimeframe: signal.zoneTimeframe, zoneName: signal.zoneName,
         zone: tableTimeframeData[signal.zoneTimeframe]?.structure.zones.find(z => z.id === signal.zoneId),
         origin: 'MT5', resultKnownAt: result || cancelled ? signal.closedAt ?? signal.updatedAt : undefined,
-        trade: { entry, stopLoss: stop, takeProfit: signal.takeProfit, riskFree: entry + sign * 3 * risk,
+        trade: { entry, stopLoss: stop, takeProfit: signal.takeProfit, riskFree: entry + sign * (signal.zoneExitMode === 'STAGED_1R_3R_ZONE' ? 1 : 3) * risk,
+          zoneExitStage: goldZoneStageFromVolumes(signal), zoneExitStageAt: signal.updatedAt,
           zoneEntry: signal.zoneEntry, zoneTarget: signal.zoneTarget, zoneExitMode: signal.zoneExitMode,
           zoneRiskMultiplier: signal.zoneRiskMultiplier, riskFreeEnabled: false, riskPips: risk * 10,
           rewardRisk: Math.abs(signal.takeProfit - entry) / risk, calculatedAt: signal.calculatedAt,
           filledAt: filled ? signal.openedAt : undefined, pendingAtCreation: signal.orderType === 'LIMIT',
-          status: result === 'tp' ? 'tp-hit' : result === 'sl' ? 'sl-hit' : result === 'closed' || cancelled ? 'closed' : filled ? 'active' : 'pending',
+          status: result === 'tp' ? 'tp-hit' : result === 'sl' ? 'sl-hit' : result === 'rf' ? 'risk-free' : result === 'closed' || cancelled ? 'closed' : filled ? 'active' : 'pending',
           result, resolvedAt: result || cancelled ? signal.closedAt ?? signal.updatedAt : undefined,
           realizedReturnR: signal.realizedReturnR,
           signal: { time: signal.signalAt, type: signal.engulfingType as EngulfingTradeSignal['type'],
@@ -5771,7 +5828,7 @@ export const OandaProChart: React.FC<{
     const chartSetupKeys = new Set<string>();
     const entryEventKeys = new Set<string>();
     const addOverlay = (overlay: TradeOverlay) => {
-      if (overlay.trade.zoneExitMode === 'HALF_3R_ZONE') return;
+      if (isGoldZoneTargetExitMode(overlay.trade.zoneExitMode)) return;
       if (!overlay.id.startsWith('MT5:') && !tradeConfirmationHasRequiredWick({
         signalAt: overlay.trade.signal.time, direction: overlay.trade.signal.direction,
         symbol: overlay.symbol, signalTimeframe: overlay.trade.signal.timeframe,
@@ -5898,7 +5955,7 @@ export const OandaProChart: React.FC<{
       symbol: 'XAUUSD', trade: item.trade, zoneContext: item.zoneBounds, zoneEngulfing: true,
       zoneTimeframe: item.zoneTimeframe, chartTimeframe: granularity, style: 'SCALPING',
       referenceOnly: item.trade.filledAt === undefined,
-      label: `${item.zoneName} | ${item.zoneTimeframe}/${item.trade.signal.timeframe} | ${item.origin}` }));
+      label: `${item.zoneName} | ${item.zoneTimeframe}/${item.trade.signal.timeframe}${item.zoneBounds?.choch ? ' | CHOCH RETEST' : ''} | ${item.origin}` }));
     return [...zoneDrawings, ...Array.from(overlays.values()).filter(overlay => !pullbackChartSetups.some(setup =>
       belongsToPullbackSetup(setup, overlay.trade, undefined, overlay))), ...grouped]
       .sort((first, second) => second.trade.calculatedAt - first.trade.calculatedAt);
@@ -6189,7 +6246,7 @@ export const OandaProChart: React.FC<{
       add(item.id, item.trade, item.statusText, 'Scalp 1:1 chart fill', 'Not recorded', item.style, false, item.markerTime, item);
     }
     for (const record of chartEntryRecords) {
-      if (record.zoneExitMode === 'HALF_3R_ZONE') continue;
+      if (isGoldZoneTargetExitMode(record.zoneExitMode)) continue;
       if (isBrokerChartRecord(record)) continue;
       if (record.tradeStyle === 'BOLLINGER_M5' && !record.mt5Managed && record.brokerTicket === undefined) continue; // Dedicated study overlay.
       if (record.tradeStyle === 'SCALP_1_1' && historyDisplays.some(item => entries.has(item.id)
@@ -6208,7 +6265,7 @@ export const OandaProChart: React.FC<{
         stopLoss: record.stopLoss,
         takeProfit: record.takeProfit,
         riskFree: record.entry + (bullish ? 1 : -1) * risk * (record.zoneExitMode === 'HALF_3R_ZONE' ? 3 : 1),
-        riskFreeEnabled: record.zoneExitMode ? record.zoneExitMode === 'HALF_1R_BE'
+        riskFreeEnabled: record.zoneExitMode ? ['HALF_1R_BE', 'STAGED_1R_3R_ZONE'].includes(record.zoneExitMode)
           : record.tradeStyle === 'SCALPING' || marketSymbol !== 'XAUUSD',
         riskPips: record.riskPips,
         rewardRisk: record.rewardRisk,
@@ -6495,7 +6552,7 @@ export const OandaProChart: React.FC<{
   }, [directTradeStyleEnabled, displayCandles, displayZones, expiredGoldZoneBeforeSignal, extremeAPlusTjl2Selection.blockedZoneIds, granularity, marketSymbol, pendingM15DbBlocksSignal, redundantStandaloneZoneIds, replayIndex, replayResultCutoff, tradingTimeEnabled]);
   // Keep completed SL/TP entry arrows and hover details in the same visible history.
   entryHoversRef.current = showEntryArrows ? visibleEntryHovers : [];
-  const entryMarkers = useMemo(() => visibleEntryHovers.filter(entry => entry.trade.zoneExitMode !== 'HALF_3R_ZONE').map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
+  const entryMarkers = useMemo(() => visibleEntryHovers.filter(entry => !isGoldZoneTargetExitMode(entry.trade.zoneExitMode)).map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
     const bullish = trade.signal.direction === 'bullish';
     const projectedScalp = (granularity === 'M15' || granularity === 'H1') && style === 'SCALPING'
       && (trade.signal.timeframe === 'M1' || trade.signal.timeframe === 'M5');
@@ -8015,6 +8072,20 @@ export const OandaProChart: React.FC<{
             label.textContent = `${zone.timeframe} ${zone.name} | TRADED ZONE ${formatPrice(zone.bottom)} - ${formatPrice(zone.top)}`;
             band.appendChild(label); fragment.appendChild(band);
           }
+          if (zone.choch) {
+            const top = series.priceToCoordinate(zone.choch.top), bottom = series.priceToCoordinate(zone.choch.bottom);
+            if (top !== null && bottom !== null) {
+              const band = document.createElement('div');
+              band.dataset.testid = 'gold-zone-choch-retest';
+              band.dataset.tradeId = overlay.id;
+              Object.assign(band.style, { position: 'absolute', left: `${left}px`, top: `${Math.min(top, bottom)}px`,
+                width: `${width}px`, height: `${Math.max(2, Math.abs(bottom - top))}px`,
+                border: '1px dashed #0284c7', background: 'rgba(14,165,233,.06)', boxSizing: 'border-box',
+                fontSize: '9px', color: '#0369a1' });
+              band.textContent = `${overlay.trade.signal.timeframe} CHOCH ${zone.choch.zoneName} RETEST`;
+              fragment.appendChild(band);
+            }
+          }
         }
         fragment.appendChild(makeRange(entryY, targetY, true));
         fragment.appendChild(makeRange(entryY, stopY, false));
@@ -8058,7 +8129,7 @@ export const OandaProChart: React.FC<{
           if (secondY !== null && overlay.pullbackSetup.legs.length > 1 && !overlay.pullbackSetup.secondOnly)
             makeLevelLine(secondY, '#1e40af', `2nd Entry ${formatPrice(second!.entry)}`, true, true);
         } else makeLevelLine(entryY, '#1e40af', `${overlay.chartFilled ? 'CHART ENTRY' : overlay.referenceOnly ? 'SETUP ENTRY' : overlay.id.startsWith('GOLD_SCALP:') || overlay.label?.includes('SCALP') ? 'SCALP ENTRY' : 'ENTRY'} ${formatPrice(trade.entry)}`);
-        makeLevelLine(stopY, '#be123c', `${overlay.pullbackSetup || overlay.referenceOnly ? 'SL' : 'SL EXIT'} ${formatPrice(trade.stopLoss)}`);
+        makeLevelLine(stopY, '#be123c', `${trade.zoneExitMode === 'STAGED_1R_3R_ZONE' ? 'INITIAL SL | BE AFTER 1R' : overlay.pullbackSetup || overlay.referenceOnly ? 'SL' : 'SL EXIT'} ${formatPrice(trade.stopLoss)}`);
         if (overlay.pullbackSetup?.abhi) {
           for (const leg of overlay.pullbackSetup.legs) {
             if (overlay.pullbackSetup.secondOnly && leg.leg === 10) continue;
@@ -8066,10 +8137,15 @@ export const OandaProChart: React.FC<{
             if (y !== null) makeLevelLine(y, '#047857', `${leg.leg === 10 ? '1st' : '2nd'} TP ${formatPrice(leg.takeProfit!)}`, leg.leg === 25);
           }
         } else makeLevelLine(targetY, '#047857', `${overlay.zoneEngulfing ? 'TP2 | OPPOSING ZONE' : overlay.pullbackSetup || overlay.referenceOnly ? 'TP' : 'TP EXIT'} ${formatPrice(trade.takeProfit)}`);
-        const riskFreeY = trade.riskFreeEnabled === false && trade.zoneExitMode !== 'HALF_3R_ZONE'
+        const riskFreeY = trade.riskFreeEnabled === false && !isGoldZoneTargetExitMode(trade.zoneExitMode)
           ? null : series.priceToCoordinate(trade.riskFree);
         if (riskFreeY !== null && !(trade.zoneExitMode === 'HALF_3R_ZONE' && Math.abs(trade.riskFree - trade.takeProfit) < 1e-8)) {
-          makeLevelLine(riskFreeY, '#a16207', `${trade.zoneExitMode === 'HALF_3R_ZONE' ? 'TP1 · 50% AT 3R' : '1R / BE'} ${formatPrice(trade.riskFree)}`, true);
+          makeLevelLine(riskFreeY, '#a16207', `${trade.zoneExitMode === 'HALF_3R_ZONE' ? 'TP1 · 50% AT 3R' : trade.zoneExitMode === 'STAGED_1R_3R_ZONE' ? '1R | CLOSE 50% / SL TO ENTRY' : '1R / BE'} ${formatPrice(trade.riskFree)}`, true);
+        }
+        if (trade.zoneExitMode === 'STAGED_1R_3R_ZONE') {
+          const threeR = trade.entry + (trade.signal.direction === 'bullish' ? 1 : -1) * 3 * Math.abs(trade.entry - trade.stopLoss);
+          const y = series.priceToCoordinate(threeR);
+          if (y !== null) makeLevelLine(y, '#a16207', `3R | 80% TOTAL CLOSED ${formatPrice(threeR)}`, true);
         }
 
         if (completedReplayReference && !overlay.referenceOnly) {
@@ -8115,7 +8191,7 @@ export const OandaProChart: React.FC<{
 
     // Swap the complete overlay in one operation so the browser does not
     // perform layout work for every individual zone, line, and label.
-    const outlinedEntries = entryHoversRef.current.filter(item => item.trade.zoneExitMode === 'HALF_3R_ZONE');
+    const outlinedEntries = entryHoversRef.current.filter(item => isGoldZoneTargetExitMode(item.trade.zoneExitMode));
     if (outlinedEntries.length) {
       const namespace = 'http://www.w3.org/2000/svg';
       const arrows = document.createElementNS(namespace, 'svg');
@@ -8611,7 +8687,7 @@ export const OandaProChart: React.FC<{
       const cursor = parameter.point;
       const entry = cursor && entryHoversRef.current.find((candidate) => {
         if (candidate.candleTime !== timestamp) return false;
-        const wickY = candleSeries.priceToCoordinate(candidate.trade.zoneExitMode === 'HALF_3R_ZONE' ? candidate.trade.entry
+        const wickY = candleSeries.priceToCoordinate(isGoldZoneTargetExitMode(candidate.trade.zoneExitMode) ? candidate.trade.entry
           : candidate.trade.signal.direction === 'bullish' ? candidate.low : candidate.high);
         if (wickY === null) return false;
         return candidate.trade.signal.direction === 'bullish'
@@ -9797,6 +9873,29 @@ export const OandaProChart: React.FC<{
   const failedZoneTableTimeframes = missingZoneTableTimeframes.filter(timeframe => (
     mtfCandleErrors[timeframe] || (timeframe === granularity && error)
   ));
+  const fitGoldZoneDrawing = (item: GoldZoneTradeDisplay) => {
+    const chart = chartRef.current, series = candleSeriesRef.current;
+    if (!chart || !series || !displayCandles.length) return;
+    const prices = [item.trade.entry, item.trade.stopLoss, item.trade.riskFree, item.trade.takeProfit,
+      ...(item.zoneBounds ? [item.zoneBounds.bottom, item.zoneBounds.top] : []),
+      ...(item.zoneBounds?.choch ? [item.zoneBounds.choch.bottom, item.zoneBounds.choch.top] : [])];
+    series.applyOptions({ autoscaleInfoProvider: (base: () => any) => {
+      const current = base(), low = Math.min(...prices, current?.priceRange?.minValue ?? Infinity);
+      const high = Math.max(...prices, current?.priceRange?.maxValue ?? -Infinity);
+      const pad = Math.max(.5, (high - low) * .08);
+      return { ...current, priceRange: { minValue: low - pad, maxValue: high + pad } };
+    } });
+    chart.priceScale('right').applyOptions({ autoScale: true });
+    if (displayCandles.length > 1) chart.timeScale().setVisibleRange({
+      from: Math.max(displayCandles[0].time, item.trade.calculatedAt - TIMEFRAME_SECONDS[granularity] * 12) as UTCTimestamp,
+      to: Math.min(displayCandles.at(-1)!.time, item.trade.resolvedAt ?? displayCandles.at(-1)!.time) as UTCTimestamp,
+    });
+    scheduleOverlayRedraw();
+  };
+  const goldZoneEntryRows = zoneEngulfingDisplays.slice(0, 12).map(item => <GoldZoneTableRows key={`zone-entry:${item.id}`} item={item}
+      replay={replayIndex !== null} onFit={() => fitGoldZoneDrawing(item)}
+      tapBarsAgo={item.zone ? latestZoneTapBarsAgo(item.zone,
+        tableTimeframeData[item.zoneTimeframe]?.candles ?? []) : undefined} />);
   const zoneTableContent = (
     <>
     {replayIndex === null && marketSymbol === 'XAUUSD' && <PullbackSetupRows
@@ -9814,6 +9913,7 @@ export const OandaProChart: React.FC<{
       positions={replayIndex === null ? mt5Status?.positions ?? [] : []}
       connection={mt5Status?.bridge} timeZone={chartTimeZone} />}
     {scalpEntryTableRows.map(({ id, zone, trade: sourceTrade, tradingTimeBlocked }) => {
+      if (isGoldZoneTargetExitMode(sourceTrade.zoneExitMode)) return null;
       const trade = zoneTableTrade(sourceTrade, undefined, zone, id)!;
       const sourceSetup = goldScalpingAccuracyTrades.find(candidate => candidate.trade.signal.time === trade.signal.time
         && candidate.trade.entry === trade.entry);
@@ -9892,6 +9992,7 @@ export const OandaProChart: React.FC<{
         </tr>
       ))}
     {retainedDirectZoneTableRows.map(({ overlay, sourceZoneId, sourceZone, sourceTimeframe, trade, tapCount, additionalConfirmations }) => {
+      if (isGoldZoneTargetExitMode(trade.zoneExitMode)) return null;
       const pullback = findZoneTablePullbackSetup(tablePullbackSetups, {
         zoneIds: sourceZoneId ? [sourceZoneId] : [], symbol: marketSymbol,
         zoneTimeframe: sourceTimeframe ?? granularity, direction: trade.signal.direction, trade,
@@ -11894,6 +11995,7 @@ export const OandaProChart: React.FC<{
                   <span>Entry</span><b>{formatPrice(trade.entry)}</b>
                   <span>Stop loss</span><b>{formatPrice(trade.stopLoss)}</b>
                   {trade.zoneExitMode === 'HALF_3R_ZONE' ? <><span>TP1 · 50% at 3R</span><b>{formatPrice(trade.riskFree)}</b></>
+                    : trade.zoneExitMode === 'STAGED_1R_3R_ZONE' ? <><span>1R · close 50%, SL to entry</span><b>{formatPrice(trade.riskFree)}</b><span>3R · another 30%, 80% total</span><b>{formatPrice(trade.entry + (trade.signal.direction === 'bullish' ? 1 : -1) * 3 * Math.abs(trade.entry - trade.stopLoss))}</b></>
                     : trade.riskFreeEnabled !== false && <><span>Risk-free at 1R</span><b>{formatPrice(trade.riskFree)}</b></>}
                   <span>Take profit</span><b>{formatPrice(trade.takeProfit)}</b>
                   <span>Risk/reward</span><b>1:{trade.rewardRisk}</b>
@@ -12251,6 +12353,7 @@ export const OandaProChart: React.FC<{
                 </tr>
               </thead>
               <tbody>
+                {goldZoneEntryRows}
                 {missingZoneTableTimeframes.length > 0 ? (
                   <tr>
                     <td colSpan={5} className="px-2 py-2 text-center text-slate-500" role="status">
@@ -12271,49 +12374,7 @@ export const OandaProChart: React.FC<{
                 )}
               </tbody>
             </table>
-            {zoneEngulfingDisplays.length > 0 && <div data-testid="gold-zone-trade-details" className="border-t-2 border-yellow-400 bg-emerald-50/80 p-2">
-              <div className="mb-1 text-[10px] font-black text-emerald-900">ZONE ENTRIES | {replayIndex === null ? 'LIVE / HISTORY' : 'REPLAY'}</div>
-              <table aria-label="Zone strategy entry and engulfing details" className="w-full border-collapse text-[9px]">
-                <thead><tr className="text-left text-emerald-900">
-                  {['Setup / engulfing', 'Entry', 'SL', 'TP1 at 3R', 'TP2 zone', 'State'].map(label => <th key={label} className="whitespace-nowrap px-1 py-1">{label}</th>)}
-                </tr></thead>
-                <tbody>{zoneEngulfingDisplays.slice(0, 12).map(item => <tr key={item.id} data-trade-id={item.id} className="border-t border-emerald-200 align-top">
-                  <td className="px-1 py-1 font-semibold">
-                    <div>{item.trade.signal.direction === 'bullish' ? 'BUY' : 'SELL'} | <b>{item.trade.signal.type} engulfing</b></div>
-                    <div>{item.zoneTimeframe} {item.zoneName} → {item.trade.signal.timeframe} entry</div>
-                    {item.zoneBounds && <div className="text-slate-600">Zone {formatPrice(item.zoneBounds.bottom)} - {formatPrice(item.zoneBounds.top)}</div>}
-                    <div className="text-[8px] text-slate-500">{item.origin === 'BACKTEST' ? 'Backtest simulation' : item.origin === 'MT5' ? 'MT5 trade' : 'Chart simulation'}
-                      {item.gapExposed && ' | history gap'}</div>
-                    <button type="button" data-testid="gold-zone-fit-drawing"
-                      className="mt-1 rounded border border-emerald-300 bg-white px-1 text-[8px] font-bold text-emerald-800"
-                      onClick={() => {
-                        const chart = chartRef.current, series = candleSeriesRef.current;
-                        if (!chart || !series || !displayCandles.length) return;
-                        const prices = [item.trade.entry, item.trade.stopLoss, item.trade.riskFree, item.trade.takeProfit,
-                          ...(item.zoneBounds ? [item.zoneBounds.bottom, item.zoneBounds.top] : [])];
-                        series.applyOptions({ autoscaleInfoProvider: (base: () => any) => {
-                          const current = base(), low = Math.min(...prices, current?.priceRange?.minValue ?? Infinity);
-                          const high = Math.max(...prices, current?.priceRange?.maxValue ?? -Infinity);
-                          const pad = Math.max(.5, (high - low) * .08);
-                          return { ...current, priceRange: { minValue: low - pad, maxValue: high + pad } };
-                        } });
-                        chart.priceScale('right').applyOptions({ autoScale: true });
-                        if (displayCandles.length > 1) chart.timeScale().setVisibleRange({
-                          from: Math.max(displayCandles[0].time, item.trade.calculatedAt - TIMEFRAME_SECONDS[granularity] * 12) as UTCTimestamp,
-                          to: Math.min(displayCandles.at(-1)!.time, item.trade.resolvedAt ?? displayCandles.at(-1)!.time) as UTCTimestamp,
-                        });
-                        scheduleOverlayRedraw();
-                      }}>Fit drawing</button>
-                  </td>
-                  <td className="whitespace-nowrap px-1 py-1 font-bold text-blue-800">{formatPrice(item.trade.entry)}</td>
-                  <td className="whitespace-nowrap px-1 py-1 font-bold text-rose-700">{formatPrice(item.trade.stopLoss)}</td>
-                  <td className="whitespace-nowrap px-1 py-1 font-bold text-amber-800">{formatPrice(item.trade.riskFree)}</td>
-                  <td className="whitespace-nowrap px-1 py-1 font-bold text-emerald-800">{formatPrice(item.trade.takeProfit)}</td>
-                  <td className="whitespace-nowrap px-1 py-1 font-bold">{item.statusLabel}</td>
-                </tr>)}</tbody>
-              </table>
-              <div className="mt-1 text-[8px] text-slate-600">Same frozen levels on {granularity === 'M1' || granularity === 'M15' ? 'M15 and M1' : 'H1 and M5'}. Original SL stays unchanged. Yellow-bordered green arrows mark filled entries.</div>
-            </div>}
+
             </div>}
           </div>
           {marketSymbol === 'XAUUSD' && (showAccuracyTable || showJournal) && scalpOneToOneHistoryStatus && (

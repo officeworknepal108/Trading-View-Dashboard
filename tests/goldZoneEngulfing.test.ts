@@ -50,7 +50,7 @@ test('first T1 can qualify without a sweep; inactive or untradeable zones cannot
   assert.equal(findGoldScalpingCandleSignal(zone(), 'M15', later)?.time, SESSION + 120);
 });
 
-test('zone engulfing selects the extreme BUY/SELL TJL2 while internal DB/DT qualify independently', () => {
+test('zone engulfing selects extreme BUY/SELL TJL2 and excludes Internal DB/DT entries', () => {
   const lower = zone({ id: 'lower', bottom: 92, top: 95 });
   const higher = zone({ id: 'higher' });
   const internal = zone({ id: 'higher-db', name: 'Internal DB', category: 'internal' });
@@ -61,7 +61,7 @@ test('zone engulfing selects the extreme BUY/SELL TJL2 while internal DB/DT qual
       low: b.low - 8, close: b.close - 8 }));
     assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish')?.type, 'T1');
     assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish', peers), undefined);
-    assert.equal(findGoldScalpingCandleSignal(internal, tf, bars, () => 'bullish', peers)?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(internal, tf, bars, () => 'bullish', peers), undefined);
     assert.equal(findGoldScalpingCandleSignal(lower, tf, lowerBars, () => 'bullish', peers)?.type, 'T1');
     // Selecting the extreme zone does not bypass the H1 direction requirement.
     assert.equal(findGoldScalpingCandleSignal(lower, tf, lowerBars, () => 'bearish', peers), undefined);
@@ -75,7 +75,7 @@ test('zone engulfing selects the extreme BUY/SELL TJL2 while internal DB/DT qual
     const sells = [lowerSell, higherSell, internalDt];
     assert.equal(findGoldScalpingCandleSignal(lowerSell, tf, mirror(bars), () => 'bearish', sells), undefined);
     assert.equal(findGoldScalpingCandleSignal(higherSell, tf, mirror(lowerBars), () => 'bearish', sells)?.type, 'T1');
-    assert.equal(findGoldScalpingCandleSignal(internalDt, tf, mirror(bars), () => 'bearish', sells)?.type, 'T1');
+    assert.equal(findGoldScalpingCandleSignal(internalDt, tf, mirror(bars), () => 'bearish', sells), undefined);
     assert.equal(findGoldScalpingCandleSignal(higherSell, tf, mirror(lowerBars), () => 'bullish', sells), undefined);
   }
 });
@@ -214,14 +214,14 @@ test('zone exits use the agreed 3R/opposing-zone rule across terminal profiles',
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.ok(status, output);
-    assert.equal(status.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
+    assert.equal(status.config.zoneEngulfingExitMode, 'STAGED_1R_3R_ZONE');
     for (const mode of ['FULL_3R', 'HALF_1R_BE']) {
       const response = await request('/api/mt5/config', { zoneEngulfingExitMode: mode });
       assert.equal(response.status, 200, await response.clone().text());
       const primary = await (await request('/api/mt5/status')).json();
-      assert.equal(primary.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
+      assert.equal(primary.config.zoneEngulfingExitMode, 'STAGED_1R_3R_ZONE');
       const secondary = await (await request('/api/mt5/status?terminal=secondary')).json();
-      assert.equal(secondary.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
+      assert.equal(secondary.config.zoneEngulfingExitMode, 'STAGED_1R_3R_ZONE');
     }
   } finally {
     const stopped = new Promise<void>(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', () => resolve()); });
@@ -253,6 +253,13 @@ test('same-timeframe opposing target is mandatory, nearest, and must leave at le
   assert.equal(plan([target], [zone({ id: 'h1' })]), undefined);
   assert.ok(plan([target], [zone({ id: 'h1', bottom: 80, top: 90 })]));
   assert.ok(plan([target], [zone({ id: 'h1', active: false })]));
+  const internalTarget = { ...target, category: 'internal' as const, name: 'Internal QML' as const };
+  const farther = { ...target, id: 'farther', bottom: 130, top: 132 };
+  assert.equal(plan([internalTarget, farther])?.takeProfit, 115, 'nearest valid Internal zone is still the target');
+  assert.equal(plan([{ ...internalTarget, bottom: 111 }, farther]), undefined,
+    'a nearby Internal opposing zone still blocks a setup with less than 3R space');
+  assert.equal(plan([{ ...internalTarget, active: false }, farther])?.takeProfit, 130,
+    'invalid Internal zones still do not count as targets');
 });
 
 test('50-pip limits fill on retracement or cancel at target; both routes and directions agree', () => {
@@ -309,4 +316,39 @@ test('exact 3R opposing target closes fully; uncertain pending fill/target order
   const ambiguous = plan([...t1, bar(180, 110, 130, 105, 110)], 130)!;
   assert.equal(ambiguous.zoneOutcomeUncertain, true);
   assert.equal(ambiguous.result, undefined);
+});
+
+
+test('staged exits close 50% at 1R, another 30% at 3R and final 20% at zone, for both sides', () => {
+  for (const sell of [false, true]) {
+    const sign = sell ? -1 : 1;
+    const price = (p: number) => sell ? 200 - p : p;
+    const bars = (items: Bar[]) => sell ? items.map(b => ({ ...b, open: price(b.open), close: price(b.close),
+      high: price(b.low), low: price(b.high) })) : items;
+    const signal = { type: 'T1' as const, direction: sell ? 'bearish' as const : 'bullish' as const,
+      time: SESSION + 120, candleCount: 2, timeframe: 'M1' as const };
+    const base = { entry: 100, stopLoss: price(99), takeProfit: price(106), riskFree: price(101),
+      riskPips: 10, rewardRisk: 6, riskFreeEnabled: true, zoneExitMode: 'STAGED_1R_3R_ZONE' as const,
+      pendingAtCreation: false, calculatedAt: SESSION + 180, filledAt: SESSION + 180, status: 'active' as const, signal };
+    const start = [bar(180, 100, 100.5, 99.5, 100), bar(240, 100.5, 101.2, 100.2, 101.1)];
+    const three = bar(300, 101.1, 103.2, 101, 103.1);
+    const resolve = (items: Bar[], target = 106) => resolveGoldScalpingTrade({ ...base, takeProfit: price(target) }, bars(items));
+    const tp = resolve([...start, three, bar(360, 103.1, 106.1, 103, 106)]);
+    assert.equal(tp.result, 'tp'); assert.ok(Math.abs(tp.realizedReturnR! - 2.6) < 1e-8);
+    const be1 = resolve([...start, bar(300, 101.1, 101.2, 99.8, 100.4)]);
+    assert.equal(be1.result, 'rf'); assert.equal(be1.realizedReturnR, .5);
+    assert.equal(be1.zoneExitStage, 'RF');
+    const be3 = resolve([...start, three, bar(360, 103.1, 103.2, 99.8, 100.4)]);
+    assert.equal(be3.result, 'rf'); assert.ok(Math.abs(be3.realizedReturnR! - 1.4) < 1e-8);
+    assert.equal(be3.zoneExitStage, 'TP1');
+    const sl = resolve([bar(180, 100, 100.8, 98.9, 99)]);
+    assert.equal(sl.result, 'sl'); assert.equal(sl.realizedReturnR, -1);
+    const gap = resolve([...start, bar(300, 99.7, 99.8, 99.5, 99.6)]);
+    assert.equal(gap.result, 'rf'); assert.ok(Math.abs(gap.realizedReturnR! - .35) < 1e-8);
+    const exact = resolve([...start, three], 103);
+    assert.equal(exact.result, 'tp'); assert.ok(Math.abs(exact.realizedReturnR! - 2) < 1e-8);
+    const uncertain = resolve([bar(180, 100, 101.2, 99.5, 101.1)]);
+    assert.equal(uncertain.zoneOutcomeUncertain, true); assert.equal(uncertain.result, undefined);
+    assert.equal(tp.stopLoss, 100 - sign, 'initial risk reference remains frozen after protection');
+  }
 });

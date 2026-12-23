@@ -1,0 +1,79 @@
+{
+  "passed": true,
+  "views": [
+    {
+      "tf": "15m",
+      "arrows": [
+        {
+          "fill": "#16a34a",
+          "stroke": "#facc15"
+        }
+      ],
+      "zones": 1,
+      "levels": 5,
+      "details": "ENTRY 3,655.670\nSL 3,652.630\nRF 3,658.710\nTP1 3,664.790\nTP2 3,687.758\nR:R 1:10.56\nSL 30.40 PIPS\nStatus: ACTIVE\nFit drawing\nMT5 trade",
+      "row": "QML A+15m\tBUY\t3,653.389 – 3,666.740\tM1 T1 BULL\tACTIVE",
+      "headers": [
+        "ZONE",
+        "TYPE",
+        "PRICE RANGE",
+        "ENGULF",
+        "TAP / TRADE"
+      ],
+      "paired": true,
+      "completionTicks": [
+        {
+          "status": "ACTIVE",
+          "ticks": []
+        }
+      ]
+    },
+    {
+      "tf": "1m",
+      "arrows": [
+        {
+          "fill": "#16a34a",
+          "stroke": "#facc15"
+        }
+      ],
+      "zones": 1,
+      "levels": 5,
+      "details": "ENTRY 3,655.670\nSL 3,652.630\nRF 3,658.710\nTP1 3,664.790\nTP2 3,687.758\nR:R 1:10.56\nSL 30.40 PIPS\nStatus: ACTIVE\nFit drawing\nMT5 trade",
+      "row": "QML A+15m\tBUY\t3,653.389 – 3,666.740\tM1 T1 BULL\tACTIVE",
+      "headers": [
+        "ZONE",
+        "TYPE",
+        "PRICE RANGE",
+        "ENGULF",
+        "TAP / TRADE"
+      ],
+      "paired": true,
+      "completionTicks": [
+        {
+          "status": "ACTIVE",
+          "ticks": []
+        }
+      ]
+    },
+    {
+      "tf": "1h",
+      "arrows": [],
+      "zones": 0,
+      "levels": 0,
+      "entryRows": 0
+    },
+    {
+      "tf": "5m",
+      "arrows": [],
+      "zones": 0,
+      "levels": 0,
+      "entryRows": 0
+    }
+  ],
+  "replay": {
+    "arrows": 0,
+    "entryRows": 0,
+    "text": null
+  },
+  "browserErrors": []
+}

@@ -4,6 +4,7 @@ import { controlledTradeStyle, scalpingRouteEnabled, type ScalpingControls, type
 import { BOLLINGER_M5_MAX_SL_PIPS } from './bollingerM5';
 import {
   hasOppositeOpenPosition,
+  isGoldZoneTargetExitMode,
   type EngulfingVolumeStatus,
   type MarketTrend,
   type TradeLevels,
@@ -327,7 +328,7 @@ export function shouldRemoveOpenMt5JournalRecord(status: Mt5SignalStatus): boole
 
 export interface Mt5AutomationConfig extends ScalpingControls {
   /** New entries use half at 3R and the remainder at their own timeframe's opposing zone. */
-  zoneEngulfingExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE';
+  zoneEngulfingExitMode?: TradeLevels['zoneExitMode'];
   manualTradeTimeframes?: Record<string, TradeTimeframe>;
   enabled: boolean;
   tradingTimeEnabled: boolean;
@@ -1288,7 +1289,7 @@ export function applySignalOppositePositionTarget(
   positions: readonly { direction: 'BUY' | 'SELL' }[] | undefined,
 ): Mt5SignalInput {
   if (signal.tradeStyle === 'SCALP_1_1' || signal.tradeStyle === 'BOLLINGER_M5' || signal.intradayEntry
-    || signal.zoneExitMode === 'HALF_3R_ZONE') return signal;
+    || isGoldZoneTargetExitMode(signal.zoneExitMode)) return signal;
   const requestedNormalRewardRisk = signal.normalRewardRisk ?? signal.rewardRisk;
   const normalRewardRisk = Number.isFinite(requestedNormalRewardRisk)
     && requestedNormalRewardRisk > 0
@@ -1322,7 +1323,7 @@ export function tradeToMt5Signal(options: {
   const { trade } = options;
   const direction = trade.signal.direction === 'bullish' ? 'BUY' : 'SELL';
   const orderType = trade.status === 'pending'
-    || trade.zoneExitMode === 'HALF_3R_ZONE' && trade.pendingAtCreation ? 'LIMIT' : 'MARKET';
+    || isGoldZoneTargetExitMode(trade.zoneExitMode) && trade.pendingAtCreation ? 'LIMIT' : 'MARKET';
   const id = buildMt5SignalId({
     source: options.source,
     signalTimeframe: trade.signal.timeframe,
@@ -1355,7 +1356,7 @@ export function tradeToMt5Signal(options: {
     zoneRiskMultiplier: trade.zoneRiskMultiplier,
     zoneExitMode: trade.zoneExitMode,
     zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
-    expiresAt: trade.zoneExitMode === 'HALF_3R_ZONE'
+    expiresAt: isGoldZoneTargetExitMode(trade.zoneExitMode)
       ? Math.min(options.now + options.pendingExpiryMinutes * 60, nepalTradingSessionEnd(trade.calculatedAt) ?? options.now)
       : options.now + options.pendingExpiryMinutes * 60,
     confluenceZones: options.confluenceZones,

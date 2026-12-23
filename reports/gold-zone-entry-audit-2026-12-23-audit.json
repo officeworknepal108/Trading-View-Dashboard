@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "candidatesChecked": 19,
+  "scenarioRowsIndependentlyReplayed": 136,
+  "zoneRecordsChecked": 1063,
+  "validTouchEpisodesChecked": 3462,
+  "allRecordedTouchBarsChecked": 26184,
+  "internalEntriesExcluded": true,
+  "sourceAndCodeHashesVerified": true,
+  "nearestTargetEvidenceChecked": true,
+  "patternStopAndRiskChecked": true,
+  "schedulingAndGroupedTotalsReconciled": true,
+  "limitation": "Qualification uses production market-structure logic; this is not an independent reimplementation of the structure detector."
+}

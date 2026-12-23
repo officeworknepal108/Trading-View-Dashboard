@@ -1,0 +1,190 @@
+<!doctype html><html><meta charset="utf-8"><title>Gold staged exits</title><style>body{font:14px system-ui;max-width:1500px;margin:32px auto;padding:0 20px;line-height:1.5;color:#162237}h1,h2{color:#153859}.table{overflow:auto}table{border-collapse:collapse;width:100%;margin-bottom:24px}th,td{padding:9px;border:1px solid #dce4ed;text-align:right}th{background:#153859;color:white}th:first-child,td:first-child{text-align:left}tr:nth-child(even){background:#eef5fa}</style><body><h1>Gold staged-exit backtest</h1>
+<p>XAUUSD; September 23–December 22, 2026, Nepal dates. M15/M1 and H1/M5. Fixed $50 selected risk; $25 on half-risk zones. No compounding. Offline historical bid-OHLC simulation.</p>
+<h2>Exit rules</h2>
+<div class="table"><table><thead><tr><th>Stage</th><th>Action</th></tr></thead><tbody>
+<tr><td>1R</td><td>Close 50% of original volume; move remaining SL to entry.</td></tr>
+<tr><td>3R</td><td>Close another 30% of original volume: 80% cumulatively closed.</td></tr>
+<tr><td>First valid opposing same-timeframe zone</td><td>Close the last 20%.</td></tr>
+<tr><td>Target clearance</td><td>Nearest opposing zone must still offer at least 3R. A closer zone skips the setup.</td></tr>
+<tr><td>Entry confirmation</td><td>Direct T1/T2/T3, or on zones wider than 100 pips: existing MTF CHOCH → valid derived-zone midpoint retest → T1/T2/T3, without Fib entry gating.</td></tr>
+</tbody></table></div>
+<h2>Comparison</h2>
+<div class="table"><table><thead><tr><th>Run</th><th>Closed</th><th>Final TP</th><th>Full SL</th><th>Win %</th><th>Gross P/L</th><th>Closed drawdown</th></tr></thead><tbody>
+<tr><td>Previous staged exits: Internal entries enabled</td><td>20</td><td>3</td><td>6</td><td>70.00%</td><td>$525.79</td><td>$100.00</td></tr>
+<tr><td>Fresh non-Internal candidates, old exits, HL</td><td>14</td><td>2</td><td>9</td><td>35.71%</td><td>$331.52</td><td>$100.00</td></tr>
+<tr><td>Fresh non-Internal candidates, staged exits, HL</td><td>14</td><td>2</td><td>2</td><td>85.71%</td><td>$502.61</td><td>$50.00</td></tr>
+<tr><td>Fresh non-Internal candidates, staged exits, LH</td><td>14</td><td>2</td><td>2</td><td>85.71%</td><td>$502.61</td><td>$50.00</td></tr>
+</tbody></table></div>
+<p>The fresh portfolios disable all Internal entry zones but retain valid Internal targets. They reconstruct higher-timeframe context for lower-timeframe CHOCH, matching the server. Candidate eligibility and portfolio scheduling are rerun from the saved bars; these are not filtered earlier fills. The two exit methods start from the same fresh candidates and are independently scheduled.</p>
+<p>CHOCH fallback planned candidates: 0; candidates missed when the earlier raw lower-timeframe structure was used: 0.</p>
+<h2>Outcomes</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>Observed HL</td><td>14</td><td>2</td><td>2</td><td>7</td><td>3</td><td>85.71%</td><td>$502.61</td></tr>
+<tr><td>Observed LH</td><td>14</td><td>2</td><td>2</td><td>7</td><td>3</td><td>85.71%</td><td>$502.61</td></tr>
+<tr><td>Strict gaps HL</td><td>14</td><td>2</td><td>2</td><td>7</td><td>3</td><td>85.71%</td><td>$502.61</td></tr>
+<tr><td>Strict gaps LH</td><td>14</td><td>2</td><td>2</td><td>7</td><td>3</td><td>85.71%</td><td>$502.61</td></tr>
+</tbody></table></div>
+<p>Full SL before 1R normally returns −1R; 1R then entry-stop normally +0.5R; 3R then entry-stop normally +1.4R; final-zone payoff is 1.4R + 20% of the zone distance in R. Stop gaps can change those proceeds. “BE” describes the remaining SL, not zero total trade profit.</p>
+<p>HL assumes open-high-low-close; LH assumes open-low-high-close on each M1 bar. Differences are reported instead of guessing actual ticks. Strict-gap scenarios stop at the first missing interval and reserve the portfolio; they are not complete final P/L.</p>
+<h2>Zone and touch inventory</h2>
+<div class="table"><table><thead><tr><th>Metric</th><th>Count</th></tr></thead><tbody>
+<tr><td>allZoneRecords</td><td>1063</td></tr>
+<tr><td>everActiveValid</td><td>559</td></tr>
+<tr><td>nonInternalEverActiveValid</td><td>408</td></tr>
+<tr><td>nonInternalEverEntryEligible</td><td>357</td></tr>
+<tr><td>nonInternalTouched</td><td>260</td></tr>
+<tr><td>nonInternalTouchedInSession</td><td>212</td></tr>
+<tr><td>nonInternalTouchedInSessionWithH1Agreement</td><td>139</td></tr>
+<tr><td>nonInternalTouchedAtRequiredDepthInSession</td><td>205</td></tr>
+<tr><td>validTouchEpisodes</td><td>3462</td></tr>
+<tr><td>nonInternalTouchEpisodes</td><td>2463</td></tr>
+<tr><td>confirmedSignals</td><td>51</td></tr>
+<tr><td>plannedCandidates</td><td>19</td></tr>
+<tr><td>newChochCandidates</td><td>0</td></tr>
+<tr><td>previousRawLowerMisses</td><td>0</td></tr>
+</tbody></table></div>
+<p>A zone identity is counted once per timeframe. Name changes retain the same identity. Validity and taps use only structure available at that historical time. A zone record is not a trade. Touch reason counts are bar observations, not independent trades.</p>
+<h2>H1 overlap rule awaiting choice</h2>
+<p>Any active valid H1 overlap takes priority, including Internal H1 zones. Retained pending user choice.</p>
+<div class="table"><table><thead><tr><th>Nepal confirmation time</th><th>Zone</th><th>Direction</th></tr></thead><tbody>
+<tr><td>2026-10-05 12:09:00</td><td>SBR</td><td>SELL</td></tr>
+<tr><td>2026-10-12 19:58:00</td><td>SBR</td><td>SELL</td></tr>
+<tr><td>2026-10-15 20:29:00</td><td>DT</td><td>SELL</td></tr>
+</tbody></table></div>
+<p>These are confirmation-stage rejections, not approved trades. Target-space and portfolio checks under an alternative priority rule have not been simulated.</p>
+<h2>Reasons on non-Internal valid zone touches</h2>
+<div class="table"><table><thead><tr><th>Reason</th><th>Touched bars</th></tr></thead><tbody>
+<tr><td>OUTSIDE_ENTRY_SESSION</td><td>10891</td></tr>
+<tr><td>H1_STRUCTURE_DISAGREES</td><td>3110</td></tr>
+<tr><td>NO_ENGULFING_GEOMETRY</td><td>1938</td></tr>
+<tr><td>ZONE_NOT_ENTRY_ELIGIBLE</td><td>1551</td></tr>
+<tr><td>H1_OVERLAP_PRIORITY</td><td>834</td></tr>
+<tr><td>CONFIRMATION_BODY_BELOW_60_PERCENT</td><td>225</td></tr>
+<tr><td>FIRST_ZONE_ATTEMPT_ALREADY_RETIRED</td><td>179</td></tr>
+<tr><td>EXTREME_TJL2_BLOCKED</td><td>120</td></tr>
+<tr><td>REFERENCE_OR_PATTERN_RULE</td><td>79</td></tr>
+<tr><td>ENGULFING_OPPOSITE_DIRECTION</td><td>78</td></tr>
+<tr><td>CURRENT_PATTERN_PASSES_DIRECT_CHECKS</td><td>36</td></tr>
+<tr><td>PATTERN_MIDPOINT_NOT_REACHED</td><td>25</td></tr>
+<tr><td>T4_NOT_ENTRY_TYPE</td><td>23</td></tr>
+</tbody></table></div>
+<h2>Engulfing type</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>T1</td><td>10</td><td>1</td><td>2</td><td>5</td><td>2</td><td>80.00%</td><td>$270.86</td></tr>
+<tr><td>T2</td><td>2</td><td>1</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$149.25</td></tr>
+<tr><td>T3</td><td>2</td><td>0</td><td>0</td><td>1</td><td>1</td><td>100.00%</td><td>$82.50</td></tr>
+</tbody></table></div>
+<h2>Timeframe route</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>H1/M5</td><td>4</td><td>0</td><td>0</td><td>3</td><td>1</td><td>100.00%</td><td>$85.00</td></tr>
+<tr><td>M15/M1</td><td>10</td><td>2</td><td>2</td><td>4</td><td>2</td><td>80.00%</td><td>$417.61</td></tr>
+</tbody></table></div>
+<h2>Direct and CHOCH</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>DIRECT</td><td>14</td><td>2</td><td>2</td><td>7</td><td>3</td><td>85.71%</td><td>$502.61</td></tr>
+</tbody></table></div>
+<h2>Route and engulfing</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>H1/M5 T1</td><td>3</td><td>0</td><td>0</td><td>2</td><td>1</td><td>100.00%</td><td>$72.50</td></tr>
+<tr><td>H1/M5 T2</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0.00%</td><td>$0.00</td></tr>
+<tr><td>H1/M5 T3</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$12.50</td></tr>
+<tr><td>M15/M1 T1</td><td>7</td><td>1</td><td>2</td><td>3</td><td>1</td><td>71.43%</td><td>$198.36</td></tr>
+<tr><td>M15/M1 T2</td><td>2</td><td>1</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$149.25</td></tr>
+<tr><td>M15/M1 T3</td><td>1</td><td>0</td><td>0</td><td>0</td><td>1</td><td>100.00%</td><td>$70.00</td></tr>
+</tbody></table></div>
+<h2>BUY and SELL</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>BUY</td><td>6</td><td>0</td><td>0</td><td>3</td><td>3</td><td>100.00%</td><td>$212.50</td></tr>
+<tr><td>SELL</td><td>8</td><td>2</td><td>2</td><td>4</td><td>0</td><td>75.00%</td><td>$290.11</td></tr>
+</tbody></table></div>
+<h2>Market and limit</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>LIMIT</td><td>7</td><td>1</td><td>1</td><td>3</td><td>2</td><td>85.71%</td><td>$270.86</td></tr>
+<tr><td>MARKET</td><td>7</td><td>1</td><td>1</td><td>4</td><td>1</td><td>85.71%</td><td>$231.75</td></tr>
+</tbody></table></div>
+<h2>Month</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>2026-10</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$25.00</td></tr>
+<tr><td>2026-11</td><td>8</td><td>2</td><td>2</td><td>3</td><td>1</td><td>75.00%</td><td>$335.11</td></tr>
+<tr><td>2026-12</td><td>5</td><td>0</td><td>0</td><td>3</td><td>2</td><td>100.00%</td><td>$142.50</td></tr>
+</tbody></table></div>
+<h2>Zone type</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>DEMAND</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$12.50</td></tr>
+<tr><td>ISS L3</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$12.50</td></tr>
+<tr><td>QML</td><td>1</td><td>1</td><td>0</td><td>0</td><td>0</td><td>100.00%</td><td>$136.75</td></tr>
+<tr><td>QML A+</td><td>1</td><td>0</td><td>0</td><td>0</td><td>1</td><td>100.00%</td><td>$70.00</td></tr>
+<tr><td>SBR</td><td>2</td><td>0</td><td>1</td><td>1</td><td>0</td><td>50.00%</td><td>$-25.00</td></tr>
+<tr><td>SUPPLY</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0.00%</td><td>$0.00</td></tr>
+<tr><td>TJL1</td><td>4</td><td>0</td><td>0</td><td>2</td><td>2</td><td>100.00%</td><td>$130.00</td></tr>
+<tr><td>TJL2</td><td>4</td><td>1</td><td>1</td><td>2</td><td>0</td><td>75.00%</td><td>$165.86</td></tr>
+</tbody></table></div>
+<h2>Risk allocation</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>25 USD</td><td>5</td><td>0</td><td>0</td><td>4</td><td>1</td><td>100.00%</td><td>$85.00</td></tr>
+<tr><td>50 USD</td><td>9</td><td>2</td><td>2</td><td>3</td><td>2</td><td>77.78%</td><td>$417.61</td></tr>
+</tbody></table></div>
+<h2>Nepal sessions</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>11:45 AM–2:45 PM</td><td>3</td><td>0</td><td>0</td><td>2</td><td>1</td><td>100.00%</td><td>$107.50</td></tr>
+<tr><td>5:45 AM–8:15 AM</td><td>5</td><td>0</td><td>2</td><td>3</td><td>0</td><td>60.00%</td><td>$-50.00</td></tr>
+<tr><td>5:45 PM–8:45 PM</td><td>6</td><td>2</td><td>0</td><td>2</td><td>2</td><td>100.00%</td><td>$445.11</td></tr>
+</tbody></table></div>
+<h2>Target distance</h2>
+<div class="table"><table><thead><tr><th>Group</th><th>Filled</th><th>Final TP</th><th>SL</th><th>1R → BE</th><th>3R → BE</th><th>Win %</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>3R to &lt;4R</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$12.50</td></tr>
+<tr><td>4R to &lt;6R</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>100.00%</td><td>$12.50</td></tr>
+<tr><td>6R or more</td><td>12</td><td>2</td><td>2</td><td>5</td><td>3</td><td>83.33%</td><td>$477.61</td></tr>
+</tbody></table></div>
+<h2>Costs and gaps</h2>
+<div class="table"><table><thead><tr><th>Metric</th><th>Observed HL</th><th>Observed LH</th></tr></thead><tbody>
+<tr><td>Gross P/L</td><td>$502.61</td><td>$502.61</td></tr>
+<tr><td>P/L at assumed 0.20 price-unit round-trip cost</td><td>$473.93</td><td>$473.93</td></tr>
+<tr><td>P/L at assumed 0.50 price-unit round-trip cost</td><td>$430.90</td><td>$430.90</td></tr>
+<tr><td>Gap-exposed closed trades</td><td>0</td><td>0</td></tr>
+<tr><td>Gross P/L excluding gap-exposed rows</td><td>$502.61</td><td>$502.61</td></tr>
+<tr><td>Maximum losing streak</td><td>1</td><td>1</td></tr>
+</tbody></table></div>
+<p>Removing gap rows is a sensitivity subtotal, not a rescheduled portfolio. Costs are assumptions, not measured broker spread/fees. Win rate counts positive closed cash returns, including partial-plus-BE exits; it is not the final-target hit rate.</p>
+<h2>Audit</h2>
+<div class="table"><table><thead><tr><th>Check</th><th>Value</th></tr></thead><tbody>
+<tr><td>passed</td><td>true</td></tr>
+<tr><td>candidatesChecked</td><td>19</td></tr>
+<tr><td>scenarioRowsIndependentlyReplayed</td><td>136</td></tr>
+<tr><td>zoneRecordsChecked</td><td>1063</td></tr>
+<tr><td>validTouchEpisodesChecked</td><td>3462</td></tr>
+<tr><td>allRecordedTouchBarsChecked</td><td>26184</td></tr>
+<tr><td>internalEntriesExcluded</td><td>true</td></tr>
+<tr><td>sourceAndCodeHashesVerified</td><td>true</td></tr>
+<tr><td>nearestTargetEvidenceChecked</td><td>true</td></tr>
+<tr><td>patternStopAndRiskChecked</td><td>true</td></tr>
+<tr><td>schedulingAndGroupedTotalsReconciled</td><td>true</td></tr>
+<tr><td>limitation</td><td>Qualification uses production market-structure logic; this is not an independent reimplementation of the structure detector.</td></tr>
+</tbody></table></div>
+<h2>Trade ledger</h2>
+<div class="table"><table><thead><tr><th>Nepal entry</th><th>Route</th><th>Confirmation</th><th>Zone</th><th>Type</th><th>Side</th><th>Result</th><th>Gross P/L</th></tr></thead><tbody>
+<tr><td>2026-10-08 08:00:00</td><td>H1/M5</td><td>DIRECT</td><td>SUPPLY</td><td>T3</td><td>SELL</td><td>CANCELLED_SESSION</td><td>Unfilled / unresolved</td></tr>
+<tr><td>2026-10-28 19:24:00</td><td>M15/M1</td><td>DIRECT</td><td>SBR</td><td>T1</td><td>SELL</td><td>ONE_R_THEN_BE</td><td>$25.00</td></tr>
+<tr><td>2026-11-03 07:03:00</td><td>M15/M1</td><td>DIRECT</td><td>SBR</td><td>T1</td><td>SELL</td><td>SL</td><td>$-50.00</td></tr>
+<tr><td>2026-11-03 19:42:00</td><td>M15/M1</td><td>DIRECT</td><td>QML</td><td>T2</td><td>SELL</td><td>TP2</td><td>$136.75</td></tr>
+<tr><td>2026-11-04 14:27:00</td><td>M15/M1</td><td>DIRECT</td><td>TJL2</td><td>T1</td><td>SELL</td><td>ONE_R_THEN_BE</td><td>$25.00</td></tr>
+<tr><td>2026-11-11 18:32:00</td><td>M15/M1</td><td>DIRECT</td><td>ISS L3</td><td>T2</td><td>BUY</td><td>ONE_R_THEN_BE</td><td>$12.50</td></tr>
+<tr><td>2026-11-12 06:05:00</td><td>H1/M5</td><td>DIRECT</td><td>QML</td><td>T2</td><td>BUY</td><td>CANCELLED_SESSION</td><td>Unfilled / unresolved</td></tr>
+<tr><td>2026-11-23 20:16:00</td><td>M15/M1</td><td>DIRECT</td><td>TJL2</td><td>T1</td><td>SELL</td><td>TP2</td><td>$165.86</td></tr>
+<tr><td>2026-11-25 08:15:00</td><td>M15/M1</td><td>DIRECT</td><td>TJL2</td><td>T1</td><td>SELL</td><td>SL</td><td>$-50.00</td></tr>
+<tr><td>2026-11-30 06:44:00</td><td>H1/M5</td><td>DIRECT</td><td>TJL2</td><td>T1</td><td>SELL</td><td>ONE_R_THEN_BE</td><td>$25.00</td></tr>
+<tr><td>2026-11-30 12:26:00</td><td>M15/M1</td><td>DIRECT</td><td>QML A+</td><td>T1</td><td>BUY</td><td>THREE_R_THEN_BE</td><td>$70.00</td></tr>
+<tr><td>2026-12-01 07:55:00</td><td>H1/M5</td><td>DIRECT</td><td>ISS L3</td><td>T3</td><td>BUY</td><td>CANCELLED_SESSION</td><td>Unfilled / unresolved</td></tr>
+<tr><td>2026-12-03 19:57:00</td><td>M15/M1</td><td>DIRECT</td><td>TJL1</td><td>T3</td><td>BUY</td><td>THREE_R_THEN_BE</td><td>$70.00</td></tr>
+<tr><td>2026-12-07 20:17:00</td><td>H1/M5</td><td>DIRECT</td><td>TJL1</td><td>T1</td><td>BUY</td><td>THREE_R_THEN_BE</td><td>$35.00</td></tr>
+<tr><td>2026-12-10 06:15:00</td><td>H1/M5</td><td>DIRECT</td><td>TJL1</td><td>T1</td><td>BUY</td><td>ONE_R_THEN_BE</td><td>$12.50</td></tr>
+<tr><td>2026-12-10 07:19:00</td><td>H1/M5</td><td>DIRECT</td><td>DEMAND</td><td>T3</td><td>BUY</td><td>ONE_R_THEN_BE</td><td>$12.50</td></tr>
+<tr><td>2026-12-11 11:54:00</td><td>M15/M1</td><td>DIRECT</td><td>TJL1</td><td>T1</td><td>SELL</td><td>ONE_R_THEN_BE</td><td>$12.50</td></tr>
+</tbody></table></div>
+<h2>Limits</h2>
+<p>- Previously inspected historical sample, not untouched forward validation. No parameter optimization was performed.</p>
+<p>- Actual tick ordering, spread, commissions, slippage and broker lot steps are not reconstructed. Simulated fractional positions may not support exact live 50/30/20 lot splits; the bridge rejects unsupported splits.</p>
+<p>- Missing bars are never reconstructed. Observed scenarios carry through gaps at the next observed quote; strict scenarios reserve unresolved trades.</p>
+<p>- Native 1500-bar structure uses completed bars only. Historical broker DST is unverified. Production structure qualification is reused; the payoff/scheduling audit is independent, not a second structure detector.</p>
+<p>- Historical live-only news, daily-loss, freshness, spread, volatility and repeat-area guards are not reconstructed.</p>
+<p>- Unresolved trades and cancelled unfilled orders are excluded from closed P/L. The workbook includes all scenarios, exclusions and the method.</p></body></html>

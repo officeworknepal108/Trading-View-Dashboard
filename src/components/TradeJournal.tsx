@@ -260,6 +260,11 @@ export function tradeResultR(trade: JournalTradeRecord): number | undefined {
   const share = trade.pullbackFallback === 'SECOND_ONLY' ? 1
     : trade.tradeStyle === 'SCALP_1_1' ? trade.scalpEntry?.riskShare ?? 1 : trade.intradayEntry?.riskShare ?? 1;
   if (Number.isFinite(trade.realizedReturnR)) return trade.realizedReturnR! * share;
+  if (trade.zoneExitMode === 'STAGED_1R_3R_ZONE') {
+    if (trade.result === 'tp') return 1.4 + .2 * trade.rewardRisk;
+    if (trade.result === 'sl' && !trade.partialClosedAt) return -1;
+    return undefined; // Partial execution and gap returns require actual broker proceeds.
+  }
   if (trade.zoneExitMode === 'HALF_3R_ZONE') {
     if (trade.result === 'tp') return (3 + trade.rewardRisk) / 2;
     if (trade.result === 'sl') return trade.partialClosedAt ? 1 : -1;

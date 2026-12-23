@@ -8,6 +8,7 @@ import {
 } from './marketStructure';
 import {
   TRADE_PIP_SIZE,
+  isGoldZoneTargetExitMode,
   getDirectTradeRule,
   getMtfTradeRule,
   isZoneEngulfingFibQualified,
@@ -146,7 +147,7 @@ export function isGoldTradeRecordRoute(record: {
         : record.rewardRisk === 1);
   }
   if (record.tradeStyle === 'SCALPING') {
-    return (record.zoneExitMode === 'HALF_3R_ZONE'
+    return (isGoldZoneTargetExitMode(record.zoneExitMode)
       ? Number.isFinite(record.rewardRisk) && record.rewardRisk >= 3 - 1e-8 : record.rewardRisk === 3) && (
       (record.source === 'MTF' && record.signalTimeframe === 'M1'
         && (!requireLtfFib || record.fibSource === 'MTF FIB')
@@ -169,6 +170,11 @@ export function isGoldTradeRecordRoute(record: {
       || isGoldIntradayCandleRoute(record.zoneTimeframe, record.signalTimeframe));
 }
 
+/** Entry policy only. Internal opposing zones remain eligible for targets. */
+export function isGoldScalpingEntryZoneAllowed(zone: { name: string; category?: string }): boolean {
+  return zone.category !== 'internal' && !/^internal(?:\s|$)/i.test(zone.name.trim());
+}
+
 export function findGoldScalpingCandleSignal(
   zone: StructureZone,
   zoneTimeframe: TradeTimeframe,
@@ -176,8 +182,8 @@ export function findGoldScalpingCandleSignal(
   h1Candles?: readonly StructureCandle[] | ((at: number) => ReturnType<typeof goldScalpingH1TrendAt>),
   peerZones: readonly StructureZone[] = [zone],
 ): EngulfingTradeSignal | undefined {
-  if (!isZoneEligibleForEngulfingEntry(zone)) return undefined;
-  // Compare structural TJL2 zones from the same timeframe; internal zones qualify independently.
+  if (!isGoldScalpingEntryZoneAllowed(zone) || !isZoneEligibleForEngulfingEntry(zone)) return undefined;
+  // Compare structural TJL2 zones from the same timeframe.
   if (selectExtremeAPlusTjl2Zones(peerZones, TRADE_PIP_SIZE).blockedZoneIds.has(zone.id)) return undefined;
   return findGoldScalpingReversalSignal(zone, zoneTimeframe, candles, h1Candles);
 }
@@ -296,6 +302,8 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
   candles: StructureCandle[], signal: EngulfingTradeSignal,
   exitMode?: TradeLevels['zoneExitMode'],
   context?: { opposingZones: readonly StructureZone[]; h1Zones: readonly StructureZone[] }): TradeLevels | undefined {
+  if (!isGoldScalpingEntryZoneAllowed(zone)
+    || signal.choch && !isGoldScalpingEntryZoneAllowed({ name: signal.choch.zoneName })) return;
   const rule = goldScalpingTradeRule(zoneTimeframe, signal.timeframe as 'M1' | 'M5');
   const seconds = signal.timeframe === 'M1' ? 60 : 300;
   const next = candles.find(c => c.time === signal.time + seconds);
@@ -314,7 +322,7 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
   const risk = sign * (price - stop);
   let target = price + sign * 3 * risk;
   let zoneTarget: TradeLevels['zoneTarget'];
-  if (exitMode === 'HALF_3R_ZONE') {
+  if (isGoldZoneTargetExitMode(exitMode)) {
     if (!context || goldScalpingHigherZoneOverlap(zone, zoneTimeframe, context.h1Zones, next.time)) return;
     zoneTarget = goldScalpingOpposingTarget(zone, zoneTimeframe, context.opposingZones, price, next.time);
     if (!zoneTarget || sign * (zoneTarget.price - price) + 1e-8 < 3 * risk) return;
@@ -323,25 +331,28 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
   const trade: TradeLevels = { entry: price, stopLoss: stop, takeProfit: target,
     riskFree: price + sign * (exitMode === 'HALF_3R_ZONE' ? 3 : 1) * risk,
     riskPips: Math.round(risk / TRADE_PIP_SIZE * 100) / 100, rewardRisk: sign * (target - price) / risk,
-    riskFreeEnabled: false, pendingAtCreation: !immediate, status: immediate ? 'active' : 'pending',
+    riskFreeEnabled: exitMode === 'STAGED_1R_3R_ZONE', pendingAtCreation: !immediate, status: immediate ? 'active' : 'pending',
     filledAt: immediate ? next.time : undefined, calculatedAt: next.time, signal,
     zoneRiskMultiplier: goldScalpingRiskAllocation(zone, next.time), zoneExitMode: exitMode, zoneTarget,
-    zoneEntry: { id: zone.id, name: zone.name, timeframe: zoneTimeframe, bottom: zone.bottom, top: zone.top, startTime: zone.startTime, knownAt: next.time } };
+    zoneEntry: { id: zone.id, name: zone.name, timeframe: zoneTimeframe, bottom: zone.bottom, top: zone.top, startTime: zone.startTime, knownAt: next.time, choch: signal.choch } };
   return exitMode ? resolveGoldScalpingTrade(trade, candles) : trade;
 }
 
-/** Pending fills and both exits are evaluated in path order; the SL never moves. */
+/** Versioned exits retain historical management; staged entries protect at 1R. */
 function resolveGoldZoneTargetTrade(trade: TradeLevels, candles: readonly StructureCandle[]): TradeLevels {
   const sign = trade.signal.direction === 'bullish' ? 1 : -1;
   const risk = sign * (trade.entry - trade.stopLoss);
   if (!(risk > 0)) return trade;
   const seconds = trade.signal.timeframe === 'M1' ? 60 : 300;
   const firstTarget = trade.entry + sign * 3 * risk;
+  const staged = trade.zoneExitMode === 'STAGED_1R_3R_ZONE';
+  const oneR = trade.entry + sign * risk;
   const bars = candles.filter(b => b.time >= trade.calculatedAt);
   const run = (path: 'HL' | 'LH') => {
     let filled = !trade.pendingAtCreation, filledAt = filled ? trade.calculatedAt : undefined;
-    let partial = false, net = 0, remaining = 1, end: number | undefined, cancelled = false;
+    let partial = false, atThreeR = false, net = 0, remaining = 1, end: number | undefined, cancelled = false;
     let result: TradeLevels['result'];
+    let stageAt: number | undefined;
     const close = (p: number, fraction: number) => { net += fraction * sign * (p - trade.entry) / risk; remaining -= fraction; };
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
@@ -355,10 +366,13 @@ function resolveGoldZoneTargetTrade(trade: TradeLevels, candles: readonly Struct
           if (sign * (p - trade.entry) > 1e-9) return;
           filled = true; filledAt = b.time;
         }
-        if (sign * (p - trade.stopLoss) <= 1e-9) {
-          close(opening ? p : trade.stopLoss, remaining); result = 'sl'; end = b.time; return;
+        const stop = staged && partial ? trade.entry : trade.stopLoss;
+        if (sign * (p - stop) <= 1e-9) {
+          close(opening ? p : stop, remaining); result = staged && partial ? 'rf' : 'sl'; end = b.time; return;
         }
-        if (!partial && sign * (trade.takeProfit - firstTarget) > 1e-8
+        if (staged && !partial && sign * (p - oneR) >= -1e-9) { close(oneR, .5); partial = true; stageAt = opening ? b.time : b.time + seconds; }
+        if (staged && !atThreeR && sign * (p - firstTarget) >= -1e-9) { close(firstTarget, .3); atThreeR = true; stageAt = opening ? b.time : b.time + seconds; }
+        if (!staged && !partial && sign * (trade.takeProfit - firstTarget) > 1e-8
           && sign * (p - firstTarget) >= -1e-9) { close(firstTarget, .5); partial = true; }
         if (sign * (p - trade.takeProfit) >= -1e-9) {
           close(trade.takeProfit, remaining); result = 'tp'; end = b.time; return;
@@ -369,28 +383,30 @@ function resolveGoldZoneTargetTrade(trade: TradeLevels, candles: readonly Struct
       const points = path === 'HL' ? [b.open, b.high, b.low, b.close] : [b.open, b.low, b.high, b.close];
       for (let j = 1; j < points.length && !cancelled && !result; j++) {
         const a = points[j - 1], z = points[j];
-        const levels = [trade.entry, trade.stopLoss, firstTarget, trade.takeProfit]
+        const levels = [trade.entry, trade.stopLoss, ...(staged ? [oneR] : []), firstTarget, trade.takeProfit]
           .filter(p => p >= Math.min(a, z) && p <= Math.max(a, z)).sort((x, y) => z >= a ? x - y : y - x);
         for (const p of [...levels, z]) { visit(p); if (cancelled || result) break; }
       }
       if (cancelled || result) break;
     }
-    return { filled, filledAt, partial, net, remaining, result, end, cancelled };
+    return { filled, filledAt, partial, atThreeR, stageAt, net, remaining, result, end, cancelled };
   };
   const hl = run('HL'), lh = run('LH');
   const uncertain = hl.filledAt !== lh.filledAt || hl.result !== lh.result || hl.end !== lh.end
-    || hl.cancelled !== lh.cancelled || hl.partial !== lh.partial || Math.abs(hl.net - lh.net) > 1e-8;
+    || hl.cancelled !== lh.cancelled || hl.partial !== lh.partial || hl.atThreeR !== lh.atThreeR || Math.abs(hl.net - lh.net) > 1e-8;
   const result = uncertain ? undefined : hl.result;
   return { ...trade, result, filledAt: uncertain ? undefined : hl.filledAt,
     resolvedAt: !uncertain ? hl.end : undefined, zoneOutcomeUncertain: uncertain,
     status: uncertain ? 'pending' : hl.cancelled ? 'closed' : result === 'tp' ? 'tp-hit'
-      : result === 'sl' ? 'sl-hit' : hl.filled ? 'active' : 'pending',
-    riskFreeEnabled: false, realizedReturnR: result ? hl.net : undefined };
+      : result === 'sl' ? 'sl-hit' : result === 'rf' ? 'risk-free' : hl.filled ? 'active' : 'pending',
+    riskFreeEnabled: staged, realizedReturnR: result ? hl.net : undefined,
+    zoneExitStage: !uncertain && staged && hl.partial ? hl.atThreeR ? 'TP1' : 'RF' : undefined,
+    zoneExitStageAt: !uncertain && hl.stageAt === lh.stageAt ? hl.stageAt : undefined };
 }
 
 /** Compare both OHLC paths; unknown ordering or missing bars never becomes a chart win. */
 export function resolveGoldScalpingTrade(trade: TradeLevels, candles: readonly StructureCandle[]): TradeLevels {
-  if (trade.zoneExitMode === 'HALF_3R_ZONE') return resolveGoldZoneTargetTrade(trade, candles);
+  if (isGoldZoneTargetExitMode(trade.zoneExitMode)) return resolveGoldZoneTargetTrade(trade, candles);
   if (!trade.zoneExitMode || trade.filledAt === undefined) return trade;
   const sign = trade.signal.direction === 'bullish' ? 1 : -1;
   const risk = sign * (trade.entry - trade.stopLoss);
@@ -469,6 +485,7 @@ export function savedGoldScalpMatchesReversal(
     zoneTimeframe: TradeTimeframe;
     signalAt?: number;
     engulfingType: string;
+    zoneEntry?: TradeLevels['zoneEntry'];
   },
   sourceZones: readonly StructureZone[] | undefined,
   signalCandles: readonly StructureCandle[] | undefined,
@@ -482,6 +499,17 @@ export function savedGoldScalpMatchesReversal(
   const zoneId = record.id.slice(prefix.length, signalPosition);
   const zone = sourceZones.find((candidate) => candidate.id === zoneId);
   if (!zone) return false;
+  const proof = record.zoneEntry?.choch;
+  if (proof) {
+    const timeframe = goldScalpingCandleTimeframe(record.zoneTimeframe, goldScalpingZoneWidthPips(zone));
+    if (!timeframe || proof.time >= record.signalAt) return false;
+    const signal = findGoldScalpingReversalSignal({ ...zone, id: proof.zoneId,
+      bottom: proof.bottom, top: proof.top, startTime: proof.time,
+      activeFromTime: proof.time + (timeframe === 'M1' ? 60 : 300), confirmationTime: undefined,
+      invalidatedAt: undefined }, record.zoneTimeframe,
+    signalCandles.filter(c => c.time <= record.signalAt!));
+    return signal?.time === record.signalAt && signal.type === record.engulfingType;
+  }
   const signal = findGoldScalpingReversalSignal(
     zone.invalidatedAt !== undefined && zone.invalidatedAt > record.signalAt
       ? { ...zone, active: true, status: 'valid' } : zone, record.zoneTimeframe,

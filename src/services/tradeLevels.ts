@@ -10,6 +10,9 @@ export type TradeStatus = 'pending' | 'active' | 'risk-free' | 'tp-hit' | 'sl-hi
 export type TradeResult = 'sl' | 'rf' | 'tp' | 'closed';
 
 export interface TradeExitMetadata {
+  /** Confirmed staged-exit checkpoint; display evidence, not an execution instruction. */
+  zoneExitStage?: 'RF' | 'TP1';
+  zoneExitStageAt?: number;
   exitReason?: 'TP' | 'SL' | 'FIB_TOUCH' | 'FIB_ENGULFING' | 'MANUAL' | 'OTHER';
   exitOutcome?: 'profit' | 'loss' | 'breakeven';
   brokerExitReason?: number;
@@ -43,6 +46,9 @@ export function tradeExitLabel(trade: TradeExitMetadata & { result?: string; sta
 export function sanitizeTradeExitMetadata(value: unknown): TradeExitMetadata {
   if (!value || typeof value !== 'object') return {};
   const v = value as Record<string, unknown>, result: TradeExitMetadata = {};
+  if (v.zoneExitStage === 'RF' || v.zoneExitStage === 'TP1') result.zoneExitStage = v.zoneExitStage;
+  if (typeof v.zoneExitStageAt === 'number' && Number.isFinite(v.zoneExitStageAt) && v.zoneExitStageAt > 0)
+    result.zoneExitStageAt = v.zoneExitStageAt;
   if (['TP', 'SL', 'FIB_TOUCH', 'FIB_ENGULFING', 'MANUAL', 'OTHER'].includes(String(v.exitReason)))
     result.exitReason = v.exitReason as TradeExitMetadata['exitReason'];
   if (['profit', 'loss', 'breakeven'].includes(String(v.exitOutcome)))
@@ -94,6 +100,8 @@ export interface EngulfingTradeSignal {
   time: number;
   candleCount: number;
   timeframe: TradeTimeframe;
+  /** Frozen evidence for a zone entry confirmed through the existing MTF structure. */
+  choch?: { time: number; zoneId: string; zoneName: string; bottom: number; top: number };
 }
 
 export type MarketTrend = 'bullish' | 'bearish' | 'neutral';
@@ -124,8 +132,8 @@ export interface OpenPositionDirection {
 export interface TradeLevels extends TradeExitMetadata {
   /** Selected-risk allocation for the Gold M15/M1 and H1/M5 engulfing routes. */
   zoneRiskMultiplier?: 1 | 0.5;
-  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE';
-  zoneEntry?: { id: string; name: string; timeframe: TradeTimeframe; bottom: number; top: number; startTime: number; knownAt: number };
+  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE' | 'STAGED_1R_3R_ZONE';
+  zoneEntry?: { id: string; name: string; timeframe: TradeTimeframe; bottom: number; top: number; startTime: number; knownAt: number; choch?: EngulfingTradeSignal['choch'] };
   zoneTarget?: { id: string; timeframe: TradeTimeframe; bottom: number; top: number; price: number; knownAt: number };
   zoneOutcomeUncertain?: boolean;
   /** Display-only reference; Intraday executes its two derived limits. */
@@ -147,6 +155,10 @@ export interface TradeLevels extends TradeExitMetadata {
 }
 
 export const TRADE_PIP_SIZE = 0.1;
+
+export function isGoldZoneTargetExitMode(mode: unknown): boolean {
+  return mode === 'HALF_3R_ZONE' || mode === 'STAGED_1R_3R_ZONE';
+}
 
 export interface TradeableFibZoneMeasurement {
   pips: number;

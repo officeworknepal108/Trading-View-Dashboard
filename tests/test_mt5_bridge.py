@@ -24,6 +24,46 @@ class BridgeTestCase(unittest.TestCase):
 
 
 class StrategyRiskTests(BridgeTestCase):
+    def test_staged_zone_closes_original_50_then_30_and_protects_remainder(self):
+        for sell in (False, True):
+            position = SimpleNamespace(price_open=100, sl=101 if sell else 99, tp=94 if sell else 106,
+                                       symbol='XAUUSD', ticket=7, volume=.1,
+                                       type=bridge.mt5.POSITION_TYPE_SELL if sell else bridge.mt5.POSITION_TYPE_BUY)
+            record = {'zoneExitMode': 'STAGED_1R_3R_ZONE', 'stopLoss': position.sl,
+                      'takeProfit': position.tp, 'volume': .1, 'brokerPosition': 7}
+            tick = SimpleNamespace(bid=99 if sell else 101, ask=99 if sell else 101)
+            def close(pos, rec, fraction=.5):
+                amount = round(.1 * fraction, 8)
+                pos.volume = round(pos.volume - amount, 8)
+                return {'initialVolume': .1, 'partialClosedVolume': amount, 'remainingVolume': pos.volume,
+                        'partialClosePrice': tick.ask if sell else tick.bid,
+                        'partialCloseTicket': 1, 'partialClosedAt': 123}
+            with patch.object(bridge.mt5, 'symbol_info', return_value=SimpleNamespace(volume_step=.01, volume_min=.01)), \
+                 patch.object(bridge.mt5, 'symbol_info_tick', return_value=tick), \
+                 patch.object(bridge, 'find_position', return_value=position), \
+                 patch.object(bridge, 'close_half_position', side_effect=close) as partial, \
+                 patch.object(bridge, 'move_zone_stop_to_entry') as move, \
+                 patch.object(bridge, 'update_status'):
+                bridge.manage_zone_target_partial(position, record, 'staged')
+                self.assertAlmostEqual(position.volume, .05)
+                self.assertAlmostEqual(partial.call_args.kwargs['fraction'], .5)
+                move.assert_called()
+                tick.bid = tick.ask = 97 if sell else 103
+                bridge.manage_zone_target_partial(position, record, 'staged')
+                self.assertAlmostEqual(partial.call_args.kwargs['fraction'], .3)
+                self.assertAlmostEqual(position.volume, .02)
+                self.assertAlmostEqual(record['partialClosedVolume'], .08)
+                self.assertAlmostEqual(record['partialClosePrice'], 98.25 if sell else 101.75)
+                bridge.manage_zone_target_partial(position, record, 'staged')
+                self.assertEqual(partial.call_count, 2, 'repeated cycles cannot close another stage')
+
+    def test_staged_zone_requires_exact_broker_lot_splits(self):
+        info = SimpleNamespace(volume_step=.01, volume_min=.01)
+        for share, expected in [(.5, .05), (.3, .03), (.2, .02)]:
+            self.assertAlmostEqual(bridge.exact_zone_partial_volume(.1, .1, info, share), expected)
+        with self.assertRaisesRegex(RuntimeError, 'exact'):
+            bridge.exact_zone_partial_volume(.02, .02, info, .3)
+
     def test_gold_zone_allocation_halves_selected_risk_once_on_both_routes(self):
         for zone_tf, entry_tf in [('M15', 'M1'), ('H1', 'M5')]:
             signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING',
@@ -50,7 +90,11 @@ class StrategyRiskTests(BridgeTestCase):
         with patch.object(bridge, 'is_nepal_trading_time', return_value=True):
             bridge.validate_zone_engulfing(signal, {'zoneEngulfingExitMode': 'FULL_3R'})
             for changes in [{'zoneRiskMultiplier': .5}, {'stopLoss': 99.5}, {'takeProfit': 110},
-                            {'engulfingType': 'T4'}, {'calculatedAt': epoch + 240}]:
+                            {'engulfingType': 'T4'}, {'calculatedAt': epoch + 240},
+                            {'zoneName': 'Internal QML'},
+                            {'zoneEntry': {'name': 'Internal TJL1'}},
+                            {'zoneEntry': {'name': 'QML', 'category': 'internal'}},
+                            {'zoneEntry': {'name': 'TJL2', 'choch': {'zoneName': 'Internal QML'}}}]:
                 with self.assertRaises(RuntimeError):
                     bridge.validate_zone_engulfing({**signal, **changes}, {'zoneEngulfingExitMode': 'FULL_3R'})
             with self.assertRaises(RuntimeError):

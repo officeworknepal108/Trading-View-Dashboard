@@ -1,0 +1,58 @@
+{
+  "passed": true,
+  "views": [
+    {
+      "tf": "15m",
+      "arrows": [
+        {
+          "fill": "#16a34a",
+          "stroke": "#facc15"
+        }
+      ],
+      "zones": 2,
+      "levels": 10,
+      "details": "ZONE ENTRIES | LIVE / HISTORY\nSetup / engulfing\tEntry\tInitial SL\tFirst partial\t3R partial\tFinal zone\tState\n\nBUY | T1 engulfing\nM15 QML A+ → M1 entry\nZone 3,653.389 - 3,666.740\nMT5 trade\nFit drawing\t3,655.670\t3,652.630\t3,664.790 | 50% at 1R / BE\t3,664.790\t3,687.758\tACTIVE\n\nSELL | T1 engulfing\nM15 TJL2 → M1 entry\nZone 3,566.513 - 3,568.980\nBacktest simulation\nFit drawing\t3,565.780\t3,570.780\t3,560.780 | 50% at 1R / BE\t3,550.780\t3,523.386\tSL HIT\nSame frozen levels on M15 and M1. Staged exits: 50% at 1R and SL to entry; another 30% at 3R; final 20% at the opposing zone. Initial SL is displayed. Yellow-bordered green arrows mark filled entries."
+    },
+    {
+      "tf": "1m",
+      "arrows": [
+        {
+          "fill": "#16a34a",
+          "stroke": "#facc15"
+        }
+      ],
+      "zones": 1,
+      "levels": 5,
+      "details": "ZONE ENTRIES | LIVE / HISTORY\nSetup / engulfing\tEntry\tInitial SL\tFirst partial\t3R partial\tFinal zone\tState\n\nBUY | T1 engulfing\nM15 QML A+ → M1 entry\nZone 3,653.389 - 3,666.740\nMT5 trade\nFit drawing\t3,655.670\t3,652.630\t3,664.790 | 50% at 1R / BE\t3,664.790\t3,687.758\tACTIVE\nSame frozen levels on M15 and M1. Staged exits: 50% at 1R and SL to entry; another 30% at 3R; final 20% at the opposing zone. Initial SL is displayed. Yellow-bordered green arrows mark filled entries."
+    },
+    {
+      "tf": "1h",
+      "arrows": [
+        {
+          "fill": "#16a34a",
+          "stroke": "#facc15"
+        }
+      ],
+      "zones": 2,
+      "levels": 10,
+      "details": "ZONE ENTRIES | LIVE / HISTORY\nSetup / engulfing\tEntry\tInitial SL\tFirst partial\t3R partial\tFinal zone\tState\n\nSELL | T1 engulfing\nH1 Internal DT → M5 entry\nZone 3,667.886 - 3,689.710\nBacktest simulation\nFit drawing\t3,692.780\t3,697.780\t3,687.780 | 50% at 1R / BE\t3,677.780\t3,627.506\tBREAKEVEN EXIT\n\nSELL | T1 engulfing\nH1 Internal SBR → M5 entry\nZone 3,600.360 - 3,614.241\nBacktest simulation\nFit drawing\t3,614.970\t3,619.970\t3,609.970 | 50% at 1R / BE\t3,599.970\t3,562.694\tSL HIT\nSame frozen levels on H1 and M5. Staged exits: 50% at 1R and SL to entry; another 30% at 3R; final 20% at the opposing zone. Initial SL is displayed. Yellow-bordered green arrows mark filled entries."
+    },
+    {
+      "tf": "5m",
+      "arrows": [
+        {
+          "fill": "#16a34a",
+          "stroke": "#facc15"
+        }
+      ],
+      "zones": 2,
+      "levels": 10,
+      "details": "ZONE ENTRIES | LIVE / HISTORY\nSetup / engulfing\tEntry\tInitial SL\tFirst partial\t3R partial\tFinal zone\tState\n\nSELL | T1 engulfing\nH1 Internal DT → M5 entry\nZone 3,667.886 - 3,689.710\nBacktest simulation\nFit drawing\t3,692.780\t3,697.780\t3,687.780 | 50% at 1R / BE\t3,677.780\t3,627.506\tBREAKEVEN EXIT\n\nSELL | T1 engulfing\nH1 Internal SBR → M5 entry\nZone 3,600.360 - 3,614.241\nBacktest simulation\nFit drawing\t3,614.970\t3,619.970\t3,609.970 | 50% at 1R / BE\t3,599.970\t3,562.694\tSL HIT\nSame frozen levels on H1 and M5. Staged exits: 50% at 1R and SL to entry; another 30% at 3R; final 20% at the opposing zone. Initial SL is displayed. Yellow-bordered green arrows mark filled entries."
+    }
+  ],
+  "replay": {
+    "arrows": 1,
+    "text": "ZONE ENTRIES | REPLAY\nSetup / engulfing\tEntry\tInitial SL\tFirst partial\t3R partial\tFinal zone\tState\n\nSELL | T1 engulfing\nM15 TJL2 → M1 entry\nZone 3,566.513 - 3,568.980\nBacktest simulation\nFit drawing\t3,565.780\t3,570.780\t3,560.780 | 50% at 1R / BE\t3,550.780\t3,523.386\tSL HIT\nSame frozen levels on M15 and M1. Staged exits: 50% at 1R and SL to entry; another 30% at 3R; final 20% at the opposing zone. Initial SL is displayed. Yellow-bordered green arrows mark filled entries."
+  },
+  "browserErrors": []
+}

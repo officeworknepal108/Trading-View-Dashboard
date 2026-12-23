@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "candidatesChecked": 30,
+  "scenarioRowsIndependentlyReplayed": 112,
+  "sourceAndCodeHashesVerified": true,
+  "nearestTargetEvidenceChecked": true,
+  "patternStopAndRiskChecked": true,
+  "schedulingAndGroupedTotalsReconciled": true,
+  "limitation": "Qualification uses production market-structure logic; this is not an independent reimplementation of the structure detector."
+}

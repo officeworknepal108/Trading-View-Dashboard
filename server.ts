@@ -1,3 +1,4 @@
+import { isGoldZoneTargetExitMode } from './src/services/tradeLevels';
 import { buildBollingerM5Signals } from './src/services/bollingerM5';
 import { scalpingExecutionSnapshots } from './src/services/scalpingHistory';
 import { sanitizeTradeExitMetadata } from './src/services/tradeLevels';
@@ -99,10 +100,10 @@ import { buildDayFibs, selectDayFibForTime, nepalDayStartUtc } from './src/servi
 import { applyPostChochH1SwingFibConfluence, applySwingFibConfluence } from './src/services/swingFibConfluence';
 import { applyDayFibConfluence } from './src/services/dayFibConfluence';
 import { applyOneMinuteGenesisQml, executionZoneName } from './src/services/oneMinuteGenesis';
-import { buildGoldIntradayMtfRows, buildGoldScalpingMtfRows, type MtfGranularity, type MtfTimeframeData } from './src/services/mtf';
+import { buildGoldIntradayMtfRows, buildGoldScalpingMtfRows, findGoldZoneEntrySignal, type MtfGranularity, type MtfTimeframeData } from './src/services/mtf';
 import {
-  findGoldScalpingCandleSignal,
   goldScalpingCandleTimeframe,
+  isGoldScalpingEntryZoneAllowed,
   goldScalpingChochTradeRule,
   goldScalpingTradeRule,
   goldScalpingEntryLevels,
@@ -146,7 +147,7 @@ const MT5_TERMINAL_STATUSES = new Set<Mt5SignalStatus>([
 ]);
 
 const DEFAULT_MT5_CONFIG: Mt5AutomationConfig = {
-  zoneEngulfingExitMode: 'HALF_3R_ZONE',
+  zoneEngulfingExitMode: 'STAGED_1R_3R_ZONE',
   enabled: false,
   tradingTimeEnabled: false,
   telegramMessagesEnabled: true,
@@ -477,7 +478,7 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
     return {
       ...DEFAULT_MT5_CONFIG,
       ...parsed,
-      zoneEngulfingExitMode: 'HALF_3R_ZONE',
+      zoneEngulfingExitMode: 'STAGED_1R_3R_ZONE',
       telegramMessagesEnabled: parsed?.telegramMessagesEnabled !== false,
       scalpingEnabled: parsed?.scalpingEnabled !== false,
       scalpingEngulfingTimeframes: normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes),
@@ -642,7 +643,7 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
   };
   return {
     ...current,
-    zoneEngulfingExitMode: 'HALF_3R_ZONE',
+    zoneEngulfingExitMode: 'STAGED_1R_3R_ZONE',
     enabled: candidate?.enabled === undefined ? current.enabled : candidate.enabled === true,
     tradingTimeEnabled: candidate?.tradingTimeEnabled === undefined
       ? current.tradingTimeEnabled : candidate.tradingTimeEnabled === true,
@@ -709,6 +710,11 @@ async function enqueueMt5Signal(
     || candidate.zoneExitMode !== config.zoneEngulfingExitMode)) {
     throw new Error('Choose the Gold zone engulfing exit rule before enabling entries.');
   }
+  if (candidate.zoneRiskMultiplier !== undefined && (
+    !isGoldScalpingEntryZoneAllowed({ name: candidate.zoneName })
+    || candidate.zoneEntry && !isGoldScalpingEntryZoneAllowed(candidate.zoneEntry)
+    || candidate.zoneEntry?.choch && !isGoldScalpingEntryZoneAllowed({ name: candidate.zoneEntry.choch.zoneName })
+  )) throw new Error('Internal zones are disabled for Gold zone entries, including CHOCH retests.');
   if (candidate.intradayEntry && !scannerQualified) {
     throw new Error('Intraday pullback signals must be qualified by the server strategy scanner.');
   }
@@ -1290,8 +1296,8 @@ async function scanMt5AutomationSignals(): Promise<number> {
         zoneTimeframe, goldScalpingZoneWidthPips(zone),
       );
       if (scalpTimeframe && config.scalpingEnabled && config.zoneEngulfingExitMode) {
-        const scalpSignal = findGoldScalpingCandleSignal(
-          zone, zoneTimeframe, candles[scalpTimeframe], zoneH1TrendAt, zones,
+        const scalpSignal = findGoldZoneEntrySignal(
+          zone, zoneTimeframe, candles[scalpTimeframe], structures[scalpTimeframe]?.zones ?? [], zoneH1TrendAt, zones,
         );
         const scalpRule = goldScalpingTradeRule(zoneTimeframe, scalpTimeframe);
         if (scalpSignal && scalpRule && !isGoldZoneEntryBlocked(
@@ -1313,7 +1319,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
             const volumeContext = journalVolumeContext(candles[scalpTimeframe], scalpSignal);
             scalpCandidate.journalContext = {
               biasAtEntry: { ...journalBiasAt(candles, scalpClose), H1: goldScalpingH1TrendAt(candles.H1, scalpClose) },
-              autoReason: `Gold zone engulfing ${zoneTimeframe}/${scalpTimeframe}: H1 structure agreement, H1 overlap priority, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, maximum 50-pip risk, half at 3R / remainder at opposing zone, original SL retained, one trade per zone.`,
+              autoReason: `Gold zone ${scalpSignal.choch ? `MTF CHOCH / ${scalpSignal.choch.zoneName} retest / engulfing (no Fib required)` : 'engulfing'} ${zoneTimeframe}/${scalpTimeframe}: H1 structure agreement, H1 overlap priority, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, maximum 50-pip risk, 50% at 1R / SL to entry, another 30% of original at 3R / final 20% at opposing zone, one trade per zone.`,
               fibSource: goldScalpingHasFibConfluence(zone, scalpClose) ? 'ZONE FIB' : undefined,
               fibBand: zone.fibBand,
               fibLevels: journalFibLevels(zone.fibSourcePrice, zone.fibZeroPrice),
@@ -1425,7 +1431,10 @@ async function scanMt5AutomationSignals(): Promise<number> {
   ])) as typeof mtfData;
   const mtfRows = new Map(buildGoldIntradayMtfRows(intradayMtfData, config.mtfLtfFibRequired)
     .map((row) => [row.id, row]));
-  for (const row of buildGoldScalpingMtfRows(mtfData, config.mtfLtfFibRequired)) mtfRows.set(row.id, row);
+  // Current zone entries, including CHOCH, share the single candidate path above.
+  if (!isGoldZoneTargetExitMode(config.zoneEngulfingExitMode)) {
+    for (const row of buildGoldScalpingMtfRows(mtfData, config.mtfLtfFibRequired)) mtfRows.set(row.id, row);
+  }
   for (const row of mtfRows.values()) {
     if (!row.engulfingType || row.engulfingTime === undefined) continue;
     const higherZone = (row.goldScalping ? mtfData : intradayMtfData)[row.higherTimeframe]?.structure.zones.find((zone) => (
