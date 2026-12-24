@@ -1,9 +1,101 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildGoldZoneTradeDisplays, goldZoneBacktestInputs, goldZoneCompletedLevels, goldZoneStageFromVolumes } from '../src/services/goldZoneTradeDisplay';
+import { buildGoldZoneTradeDisplays, goldZoneBacktestInputs, goldZoneCompletedLevels, goldZoneStageFromVolumes, goldZoneTradeVisibility, type GoldZoneTradeDisplay } from '../src/services/goldZoneTradeDisplay';
+import type { StructureCandle } from '../src/services/marketStructure';
 import type { TradeTimeframe } from '../src/services/tradeLevels';
 
 const archive = goldZoneBacktestInputs();
+
+const displayBar = (time: number, changes: Partial<StructureCandle> = {}): StructureCandle => ({
+  time, open: 100, high: 101, low: 99, close: 100, complete: true, ...changes,
+});
+const abhiDisplay = (changes: Partial<GoldZoneTradeDisplay['trade']> = {}): GoldZoneTradeDisplay => ({
+  id: 'abhi-15-1', origin: 'CHART', zoneTimeframe: 'M15', zoneName: 'QML', statusLabel: 'ACTIVE',
+  trade: { entry: 100, stopLoss: 95, takeProfit: 120, riskFree: 105, riskPips: 50, rewardRisk: 4,
+    zoneExitMode: 'HALF_3R_ZONE', calculatedAt: 60, filledAt: 60, status: 'active', pendingAtCreation: false,
+    signal: { time: 0, timeframe: 'M1', type: 'T1', candleCount: 2, direction: 'bullish' }, ...changes },
+});
+
+test('Abhi 15/1 keeps old active trades and TP1 stages visible without a tap-age limit', () => {
+  for (const zoneExitStage of [undefined, 'RF', 'TP1'] as const) {
+    const item = abhiDisplay({ zoneExitStage });
+    assert.deepEqual(goldZoneTradeVisibility(item, [], 'M1', 100000),
+      { drawing: true, table: true, statusLabel: 'ACTIVE' });
+  }
+});
+
+test('Abhi 15/1 removes final drawings immediately and expires rows at five completed chart bars', () => {
+  for (const result of ['sl', 'tp', 'rf', 'closed'] as const) {
+    for (const timeframe of ['M1', 'M15'] as const) {
+      const step = timeframe === 'M1' ? 60 : 900;
+      const exitAt = step * 2;
+      const item = abhiDisplay({ result, resolvedAt: exitAt });
+      const bars = Array.from({ length: 8 }, (_, i) => displayBar(i * step));
+      assert.equal(goldZoneTradeVisibility(item, bars, timeframe, exitAt).drawing, false);
+      assert.equal(goldZoneTradeVisibility(item, bars, timeframe, exitAt + 5 * step).table, true,
+        'the exit candle is excluded and only four following bars have closed');
+      assert.equal(goldZoneTradeVisibility(item, bars, timeframe, exitAt + 6 * step).table, false);
+      const sparse = [bars[3], bars[3], bars[5], { ...bars[6], complete: false }];
+      assert.equal(goldZoneTradeVisibility(item, sparse, timeframe, exitAt + 20 * step).table, true,
+        'elapsed time, duplicate bars and forming bars cannot replace five actual closed bars');
+    }
+  }
+});
+
+test('Abhi 15/1 live SL and TP2 touches retire drawings before candle close without changing results', () => {
+  for (const sell of [false, true]) {
+    const item = abhiDisplay(sell ? { stopLoss: 105, takeProfit: 80,
+      signal: { ...abhiDisplay().trade.signal, direction: 'bearish' } } : {});
+    for (const tp of [false, true]) {
+      const quote = tp ? item.trade.takeProfit : item.trade.stopLoss;
+      const liveBar = displayBar(120, { high: Math.max(100, quote), low: Math.min(100, quote), close: quote, complete: false });
+      const state = goldZoneTradeVisibility(item, [liveBar], 'M1', 125, [liveBar], true);
+      assert.equal(state.drawing, false);
+      assert.equal(state.table, true);
+      assert.equal(state.statusLabel, tp ? 'TP2 TOUCHED' : 'SL TOUCHED');
+      assert.equal(item.trade.result, undefined, 'chart touches never become broker or backtest results');
+      assert.equal(goldZoneTradeVisibility(item, [liveBar], 'M1', 125, [liveBar], false).drawing, true,
+        'replay must not inspect a forming candle range');
+      assert.equal(goldZoneTradeVisibility({ ...item, trade: { ...item.trade, filledAt: undefined } },
+        [liveBar], 'M1', 125, [liveBar], true).drawing, true, 'unfilled limits have no exit touch');
+    }
+  }
+});
+
+test('Abhi 15/1 handles ambiguous touches and ignores pre-fill wicks and other routes', () => {
+  const item = abhiDisplay();
+  const both = displayBar(120, { low: 94, high: 121, close: 100, complete: false });
+  assert.equal(goldZoneTradeVisibility(item, [both], 'M1', 125, [both], true).statusLabel,
+    'SL / TP2 TOUCHED · ORDER UNKNOWN');
+  const midBarFill = abhiDisplay({ filledAt: 122 });
+  assert.equal(goldZoneTradeVisibility(midBarFill, [both], 'M1', 125, [both], true).drawing, true);
+  assert.equal(goldZoneTradeVisibility(midBarFill, [both], 'M1', 125,
+    [{ ...both, close: 121 }], true).drawing, false);
+  const touched = goldZoneTradeVisibility(midBarFill, [both], 'M1', 125,
+    [{ ...both, close: 121 }], true);
+  assert.equal(goldZoneTradeVisibility(midBarFill, [both], 'M1', 126,
+    [both], true, touched.touch).drawing, false, 'a detected touch cannot reappear after the quote reverses');
+  assert.equal(goldZoneTradeVisibility({ ...item, origin: 'BACKTEST' }, [both], 'M1', 125, [both], true).drawing, true);
+  assert.deepEqual(goldZoneTradeVisibility({ ...item, zoneTimeframe: 'H1', trade: { ...item.trade,
+    result: 'tp', resolvedAt: 120, signal: { ...item.trade.signal, timeframe: 'M5' } } }, [], 'H1', 100000),
+  { drawing: true, table: true, statusLabel: 'ACTIVE' });
+});
+
+test('Abhi 15/1 completed table rows retain levels without offering to restore the drawing', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { GoldZoneTableRows } = await import('../src/components/OandaProChart');
+  const item = abhiDisplay();
+  const render = (drawingVisible: boolean) => renderToStaticMarkup(createElement(GoldZoneTableRows,
+    { item, replay: false, drawingVisible, onFit: () => {} }));
+  const active = render(true);
+  assert.match(active, /Abhi 15\/1 Stratgy/);
+  assert.match(active, /gold-zone-fit-drawing/);
+  const completed = render(false);
+  assert.match(completed, /gold-zone-trade-details/);
+  assert.match(completed, /TP2/);
+  assert.doesNotMatch(completed, /gold-zone-fit-drawing/);
+});
 test('staged report drawing ledger retains BUY/SELL directions and partial-plus-BE returns', () => {
   const filled = archive.filter(r => r.trade.filledAt !== undefined);
   assert.equal(filled.filter(r => r.trade.signal.direction === 'bullish').length, 6);

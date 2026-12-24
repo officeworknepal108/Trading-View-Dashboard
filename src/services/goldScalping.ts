@@ -297,7 +297,72 @@ export function goldScalpingOpposingTarget(zone: StructureZone, zoneTimeframe: T
     .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry) || a.id.localeCompare(b.id))[0];
 }
 
-/** Next-open entry capped at 50 pips; larger patterns wait for a limit fill. */
+export interface GoldScalpingSetupWick {
+  price: number;
+  time: number;
+  rangeStartTime: number;
+  rangeEndTime: number;
+  visitStartTime: number;
+  candleCount: number;
+}
+
+/** M15/M1 stop range: current zone visit through completed engulfing confirmation. */
+export function goldScalpingSetupWick(
+  zone: StructureZone, candles: readonly StructureCandle[], signal: EngulfingTradeSignal,
+): GoldScalpingSetupWick | undefined {
+  if (signal.timeframe !== 'M1' || !isGoldScalpingEngulfingType(signal.type)) return;
+  const lowerBound = (time: number) => {
+    let lo = 0, hi = candles.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (candles[mid].time < time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const firstEligibleTime = Math.max(zone.startTime + 60,
+    zone.activeFromTime ?? zone.startTime, zone.confirmationTime ?? zone.startTime);
+  const begin = lowerBound(firstEligibleTime), end = lowerBound(signal.time);
+  const patternStart = end - signal.candleCount + 1;
+  if (candles[end]?.time !== signal.time || begin > end || patternStart < 0) return;
+  let visitStart: number | undefined;
+  let resetKnown = candles[begin]?.time === firstEligibleTime, visitKnown = false;
+  for (let i = begin; i <= end; i++) {
+    const candle = candles[i];
+    if (candle.complete === false) return;
+    if (i > begin && candle.time !== candles[i - 1].time + 60) {
+      resetKnown = false;
+      visitKnown = false;
+    }
+    const away = zone.isBuy ? candle.low > zone.top : candle.high < zone.bottom;
+    // Keep stop-side excursions and the entire engulfing formation in the range.
+    if (away && candle.time < candles[patternStart].time) {
+      visitStart = undefined;
+      resetKnown = true;
+      visitKnown = false;
+      continue;
+    }
+    if (visitStart === undefined && candle.low <= zone.top && candle.high >= zone.bottom) {
+      visitStart = i;
+      visitKnown = resetKnown;
+    }
+  }
+  // A truncated visit or a missing minute cannot establish its extreme wick.
+  if (visitStart === undefined || !visitKnown) return;
+  const start = Math.min(visitStart, patternStart);
+  let extreme = candles[start];
+  for (let i = start; i <= end; i++) {
+    const candle = candles[i];
+    if (candle.complete === false || !Number.isFinite(candle.high) || !Number.isFinite(candle.low)
+      || candle.low > candle.high || i > start && candle.time !== candles[i - 1].time + 60) return;
+    if (zone.isBuy ? candle.low < extreme.low : candle.high > extreme.high) extreme = candle;
+  }
+  return { price: zone.isBuy ? extreme.low : extreme.high, time: extreme.time,
+    rangeStartTime: candles[start].time, rangeEndTime: signal.time,
+    visitStartTime: candles[visitStart].time, candleCount: end - start + 1 };
+}
+
+/** Wick-based SL stays fixed; a limit entry caps the total risk distance at 50 pips. */
 export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: TradeTimeframe,
   candles: StructureCandle[], signal: EngulfingTradeSignal,
   exitMode?: TradeLevels['zoneExitMode'],
@@ -313,7 +378,11 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
   if (patternEnd < signal.candleCount - 1 || !isGoldScalpingEngulfingType(signal.type)) return;
   const pattern = candles.slice(patternEnd - signal.candleCount + 1, patternEnd + 1);
   if (pattern.some(c => c.complete === false)) return;
-  const wick = zone.isBuy ? Math.min(...pattern.map(c => c.low)) : Math.max(...pattern.map(c => c.high));
+  const abhi15One = zoneTimeframe === 'M15' && signal.timeframe === 'M1';
+  const setupWick = abhi15One ? goldScalpingSetupWick(zone, candles, signal) : undefined;
+  if (abhi15One && !setupWick) return;
+  const wick = setupWick?.price
+    ?? (zone.isBuy ? Math.min(...pattern.map(c => c.low)) : Math.max(...pattern.map(c => c.high)));
   const stop = wick + (zone.isBuy ? -1 : 1) * rule.stopBufferPips * TRADE_PIP_SIZE;
   if ((zone.isBuy ? 1 : -1) * (next.open - stop) <= 0) return;
   const sign = zone.isBuy ? 1 : -1;

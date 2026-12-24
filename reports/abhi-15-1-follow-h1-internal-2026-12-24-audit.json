@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "candidatesChecked": 31,
+  "scenarioRowsIndependentlyReplayed": 112,
+  "directionSelectionAndNoFutureH1EvidenceChecked": true,
+  "entryPatternStopsAndNearestTargetsChecked": true,
+  "independentPortfolioSchedulingChecked": true,
+  "sourceAndCodeHashesVerified": true,
+  "limitation": "Numerical replay is independent; qualification and H1 structure detection use production algorithms."
+}

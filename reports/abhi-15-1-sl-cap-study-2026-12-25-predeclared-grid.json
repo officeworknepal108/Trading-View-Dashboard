@@ -1,0 +1,18 @@
+{
+  "createdUTC": "2026-12-24T17:54:29.238Z",
+  "capsPips": [
+    20,
+    30,
+    40,
+    50,
+    60,
+    80,
+    100,
+    null
+  ],
+  "currentBaselinePips": 50,
+  "stopBufferPips": 5,
+  "stopRule": "Current-visit extreme wick remains fixed; vary the maximum entry/SL distance by moving limit entry when necessary.",
+  "exits": "Unchanged staged exits; RF neutral in win/loss counts. Same fixed $50/$25 setup risk. No live changes.",
+  "robustness": "Both OHLC paths and gap policies, assumed costs, monthly/early-late splits, and removing the largest winning trade. Previously examined data; no independent holdout."
+}

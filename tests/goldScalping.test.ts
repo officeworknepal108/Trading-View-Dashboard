@@ -32,7 +32,7 @@ function wideChochFixture(sell = false, higher: 'M15' | 'H1' = 'M15') {
   const zone: StructureZone = {
     id: 'wide-parent', name: 'TJL2', category: 'mg', isBuy: !sell,
     bottom: price(sell ? 102 : 90), top: price(sell ? 90 : 102),
-    startTime: 0, activeFromTime: 0, endTime: SESSION + 10000, active: true, status: 'valid',
+    startTime: 0, activeFromTime: SESSION + step, endTime: SESSION + 10000, active: true, status: 'valid',
   };
   const qml: StructureZone = { ...zone, id: 'choch-qml', name: 'QML',
     bottom: price(sell ? 103 : 101), top: price(sell ? 101 : 103),
@@ -96,8 +96,9 @@ test('wide-zone CHOCH uses the MTF source pair and QML retest, without any Fib e
     assert.equal(trade.takeProfit, sell ? f.opposing.top : f.opposing.bottom);
     assert.equal(trade.zoneRiskMultiplier, 1);
     assert.ok(trade.rewardRisk >= 3);
-    const stop = sell ? 203 - 101.5 + (higher === 'M15' ? .5 : .8)
-      : 101.5 - (higher === 'M15' ? .5 : .8);
+    const wick = higher === 'M15' ? 95 : 101.5;
+    const stop = sell ? 203 - wick + (higher === 'M15' ? .5 : .8)
+      : wick - (higher === 'M15' ? .5 : .8);
     assert.ok(Math.abs(trade.stopLoss - stop) < 1e-8);
     const broker = JSON.parse(JSON.stringify(tradeToMt5Signal({ source: 'ENGULFING',
       setupId: `GOLD_SCALP:${higher}:${f.zone.id}`, zoneName: f.zone.name, zoneTimeframe: higher,
@@ -113,7 +114,8 @@ test('wide-zone CHOCH uses the MTF source pair and QML retest, without any Fib e
       assert.deepEqual(drawing?.zoneBounds?.choch, signal.choch);
       assert.equal(drawing?.trade.stopLoss, trade.stopLoss);
       assert.equal(drawing?.trade.takeProfit, trade.takeProfit);
-      assert.equal(drawing?.markerTime, anchor);
+      assert.equal(drawing?.markerTime, higher === 'M15' ? undefined : anchor,
+        'the wider M15/M1 visit stop creates an unfilled limit, not a filled entry arrow');
     }
   }
 });

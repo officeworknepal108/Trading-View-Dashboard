@@ -1,0 +1,118 @@
+{
+  "passed": true,
+  "candidatesChecked": 11,
+  "productionPlannerMatchesApprovedBacktest": true,
+  "nextOpenOnlyAtPlanning": true,
+  "evidence": [
+    {
+      "id": "M15:TJL2-1793129400-4055.3018:1793194740",
+      "entry": 4055.73,
+      "stopLoss": 4060.73,
+      "riskPips": 50,
+      "target": 4026.81,
+      "wick": 4060.23,
+      "wickTime": 1793193780,
+      "rangeStart": 1793193420
+    },
+    {
+      "id": "M15:TJL2-1793633400-3954.7126:1793668680",
+      "entry": 3953.91,
+      "stopLoss": 3958.37,
+      "riskPips": 44.6,
+      "target": 3923.8,
+      "wick": 3957.87,
+      "wickTime": 1793668560,
+      "rangeStart": 1793668320
+    },
+    {
+      "id": "M15:TJL1-1793630700-3966.26:1793714220",
+      "entry": 3962.09,
+      "stopLoss": 3966.92,
+      "riskPips": 48.3,
+      "target": 3929.85,
+      "wick": 3966.42,
+      "wickTime": 1793714100,
+      "rangeStart": 1793713980
+    },
+    {
+      "id": "M15:TJL2-1793665800-3964.32:1793714220",
+      "entry": 3966.89,
+      "stopLoss": 3971.89,
+      "riskPips": 50,
+      "target": 3929.85,
+      "wick": 3971.39,
+      "wickTime": 1793713560,
+      "rangeStart": 1793713020
+    },
+    {
+      "id": "M15:TJL2-1793275200-4039.36:1793781720",
+      "entry": 4035.96,
+      "stopLoss": 4039.4,
+      "riskPips": 34.4,
+      "target": 3971.39,
+      "wick": 4038.9,
+      "wickTime": 1793781660,
+      "rangeStart": 1793781540
+    },
+    {
+      "id": "M15:iss-l3-1794356100:1794401220",
+      "entry": 4043.03,
+      "stopLoss": 4040.38,
+      "riskPips": 26.5,
+      "target": 4068.54,
+      "wick": 4040.88,
+      "wickTime": 1794401100,
+      "rangeStart": 1794401040
+    },
+    {
+      "id": "M15:TJL2-1795109400-3692.36:1795444260",
+      "entry": 3685.21,
+      "stopLoss": 3690.21,
+      "riskPips": 50,
+      "target": 3637.28,
+      "wick": 3689.71,
+      "wickTime": 1795444140,
+      "rangeStart": 1795444140
+    },
+    {
+      "id": "M15:TJL2-1795562100-3568.98:1795573740",
+      "entry": 3565.78,
+      "stopLoss": 3570.78,
+      "riskPips": 50,
+      "target": 3523.3856,
+      "wick": 3570.28,
+      "wickTime": 1795573620,
+      "rangeStart": 1795573560
+    },
+    {
+      "id": "M15:TJL1-1795757400-3666.74:1796020860",
+      "entry": 3655.67,
+      "stopLoss": 3652.27,
+      "riskPips": 34,
+      "target": 3687.7579,
+      "wick": 3652.77,
+      "wickTime": 1796020560,
+      "rangeStart": 1796019540
+    },
+    {
+      "id": "M15:TJL1-1796296500-3747.46:1796307120",
+      "entry": 3739.78,
+      "stopLoss": 3734.78,
+      "riskPips": 50,
+      "target": 3782.2891999999997,
+      "wick": 3735.28,
+      "wickTime": 1796307000,
+      "rangeStart": 1796306880
+    },
+    {
+      "id": "M15:TJL1-1796948100-3658.5685999999996:1796969340",
+      "entry": 3654.1,
+      "stopLoss": 3657.64,
+      "riskPips": 35.4,
+      "target": 3633.1105,
+      "wick": 3657.14,
+      "wickTime": 1796969220,
+      "rangeStart": 1796968860
+    }
+  ]
+}

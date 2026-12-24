@@ -1,0 +1,111 @@
+{
+  "createdUTC": "2026-12-24T11:00:10.476Z",
+  "source": "reports/gold-zone-market-data-2026-12-23.json",
+  "sourceSHA256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a",
+  "sourceFiles": {
+    "src/services/mtf.ts": "3efd647f4cab9f08ccb8adfb1b3a71d83baac3e32d806fce852cb0586edd78f3",
+    "src/services/goldScalping.ts": "a60b44aa1fb5a6fe34bd50a10f47799cc9a824e5aaa6d326a70621b7fce5004c",
+    "src/services/marketStructure.ts": "02cf000c1f4b2a862aebe7c31472a7589e099ec34a9e49fa8ba49ac654d5cf45",
+    "src/services/tradeLevels.ts": "8e4638c94754266a5e96cc2cdea9a9cc9f37e45ef4bdaf1a1fbc9630de99f94b",
+    "src/services/swingFib.ts": "9f4885cadefc94781b206a93ef78ca22d0b060710bc8bd306566233108da436b",
+    "src/services/swingFibConfluence.ts": "236be92a5580a0376db2a0c4f557426899045bf89d00a4b63f5c48f793bac9f6",
+    "src/services/dayFib.ts": "011cc2c80f8dfc2b1e795a5ff43f6652ff9298de22124bfd1bb0ea4a60fd358b",
+    "src/services/dayFibConfluence.ts": "207cf6200fb570951e5e139b7a470104d803cb9f0f9985f529859e9c8f64c1f4",
+    "src/services/zoneConfluence.ts": "833680d6f27363bb22d998c1f8607669683764d28e94c32810038d578a295a13",
+    "src/services/tradingTime.ts": "9bf8841582e5019db3aa437fa7566ffa4d242e70cdd401115217a844100222a4",
+    "reports/backtest-abhi-15-1-follow-h1-internal-2026-12-24.ts": "9af275fdb6a9a95dc21044cb7a66424e0a82df424a18cee9660084cd7db9e0a8"
+  },
+  "periodNepal": "2026-09-23 00:00 inclusive through 2026-12-23 00:00 exclusive (last full Nepal day: December 22)",
+  "fromUTC": "2026-09-22T18:15:00.000Z",
+  "untilExclusiveUTC": "2026-12-22T18:15:00.000Z",
+  "selectedRiskUSD": 50,
+  "fullRiskUSD": 50,
+  "otherZoneRiskUSD": 25,
+  "mode": "STAGED_1R_3R_ZONE",
+  "routes": [
+    "M15/M1",
+    "H1/M5"
+  ],
+  "paths": [
+    "HL",
+    "LH"
+  ],
+  "gapPolicies": [
+    "OBSERVED_BARS",
+    "STRICT_GAP_STOP"
+  ],
+  "pendingExpiryMinutes": 240,
+  "riskAllocation": "TJL2, QML grades and ISS L4 use full selected risk; other eligible zones use full risk with numerical Fib confluence, otherwise half. Extreme A+ selects lower BUY / higher SELL structural TJL2 within 50 pips; Internal zones are disabled for entries, including CHOCH retests, but valid Internal opposing zones remain targets.",
+  "qualification": "Fresh M15/M1 candidate qualification separately for main-H1 direction, internal-H1 direction only, and internal-H1 taking precedence with main-H1 fallback. Same M15 zones, M1 engulfing/CHoCH eligibility, H1 overlap priority, pattern stops, risk allocation and fixed target planning.",
+  "structure": "Rolling 1500 FULLY CLOSED native bars. Same source/confirmation mappings, higher-timeframe VIP support on BOTH zone and lower confirmation structure, structure/Swing/Day/H1-swing Fib as server; no future bars or current completed HTF extrema.",
+  "firstSignal": "First qualifying signal per zone. Earlier qualifying signals returned by production finder retire later entries. Seven calendar days before study initialize used/first-signal state; portfolios reset flat at study start.",
+  "portfolio": "Each variant freshly qualified and independently scheduled as M15/M1 only. Each keeps separate first-signal/used-zone state. No filtering the previously admitted main-direction trades.",
+  "exits": "Maximum 50-pip initial entry/SL distance on both routes, otherwise limit. Nearest active valid opposing same-timeframe zone facing edge must offer at least 3R. Close 50% of original at 1R and move the remainder SL to entry; close another 30% of original at 3R (80% cumulatively); final 20% at the opposing zone. Exactly 3R final zone closes all remaining volume there. Minimum 3R clearance retained to make these stages possible. Legacy exits are replayed on the same candidates and independently rescheduled as a comparison. Frozen planned targets. Cancel unfilled limits at final opposing target or current session expiry.",
+  "gapStudy": "OBSERVED_BARS carries positions through missing observed intervals, flags all affected rows and applies adverse opening-stop gaps at observed open. STRICT_GAP_STOP leaves outcomes unresolved at the first missing M1 minute and conservatively reserves the portfolio through study end. Neither reconstructs unseen prices.",
+  "replay": "All executions resolved on observed M1 bid OHLC, including H1/M5 entries. Separate monotone O-H-L-C and O-L-H-C scenarios and independent portfolio schedules. Carry across observed price gaps; adverse opening gaps fill stop at opening price. No assumed ticks inside gaps. Gap-exposed outcomes disclosed separately.",
+  "costs": "Gross USD before measured costs. Separate assumed 0.20 and 0.50 price-unit round-trip cost sensitivities. Fractional lot sizing, fixed dollars, no compounding. No actual spread, commissions, slippage distribution or broker volume-step enforcement.",
+  "limits": "Core strategy research, not broker-execution replication: historical news calendar, daily-loss cap, live spread/freshness/volatility/repeat-area broker guards are not reconstructed. Current broker UTC offset applied across history; historical DST not independently verified. No profitability filter optimization.",
+  "sessionsNepal": [
+    {
+      "startMinute": 345,
+      "endMinute": 495,
+      "label": "5:45 AM–8:15 AM"
+    },
+    {
+      "startMinute": 705,
+      "endMinute": 885,
+      "label": "11:45 AM–2:45 PM"
+    },
+    {
+      "startMinute": 1065,
+      "endMinute": 1245,
+      "label": "5:45 PM–8:45 PM"
+    }
+  ],
+  "coverage": {
+    "M1": {
+      "bars": 98886,
+      "firstUTC": "2026-09-11T20:10:00.000Z",
+      "lastUTC": "2026-12-22T18:14:00.000Z"
+    },
+    "M5": {
+      "bars": 34977,
+      "firstUTC": "2026-06-26T11:05:00.000Z",
+      "lastUTC": "2026-12-22T18:10:00.000Z"
+    },
+    "M15": {
+      "bars": 19992,
+      "firstUTC": "2026-02-18T16:30:00.000Z",
+      "lastUTC": "2026-12-22T18:00:00.000Z"
+    },
+    "M30": {
+      "bars": 11995,
+      "firstUTC": "2025-12-16T21:00:00.000Z",
+      "lastUTC": "2026-12-22T17:30:00.000Z"
+    },
+    "H1": {
+      "bars": 14997,
+      "firstUTC": "2024-06-11T11:00:00.000Z",
+      "lastUTC": "2026-12-22T17:00:00.000Z"
+    },
+    "H4": {
+      "bars": 5999,
+      "firstUTC": "2023-02-07T10:00:00.000Z",
+      "lastUTC": "2026-12-22T14:00:00.000Z"
+    },
+    "D": {
+      "bars": 1806,
+      "firstUTC": "2019-12-22T22:00:00.000Z",
+      "lastUTC": "2026-12-20T22:00:00.000Z"
+    }
+  },
+  "internalDefinition": "Latest completed ISS seed, internal BOS or internal CHoCH after the latest external H1 CHoCH, using only fully closed native H1 bars. No/ambiguous current internal direction is neutral.",
+  "variants": {
+    "MAIN": "Always follow H1 main structure.",
+    "INTERNAL_ONLY": "Follow known H1 internal direction; no new entry without known internal direction.",
+    "INTERNAL_WITH_MAIN_FALLBACK": "Follow H1 internal when known, even against main; otherwise follow H1 main."
+  },
+  "controlVerification": "Main-H1 control exactly reproduces all fresh reference M15/M1 candidates, admissions, fills, exit times, statuses and R on both OHLC paths and gap policies.",
+  "scope": "Direction is selected at confirmation. Pending orders keep their planned direction and frozen levels. Existing trades retain their original exits; an H1 internal change does not force an early exit.",
+  "limitation": "Exploratory small-sample historical bid-OHLC research without an independent holdout. Internal-state decoding uses existing production output; it is not an independent market-structure detector. Risk is fixed $50/$25; actual broker costs, lot steps and all live guards are not replicated."
+}

@@ -1,5 +1,5 @@
 import { isGoldZoneTargetExitMode } from '../services/tradeLevels';
-import { buildGoldZoneTradeDisplays, goldZoneCompletedLevels, goldZoneStageFromVolumes, GOLD_ZONE_ARROW, type GoldZoneDisplayInput, type GoldZoneTradeDisplay } from '../services/goldZoneTradeDisplay';
+import { buildGoldZoneTradeDisplays, goldZoneCompletedLevels, goldZoneStageFromVolumes, goldZoneTradeVisibility, isAbhi15OneDisplay, GOLD_ZONE_ARROW, type GoldZoneDisplayInput, type GoldZoneTradeDisplay, type GoldZoneDisplayTouch } from '../services/goldZoneTradeDisplay';
 import { telegramAlertEventKey } from '../services/telegramMessages';
 import { controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
 import { intradaySetupRiskAllocation } from '../services/mt5Automation';
@@ -628,6 +628,7 @@ function loadStoredTrendlineTimeframes(granularity: OandaGranularity): Set<Oanda
 const TREND_TABLE_GRANULARITIES: OandaGranularity[] = ['M1', 'M5', 'M15', 'H1', 'H4', 'D'];
 const AUTOMATION_GRANULARITIES: TradeTimeframe[] = ['M1', 'M5', 'M15', 'M30', 'H1'];
 const MT5_CHART_GRANULARITIES: OandaGranularity[] = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D'];
+const ABHI_15_1_STRATEGY_NAME = 'Abhi 15/1 Stratgy';
 
 const ACCURACY_ZONE_ROWS = [
   'TJL1', 'TJL2', 'QML', 'QML(A+)', 'QML(A++)', 'SBR', 'RBS', 'DB', 'DT', 'DBD', 'DTD',
@@ -873,8 +874,8 @@ const GoldZoneLevelTick: React.FC<{ completed: boolean; level: string }> = ({ co
   ? <span className="ml-0.5 text-[8px] text-emerald-600" role="img" aria-label={`${level} completed`}>✓</span> : null;
 
 export const GoldZoneTableRows: React.FC<{
-  item: GoldZoneTradeDisplay; tapBarsAgo?: number; replay: boolean; onFit: () => void;
-}> = ({ item, tapBarsAgo, replay, onFit }) => {
+  item: GoldZoneTradeDisplay; tapBarsAgo?: number; replay: boolean; onFit: () => void; drawingVisible?: boolean;
+}> = ({ item, tapBarsAgo, replay, onFit, drawingVisible = true }) => {
   const { trade, zoneBounds } = item;
   const buy = trade.signal.direction === 'bullish';
   const risk = Math.abs(trade.entry - trade.stopLoss);
@@ -887,7 +888,7 @@ export const GoldZoneTableRows: React.FC<{
   return <>
     <tr data-testid="gold-zone-trade-row" data-trade-id={item.id}
       className={`border-t ${buy ? 'border-emerald-200 bg-emerald-50/70' : 'border-rose-200 bg-rose-50/70'}`}>
-      <td className="px-2 py-1 font-black text-slate-800">{item.zoneName}<ZoneSourceTimeframeLabel timeframe={item.zoneTimeframe} /></td>
+      <td className="px-2 py-1 font-black text-slate-800">{isAbhi15OneDisplay(item) && <div>{ABHI_15_1_STRATEGY_NAME}</div>}{item.zoneName}<ZoneSourceTimeframeLabel timeframe={item.zoneTimeframe} /></td>
       <td className={`px-2 py-1 font-bold ${buy ? 'text-emerald-700' : 'text-rose-700'}`}>{buy ? 'BUY' : 'SELL'}</td>
       <td className="whitespace-nowrap px-2 py-1">{zoneBounds ? `${formatPrice(zoneBounds.bottom)} – ${formatPrice(zoneBounds.top)}` : '—'}</td>
       <td className={`whitespace-nowrap px-2 py-1 text-center font-black ${buy ? 'text-emerald-700' : 'text-rose-700'}`}>
@@ -907,8 +908,8 @@ export const GoldZoneTableRows: React.FC<{
           <span className="text-emerald-700">TP2<GoldZoneLevelTick completed={completed.tp2} level="TP2" /> <b className="tabular-nums text-slate-700">{formatPrice(trade.takeProfit)}</b></span>
           <span>R:R 1:{trade.rewardRisk.toFixed(2)}</span><span>SL {trade.riskPips.toFixed(2)} PIPS</span>
           <span className={statusColor}>Status: {item.statusLabel}</span>
-          <button type="button" data-testid="gold-zone-fit-drawing" onClick={onFit}
-            className="rounded border border-indigo-200 bg-white px-1 text-[8px] font-bold text-indigo-700">Fit drawing</button>
+          {drawingVisible && <button type="button" data-testid="gold-zone-fit-drawing" onClick={onFit}
+            className="rounded border border-indigo-200 bg-white px-1 text-[8px] font-bold text-indigo-700">Fit drawing</button>}
         </div>
         <div className="mt-0.5 text-[8px] text-slate-500">{item.origin === 'BACKTEST' ? 'Backtest simulation' : item.origin === 'MT5' ? 'MT5 trade' : 'Chart simulation'}
           {replay ? ' · REPLAY' : ''}{item.gapExposed ? ' · history gap' : ''}
@@ -2468,7 +2469,7 @@ export const MultiTimeframeEntryTable: React.FC<{
                       {position.signalTimeframe ? formatTradeTimeframe(position.signalTimeframe) : '?'}
                     </td>
                     <td className={`whitespace-nowrap px-2 py-1 font-black ${bullish ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {signal?.tradeStyle === 'SCALPING' ? 'SCALP · ' : ''}{bullish ? 'Bullish' : 'Bearish'} · MT5 OPEN
+                      {signal?.tradeStyle === 'SCALPING' ? position.zoneTimeframe === 'M15' && position.signalTimeframe === 'M1' ? `${ABHI_15_1_STRATEGY_NAME} · ` : 'SCALP · ' : ''}{bullish ? 'Bullish' : 'Bearish'} · MT5 OPEN
                     </td>
                     <td className={`whitespace-nowrap px-2 py-1 font-black ${bullish ? 'text-emerald-700' : 'text-rose-700'}`}>
                       {position.zoneTimeframe ? formatTradeTimeframe(position.zoneTimeframe) : '?'}{' '}
@@ -2507,7 +2508,7 @@ export const MultiTimeframeEntryTable: React.FC<{
                     {MTF_TABLE_LABELS[row.higherTimeframe]} → {MTF_TABLE_LABELS[row.lowerTimeframe]}
                   </td>
                   <td className={`px-2 py-1 font-black whitespace-nowrap ${bullish ? 'text-emerald-700' : 'text-rose-700'}`}>
-                    {row.goldScalping || row.goldScalpingCategory ? 'SCALP · ' : ''}{bullish ? 'Bullish' : 'Bearish'} {row.confirmationKind === 'choch' ? 'CHOCH' : 'ISS'}
+                    {row.goldScalping || row.goldScalpingCategory ? row.higherTimeframe === 'M15' && row.lowerTimeframe === 'M1' ? `${ABHI_15_1_STRATEGY_NAME} · ` : 'SCALP · ' : ''}{bullish ? 'Bullish' : 'Bearish'} {row.confirmationKind === 'choch' ? 'CHOCH' : 'ISS'}
                   </td>
                   <td className={`px-2 py-1 font-black whitespace-nowrap ${bullish ? 'text-emerald-700' : 'text-rose-700'}`}>
                     <div>{MTF_TABLE_LABELS[row.higherTimeframe]} {mtfZoneLabel(
@@ -3029,7 +3030,7 @@ export const EngulfingAccuracyTable: React.FC<{
                     {formatTradeTimeframe(record.signalTimeframe)}
                   </td>
                   <td className="px-1.5 py-1 font-bold text-slate-600">{record.source}</td>
-                  <td className="px-1.5 py-1 font-bold text-indigo-700">{record.tradeStyle === 'BOLLINGER_M5' ? 'BOLLINGER M5' : record.tradeStyle === 'SCALP_1_1' ? 'SCALP 1:1' : record.tradeStyle ?? '—'}</td>
+                  <td className="px-1.5 py-1 font-bold text-indigo-700">{record.tradeStyle === 'SCALPING' && record.zoneTimeframe === 'M15' && record.signalTimeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : record.tradeStyle === 'BOLLINGER_M5' ? 'BOLLINGER M5' : record.tradeStyle === 'SCALP_1_1' ? 'SCALP 1:1' : record.tradeStyle ?? '—'}</td>
                   <td className="whitespace-nowrap px-1.5 py-1 text-left font-bold text-slate-700">
                     {record.zoneName}
                     {record.setupEntries && <div className="text-[8px] text-slate-500">Combined entries · weighted prices</div>}
@@ -5823,6 +5824,16 @@ export const OandaProChart: React.FC<{
   }, [displayCandles, goldScalpingAccuracyTrades, granularity, marketSymbol, mt5Status?.recentSignals, mt5Status?.bridge,
     scalpingEnabled, tableTimeframeData, tradeDisplayAsOf, visibleCanonicalTradeRecords]);
 
+  const zoneEngulfingTouches = useMemo(() => new Map<string, GoldZoneDisplayTouch>(),
+    [terminalId, marketSymbol, replayIndex, mt5Status?.bridge.account, mt5Status?.bridge.server]);
+  const zoneEngulfingVisibility = useMemo(() => new Map(zoneEngulfingDisplays.map(item => {
+    const key = JSON.stringify([item.id, item.trade.entry, item.trade.filledAt]);
+    const visibility = goldZoneTradeVisibility(item, displayCandles, granularity as TradeTimeframe, tradeDisplayAsOf,
+      tableTimeframeData.M1?.candles ?? [], replayIndex === null, zoneEngulfingTouches.get(key));
+    if (visibility.touch) zoneEngulfingTouches.set(key, visibility.touch);
+    return [item.id, visibility] as const;
+  })), [zoneEngulfingDisplays, displayCandles, granularity, tradeDisplayAsOf, tableTimeframeData, replayIndex, zoneEngulfingTouches]);
+
   const visibleTradeOverlays = useMemo(() => {
     const overlays = new Map<string, TradeOverlay>();
     const chartSetupKeys = new Set<string>();
@@ -5951,7 +5962,7 @@ export const OandaProChart: React.FC<{
     const grouped: TradeOverlay[] = pullbackChartSetups.filter(setup => setup.drawing).map(setup => ({
       ...setup, pullbackSetup: setup,
     }));
-    const zoneDrawings: TradeOverlay[] = zoneEngulfingDisplays.map(item => ({ id: item.id,
+    const zoneDrawings: TradeOverlay[] = zoneEngulfingDisplays.filter(item => zoneEngulfingVisibility.get(item.id)?.drawing !== false).map(item => ({ id: item.id,
       symbol: 'XAUUSD', trade: item.trade, zoneContext: item.zoneBounds, zoneEngulfing: true,
       zoneTimeframe: item.zoneTimeframe, chartTimeframe: granularity, style: 'SCALPING',
       referenceOnly: item.trade.filledAt === undefined,
@@ -5959,7 +5970,7 @@ export const OandaProChart: React.FC<{
     return [...zoneDrawings, ...Array.from(overlays.values()).filter(overlay => !pullbackChartSetups.some(setup =>
       belongsToPullbackSetup(setup, overlay.trade, undefined, overlay))), ...grouped]
       .sort((first, second) => second.trade.calculatedAt - first.trade.calculatedAt);
-  }, [zoneEngulfingDisplays, displayCandles, tableTimeframeData, fibExitBlocksOverlay, pullbackChartSetups, scalpChartDisplays, blockedGoldChartEntry, displayZones, showInternal, hasTradeDrawingExpired, visibleCanonicalTradeRecords, directZoneTrades, granularity, tradeDisplayAsOf, tradeStyleEnabled, completedChartTradeKeys, directZoneEntryDecisions, goldScalpingAccuracyTrades, hasRetainedDirectTradeSource, liveMt5TradeOverlays, marketSymbol, mtfRows, overlayStyleEnabled, replayIndex, retainedChartTradesForTimeframe, tradeOverlays, tradingTimeEnabled]);
+  }, [zoneEngulfingDisplays, zoneEngulfingVisibility, displayCandles, tableTimeframeData, fibExitBlocksOverlay, pullbackChartSetups, scalpChartDisplays, blockedGoldChartEntry, displayZones, showInternal, hasTradeDrawingExpired, visibleCanonicalTradeRecords, directZoneTrades, granularity, tradeDisplayAsOf, tradeStyleEnabled, completedChartTradeKeys, directZoneEntryDecisions, goldScalpingAccuracyTrades, hasRetainedDirectTradeSource, liveMt5TradeOverlays, marketSymbol, mtfRows, overlayStyleEnabled, replayIndex, retainedChartTradesForTimeframe, tradeOverlays, tradingTimeEnabled]);
 
   useEffect(() => {
     candleSeriesRef.current?.applyOptions({ autoscaleInfoProvider: undefined });
@@ -7038,14 +7049,14 @@ export const OandaProChart: React.FC<{
       box.style.boxSizing = 'border-box';
       box.style.overflow = 'hidden';
       const label = document.createElement('span');
-      label.textContent = `15M SCALP · ${zone.name}`;
+      label.textContent = `${ABHI_15_1_STRATEGY_NAME} · ${zone.name}`;
       label.style.fontSize = '9px';
       label.style.fontWeight = '800';
       label.style.color = zone.isBuy ? '#047857' : '#be123c';
       box.appendChild(label);
       fragment.appendChild(box);
       if (touchesLivePrice(zone) || zoneLengthModes[key] === 'left') {
-        appendZoneCloseButton(key, `15M SCALP ${zone.name}`, right, Math.min(top, bottom), Math.max(top, bottom));
+        appendZoneCloseButton(key, `${ABHI_15_1_STRATEGY_NAME} ${zone.name}`, right, Math.min(top, bottom), Math.max(top, bottom));
       }
     }
     for (const { zone, label, timeframe, endTime } of mtfDrawingZones) {
@@ -9892,8 +9903,13 @@ export const OandaProChart: React.FC<{
     });
     scheduleOverlayRedraw();
   };
-  const goldZoneEntryRows = zoneEngulfingDisplays.slice(0, 12).map(item => <GoldZoneTableRows key={`zone-entry:${item.id}`} item={item}
+  const goldZoneEntryRows = zoneEngulfingDisplays
+    .filter(item => zoneEngulfingVisibility.get(item.id)?.table !== false)
+    .filter((item, index) => isAbhi15OneDisplay(item) || index < 12)
+    .map(item => <GoldZoneTableRows key={`zone-entry:${item.id}`} item={{ ...item,
+      statusLabel: zoneEngulfingVisibility.get(item.id)?.statusLabel ?? item.statusLabel }}
       replay={replayIndex !== null} onFit={() => fitGoldZoneDrawing(item)}
+      drawingVisible={zoneEngulfingVisibility.get(item.id)?.drawing}
       tapBarsAgo={item.zone ? latestZoneTapBarsAgo(item.zone,
         tableTimeframeData[item.zoneTimeframe]?.candles ?? []) : undefined} />);
   const zoneTableContent = (
@@ -9923,7 +9939,7 @@ export const OandaProChart: React.FC<{
       return (
         <tr key={`scalp-entry-${id}`} className="border-t border-indigo-200 bg-indigo-50/80">
           <td className="px-2 py-1 font-black text-slate-800">
-            <div>SCALP · {zone}<ZoneSourceTimeframeLabel timeframe={sourceSetup?.zoneTimeframe
+            <div>{(sourceSetup?.zoneTimeframe ?? chartEntryRecords.find(record => record.id === id)?.zoneTimeframe) === 'M15' && trade.signal.timeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {zone}<ZoneSourceTimeframeLabel timeframe={sourceSetup?.zoneTimeframe
               ?? chartEntryRecords.find(record => record.id === id)?.zoneTimeframe} /></div>
             {sourceTrade.zoneRiskMultiplier !== undefined && <div className="text-[9px] font-bold text-indigo-700">
               {sourceTrade.zoneRiskMultiplier * 100}% of selected risk
@@ -9963,7 +9979,7 @@ export const OandaProChart: React.FC<{
       .slice(0, 3).map(({ zone, zoneTimeframe, trade }) => (
         <tr key={`blocked-scalp-${zoneTimeframe}-${zone.id}-${trade.signal.time}`}
           className="border-t border-amber-200 bg-amber-50/80">
-          <td className="px-2 py-1 font-black text-slate-700">SCALP · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
+          <td className="px-2 py-1 font-black text-slate-700">{zoneTimeframe === 'M15' && trade.signal.timeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
           <td className="px-2 py-1 font-bold text-slate-600">BUY SETUP</td>
           <td className="px-2 py-1 text-slate-400">—</td>
           <td className="px-2 py-1 text-center font-black text-slate-600">{trade.signal.type}</td>
@@ -9980,7 +9996,7 @@ export const OandaProChart: React.FC<{
       .slice(0, 3).map(({ zone, zoneTimeframe, trade, opposingZoneBlock }) => (
         <tr key={`opposing-scalp-${zoneTimeframe}-${zone.id}-${trade.signal.time}`}
           className="border-t border-amber-200 bg-amber-50/80">
-          <td className="px-2 py-1 font-black text-slate-700">SCALP · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
+          <td className="px-2 py-1 font-black text-slate-700">{zoneTimeframe === 'M15' && trade.signal.timeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
           <td className="px-2 py-1 font-bold text-slate-600">
             {trade.signal.direction === 'bullish' ? 'BUY' : 'SELL'} SETUP
           </td>
@@ -10454,7 +10470,7 @@ export const OandaProChart: React.FC<{
     })}
     </>
   );
-  const hasZoneTableContent = zoneEngulfingDisplays.length > 0 || React.Children.toArray(zoneTableContent.props.children).length > 0;
+  const hasZoneTableContent = goldZoneEntryRows.length > 0 || React.Children.toArray(zoneTableContent.props.children).length > 0;
   const [showZoneTable, toggleZoneTable] = useAutoExpandedTable(hasZoneTableContent);
   const toolbarRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -10710,16 +10726,16 @@ export const OandaProChart: React.FC<{
                             <input type="checkbox" aria-label={`${route} scalping ${tf}`} checked={selected.includes(tf)}
                               onChange={event => void updateMt5Config({ [field]: event.target.checked
                                 ? [...selected, tf] : selected.filter(value => value !== tf) })} />
-                            {tf}
+                            {tf === 'M1' ? `${ABHI_15_1_STRATEGY_NAME} (M15/M1)` : tf}
                           </label>)}
                         </div>
                       </div>;
                     })}
-                    <p className="text-[8px] text-slate-500">Engulfing: M15/M1 (5-pip buffer), H1/M5 (8-pip buffer). Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. TJL2, QML grades, ISS L4 or valid Fib use full risk; other zones use half.</p>
+                    <p className="text-[8px] text-slate-500">{ABHI_15_1_STRATEGY_NAME}: M15 structure with M1 entry (5-pip buffer). H1/M5 engulfing uses an 8-pip buffer. Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. TJL2, QML grades, ISS L4 or valid Fib use full risk; other zones use half.</p>
                     <p className="text-[9px] font-bold text-indigo-800">Zone engulfing exits: 50% at 3R, remainder at the nearest opposing zone on the traded timeframe. Minimum 3R space required. Original SL stays unchanged.</p>
                   </fieldset>}
                   <span className="mt-1 block text-[8px] font-semibold text-slate-500">
-                    Gold scalping uses M15/H1 zones with M1/M5 confirmation. Each style can be enabled independently.
+                    {ABHI_15_1_STRATEGY_NAME} uses M15 structure with M1 entry. Gold scalping also supports H1 zones with M5 confirmation. Each style can be enabled independently.
                     {' '}OFF hides that style across the dashboard and stops its alerts and new orders.
                     {' '}Bollinger chart studies remain available with automatic trading OFF.
                   </span>

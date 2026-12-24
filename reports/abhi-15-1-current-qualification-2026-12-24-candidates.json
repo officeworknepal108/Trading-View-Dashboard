@@ -1,0 +1,3815 @@
+{
+  "method": {
+    "createdUTC": "2026-12-24T10:14:30.193Z",
+    "source": "reports/gold-zone-market-data-2026-12-23.json",
+    "sourceSHA256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a",
+    "sourceFiles": {
+      "src/services/mtf.ts": "3efd647f4cab9f08ccb8adfb1b3a71d83baac3e32d806fce852cb0586edd78f3",
+      "src/services/goldScalping.ts": "a60b44aa1fb5a6fe34bd50a10f47799cc9a824e5aaa6d326a70621b7fce5004c",
+      "src/services/marketStructure.ts": "02cf000c1f4b2a862aebe7c31472a7589e099ec34a9e49fa8ba49ac654d5cf45",
+      "src/services/tradeLevels.ts": "8e4638c94754266a5e96cc2cdea9a9cc9f37e45ef4bdaf1a1fbc9630de99f94b",
+      "src/services/swingFib.ts": "9f4885cadefc94781b206a93ef78ca22d0b060710bc8bd306566233108da436b",
+      "src/services/swingFibConfluence.ts": "236be92a5580a0376db2a0c4f557426899045bf89d00a4b63f5c48f793bac9f6",
+      "src/services/dayFib.ts": "011cc2c80f8dfc2b1e795a5ff43f6652ff9298de22124bfd1bb0ea4a60fd358b",
+      "src/services/dayFibConfluence.ts": "207cf6200fb570951e5e139b7a470104d803cb9f0f9985f529859e9c8f64c1f4",
+      "src/services/zoneConfluence.ts": "833680d6f27363bb22d998c1f8607669683764d28e94c32810038d578a295a13",
+      "src/services/tradingTime.ts": "9bf8841582e5019db3aa437fa7566ffa4d242e70cdd401115217a844100222a4",
+      "reports/backtest-abhi-15-1-current-qualification-2026-12-24.ts": "80f2d30f32a26022a74841bd8d6ce82aa4e704edc3e7d89e010e8415ee4ceb17"
+    },
+    "periodNepal": "2026-09-23 00:00 inclusive through 2026-12-23 00:00 exclusive (last full Nepal day: December 22)",
+    "fromUTC": "2026-09-22T18:15:00.000Z",
+    "untilExclusiveUTC": "2026-12-22T18:15:00.000Z",
+    "selectedRiskUSD": 50,
+    "fullRiskUSD": 50,
+    "otherZoneRiskUSD": 25,
+    "mode": "STAGED_1R_3R_ZONE",
+    "routes": [
+      "M15/M1",
+      "H1/M5"
+    ],
+    "paths": [
+      "HL",
+      "LH"
+    ],
+    "gapPolicies": [
+      "OBSERVED_BARS",
+      "STRICT_GAP_STOP"
+    ],
+    "pendingExpiryMinutes": 240,
+    "riskAllocation": "TJL2, QML grades and ISS L4 use full selected risk; other eligible zones use full risk with numerical Fib confluence, otherwise half. Extreme A+ selects lower BUY / higher SELL structural TJL2 within 50 pips; Internal zones are disabled for entries, including CHOCH retests, but valid Internal opposing zones remain targets.",
+    "qualification": "Current production direct/CHOCH engulfing finder and entry/SL/risk-allocation functions. CHOCH fallback on zones wider than 100 pips, exact MTF source pair, derived-zone midpoint retest, no Fib entry filter. Closed H1 bias, 60% body, valid zone depth and existing zone opportunity guards. No separate sweep. Entry planning calls STAGED_1R_3R_ZONE with all same-timeframe opposing zones and H1 context.",
+    "structure": "Rolling 1500 FULLY CLOSED native bars. Same source/confirmation mappings, higher-timeframe VIP support on BOTH zone and lower confirmation structure, structure/Swing/Day/H1-swing Fib as server; no future bars or current completed HTF extrema.",
+    "firstSignal": "First qualifying signal per zone. Earlier qualifying signals returned by production finder retire later entries. Seven calendar days before study initialize used/first-signal state; portfolios reset flat at study start.",
+    "portfolio": "Both routes together, one position or pending reservation at a time; one attempt per zone. Overlapping valid H1 areas suppress M15. Same-time unrelated candidates choose H1 then zone ID. No outcome-based selection.",
+    "exits": "Maximum 50-pip initial entry/SL distance on both routes, otherwise limit. Nearest active valid opposing same-timeframe zone facing edge must offer at least 3R. Close 50% of original at 1R and move the remainder SL to entry; close another 30% of original at 3R (80% cumulatively); final 20% at the opposing zone. Exactly 3R final zone closes all remaining volume there. Minimum 3R clearance retained to make these stages possible. Legacy exits are replayed on the same candidates and independently rescheduled as a comparison. Frozen planned targets. Cancel unfilled limits at final opposing target or current session expiry.",
+    "gapStudy": "OBSERVED_BARS carries positions through missing observed intervals, flags all affected rows and applies adverse opening-stop gaps at observed open. STRICT_GAP_STOP leaves outcomes unresolved at the first missing M1 minute and conservatively reserves the portfolio through study end. Neither reconstructs unseen prices.",
+    "replay": "All executions resolved on observed M1 bid OHLC, including H1/M5 entries. Separate monotone O-H-L-C and O-L-H-C scenarios and independent portfolio schedules. Carry across observed price gaps; adverse opening gaps fill stop at opening price. No assumed ticks inside gaps. Gap-exposed outcomes disclosed separately.",
+    "costs": "Gross USD before measured costs. Separate assumed 0.20 and 0.50 price-unit round-trip cost sensitivities. Fractional lot sizing, fixed dollars, no compounding. No actual spread, commissions, slippage distribution or broker volume-step enforcement.",
+    "limits": "Core strategy research, not broker-execution replication: historical news calendar, daily-loss cap, live spread/freshness/volatility/repeat-area broker guards are not reconstructed. Current broker UTC offset applied across history; historical DST not independently verified. No profitability filter optimization.",
+    "sessionsNepal": [
+      {
+        "startMinute": 345,
+        "endMinute": 495,
+        "label": "5:45 AM–8:15 AM"
+      },
+      {
+        "startMinute": 705,
+        "endMinute": 885,
+        "label": "11:45 AM–2:45 PM"
+      },
+      {
+        "startMinute": 1065,
+        "endMinute": 1245,
+        "label": "5:45 PM–8:45 PM"
+      }
+    ],
+    "coverage": {
+      "M1": {
+        "bars": 98886,
+        "firstUTC": "2026-09-11T20:10:00.000Z",
+        "lastUTC": "2026-12-22T18:14:00.000Z"
+      },
+      "M5": {
+        "bars": 34977,
+        "firstUTC": "2026-06-26T11:05:00.000Z",
+        "lastUTC": "2026-12-22T18:10:00.000Z"
+      },
+      "M15": {
+        "bars": 19992,
+        "firstUTC": "2026-02-18T16:30:00.000Z",
+        "lastUTC": "2026-12-22T18:00:00.000Z"
+      },
+      "M30": {
+        "bars": 11995,
+        "firstUTC": "2025-12-16T21:00:00.000Z",
+        "lastUTC": "2026-12-22T17:30:00.000Z"
+      },
+      "H1": {
+        "bars": 14997,
+        "firstUTC": "2024-06-11T11:00:00.000Z",
+        "lastUTC": "2026-12-22T17:00:00.000Z"
+      },
+      "H4": {
+        "bars": 5999,
+        "firstUTC": "2023-02-07T10:00:00.000Z",
+        "lastUTC": "2026-12-22T14:00:00.000Z"
+      },
+      "D": {
+        "bars": 1806,
+        "firstUTC": "2019-12-22T22:00:00.000Z",
+        "lastUTC": "2026-12-20T22:00:00.000Z"
+      }
+    }
+  },
+  "counters": {
+    "INTERNAL_ENTRY_DISABLED_SCAN": 40344,
+    "H1_STRUCTURE_DISAGREES": 3100,
+    "ZONE_OPPORTUNITY_GUARD": 7,
+    "PREPERIOD_FIRST_SIGNAL": 1,
+    "H1_OVERLAP_PRIORITY": 10,
+    "OPPOSING_ZONE_UNDER_3R": 9,
+    "EXTREME_TJL2_BLOCKED_SCAN": 1183,
+    "NO_OPPOSING_TARGET": 8,
+    "EARLIER_FIRST_CONFIRMATION": 2
+  },
+  "candidates": [
+    {
+      "id": "H1:SUPPLY-1791374400-4122.62:1791425700",
+      "zoneKey": "H1:SUPPLY-1791374400-4122.62",
+      "zoneName": "SUPPLY",
+      "zoneCategory": "supplyDemand",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T3",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1791425400,
+      "plannedAt": 1791425700,
+      "plannedUTC": "2026-10-08T02:15:00.000Z",
+      "plannedNepal": "2026-10-08 08:00:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "LIMIT",
+      "nextOpen": 4121.47,
+      "entry": 4130.93,
+      "stop": 4135.93,
+      "target": 4075.58,
+      "oneR": 4125.93,
+      "threeR": 4115.93,
+      "tp1": 4125.93,
+      "targetR": 11.070000000000073,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1791426660,
+      "zoneTarget": {
+        "id": "DEMAND-1785888000-4075.58",
+        "timeframe": "H1",
+        "bottom": 4065.25,
+        "top": 4075.58,
+        "price": 4075.58,
+        "knownAt": 1791425700
+      },
+      "fibConfluence": false,
+      "zoneBottom": 4116.87,
+      "zoneTop": 4122.62,
+      "zoneStart": 1791374400,
+      "zoneActivated": 1791381600,
+      "pattern": [
+        {
+          "time": 1791424800,
+          "open": 4116.99,
+          "high": 4133.11,
+          "low": 4116.14,
+          "close": 4129.78,
+          "volume": 9032,
+          "complete": true
+        },
+        {
+          "time": 1791425100,
+          "open": 4129.78,
+          "high": 4135.13,
+          "low": 4124.87,
+          "close": 4126.13,
+          "volume": 5628,
+          "complete": true
+        },
+        {
+          "time": 1791425400,
+          "open": 4126.1,
+          "high": 4126.16,
+          "low": 4121.2,
+          "close": 4121.48,
+          "volume": 5172,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1791421200,
+      "h1OverlapCount": 3,
+      "opposingEvidence": [
+        {
+          "id": "TJL2-1784509200-3995.5517",
+          "bottom": 3982.55,
+          "top": 3995.5517,
+          "isBuy": true,
+          "startTime": 1784509200,
+          "activeFromTime": 1784523600
+        },
+        {
+          "id": "DEMAND-1784512800-4008.62",
+          "bottom": 3995.63,
+          "top": 4008.62,
+          "isBuy": true,
+          "startTime": 1784512800,
+          "activeFromTime": 1784523600
+        },
+        {
+          "id": "TJL2-1784559600-4005.8923",
+          "bottom": 3998.03,
+          "top": 4005.8923,
+          "isBuy": true,
+          "startTime": 1784559600,
+          "activeFromTime": 1784606400
+        },
+        {
+          "id": "TJL1-1785250800-4022.2322",
+          "bottom": 4011.12,
+          "top": 4022.2322,
+          "isBuy": true,
+          "startTime": 1785250800,
+          "activeFromTime": 1785369600,
+          "confirmationTime": 1785344400
+        },
+        {
+          "id": "DB-1785337200-4004.8354",
+          "bottom": 3995.88,
+          "top": 4004.8354,
+          "isBuy": true,
+          "startTime": 1785337200,
+          "activeFromTime": 1785369600
+        },
+        {
+          "id": "Internal TJL1-1785391200-4028.43",
+          "bottom": 4028.43,
+          "top": 4033.8232,
+          "isBuy": true,
+          "startTime": 1785391200,
+          "activeFromTime": 1785906000
+        },
+        {
+          "id": "TJL2-1785765600-4032.2352",
+          "bottom": 4018.86,
+          "top": 4032.2352,
+          "isBuy": true,
+          "startTime": 1785765600,
+          "activeFromTime": 1785902400
+        },
+        {
+          "id": "Internal DB-1785765600-4018.86",
+          "bottom": 4018.86,
+          "top": 4032.2352,
+          "isBuy": true,
+          "startTime": 1785765600,
+          "activeFromTime": 1785906000
+        },
+        {
+          "id": "DEMAND-1785888000-4075.58",
+          "bottom": 4065.25,
+          "top": 4075.58,
+          "isBuy": true,
+          "startTime": 1785888000,
+          "activeFromTime": 1785902400
+        }
+      ],
+      "executionIndex": 25125
+    },
+    {
+      "id": "H1:TJL1-1790607600-4118.6574:1791425700",
+      "zoneKey": "H1:TJL1-1790607600-4118.6574",
+      "zoneName": "TJL1",
+      "zoneCategory": "mg",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T3",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1791425400,
+      "plannedAt": 1791425700,
+      "plannedUTC": "2026-10-08T02:15:00.000Z",
+      "plannedNepal": "2026-10-08 08:00:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "LIMIT",
+      "nextOpen": 4121.47,
+      "entry": 4130.93,
+      "stop": 4135.93,
+      "target": 4075.58,
+      "oneR": 4125.93,
+      "threeR": 4115.93,
+      "tp1": 4125.93,
+      "targetR": 11.070000000000073,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1791426660,
+      "zoneTarget": {
+        "id": "DEMAND-1785888000-4075.58",
+        "timeframe": "H1",
+        "bottom": 4065.25,
+        "top": 4075.58,
+        "price": 4075.58,
+        "knownAt": 1791425700
+      },
+      "fibConfluence": false,
+      "zoneBottom": 4110.76,
+      "zoneTop": 4118.6574,
+      "zoneStart": 1790607600,
+      "zoneActivated": 1791392400,
+      "pattern": [
+        {
+          "time": 1791424800,
+          "open": 4116.99,
+          "high": 4133.11,
+          "low": 4116.14,
+          "close": 4129.78,
+          "volume": 9032,
+          "complete": true
+        },
+        {
+          "time": 1791425100,
+          "open": 4129.78,
+          "high": 4135.13,
+          "low": 4124.87,
+          "close": 4126.13,
+          "volume": 5628,
+          "complete": true
+        },
+        {
+          "time": 1791425400,
+          "open": 4126.1,
+          "high": 4126.16,
+          "low": 4121.2,
+          "close": 4121.48,
+          "volume": 5172,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1791421200,
+      "h1OverlapCount": 3,
+      "opposingEvidence": [
+        {
+          "id": "TJL2-1784509200-3995.5517",
+          "bottom": 3982.55,
+          "top": 3995.5517,
+          "isBuy": true,
+          "startTime": 1784509200,
+          "activeFromTime": 1784523600
+        },
+        {
+          "id": "DEMAND-1784512800-4008.62",
+          "bottom": 3995.63,
+          "top": 4008.62,
+          "isBuy": true,
+          "startTime": 1784512800,
+          "activeFromTime": 1784523600
+        },
+        {
+          "id": "TJL2-1784559600-4005.8923",
+          "bottom": 3998.03,
+          "top": 4005.8923,
+          "isBuy": true,
+          "startTime": 1784559600,
+          "activeFromTime": 1784606400
+        },
+        {
+          "id": "TJL1-1785250800-4022.2322",
+          "bottom": 4011.12,
+          "top": 4022.2322,
+          "isBuy": true,
+          "startTime": 1785250800,
+          "activeFromTime": 1785369600,
+          "confirmationTime": 1785344400
+        },
+        {
+          "id": "DB-1785337200-4004.8354",
+          "bottom": 3995.88,
+          "top": 4004.8354,
+          "isBuy": true,
+          "startTime": 1785337200,
+          "activeFromTime": 1785369600
+        },
+        {
+          "id": "Internal TJL1-1785391200-4028.43",
+          "bottom": 4028.43,
+          "top": 4033.8232,
+          "isBuy": true,
+          "startTime": 1785391200,
+          "activeFromTime": 1785906000
+        },
+        {
+          "id": "TJL2-1785765600-4032.2352",
+          "bottom": 4018.86,
+          "top": 4032.2352,
+          "isBuy": true,
+          "startTime": 1785765600,
+          "activeFromTime": 1785902400
+        },
+        {
+          "id": "Internal DB-1785765600-4018.86",
+          "bottom": 4018.86,
+          "top": 4032.2352,
+          "isBuy": true,
+          "startTime": 1785765600,
+          "activeFromTime": 1785906000
+        },
+        {
+          "id": "DEMAND-1785888000-4075.58",
+          "bottom": 4065.25,
+          "top": 4075.58,
+          "isBuy": true,
+          "startTime": 1785888000,
+          "activeFromTime": 1785902400
+        }
+      ],
+      "executionIndex": 25125
+    },
+    {
+      "id": "M15:TJL2-1793129400-4055.3018:1793194740",
+      "zoneKey": "M15:TJL2-1793129400-4055.3018",
+      "zoneName": "SBR",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1793194680,
+      "plannedAt": 1793194740,
+      "plannedUTC": "2026-10-28T13:39:00.000Z",
+      "plannedNepal": "2026-10-28 19:24:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "MARKET",
+      "nextOpen": 4055.02,
+      "entry": 4055.02,
+      "stop": 4057.6,
+      "target": 4026.81,
+      "oneR": 4052.44,
+      "threeR": 4047.28,
+      "tp1": 4052.44,
+      "targetR": 10.934108527132105,
+      "risk": 2.5799999999999272,
+      "riskPips": 25.8,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1793199660,
+      "zoneTarget": {
+        "id": "Internal TJL1-1793029500-4026.81",
+        "timeframe": "M15",
+        "bottom": 4023.2288999999996,
+        "top": 4026.81,
+        "price": 4026.81,
+        "knownAt": 1793194740
+      },
+      "fibConfluence": true,
+      "zoneBottom": 4054.33,
+      "zoneTop": 4055.3018,
+      "zoneStart": 1793129400,
+      "zoneActivated": 1793156400,
+      "pattern": [
+        {
+          "time": 1793194620,
+          "open": 4055.33,
+          "high": 4057.1,
+          "low": 4055.14,
+          "close": 4056.41,
+          "volume": 725,
+          "complete": true
+        },
+        {
+          "time": 1793194680,
+          "open": 4056.41,
+          "high": 4056.82,
+          "low": 4054.9,
+          "close": 4055.02,
+          "volume": 645,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1793188800,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1792724400-3992.092",
+          "bottom": 3986.67,
+          "top": 3992.092,
+          "isBuy": true,
+          "startTime": 1792724400,
+          "activeFromTime": 1793115000
+        },
+        {
+          "id": "DB-1792769400-3978.0898",
+          "bottom": 3975.53,
+          "top": 3978.0898,
+          "isBuy": true,
+          "startTime": 1792769400,
+          "activeFromTime": 1793115000
+        },
+        {
+          "id": "Internal DB-1793025900-3988.47",
+          "bottom": 3988.47,
+          "top": 3993.2655,
+          "isBuy": true,
+          "startTime": 1793025900,
+          "activeFromTime": 1793030400
+        },
+        {
+          "id": "Internal TJL1-1793029500-4026.81",
+          "bottom": 4023.2288999999996,
+          "top": 4026.81,
+          "isBuy": true,
+          "startTime": 1793029500,
+          "activeFromTime": 1793113200,
+          "confirmationTime": 1793113200
+        },
+        {
+          "id": "Internal TJL2-1793094300-3989.14",
+          "bottom": 3989.14,
+          "top": 3992.4919,
+          "isBuy": true,
+          "startTime": 1793094300,
+          "activeFromTime": 1793112300
+        }
+      ],
+      "executionIndex": 45113
+    },
+    {
+      "id": "M15:TJL2-1793633400-3954.7126:1793668680",
+      "zoneKey": "M15:TJL2-1793633400-3954.7126",
+      "zoneName": "SBR",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1793668620,
+      "plannedAt": 1793668680,
+      "plannedUTC": "2026-11-03T01:18:00.000Z",
+      "plannedNepal": "2026-11-03 07:03:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "MARKET",
+      "nextOpen": 3953.91,
+      "entry": 3953.91,
+      "stop": 3958.37,
+      "target": 3923.8,
+      "oneR": 3949.45,
+      "threeR": 3940.5299999999997,
+      "tp1": 3949.45,
+      "targetR": 6.751121076233056,
+      "risk": 4.460000000000036,
+      "riskPips": 44.6,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1793673060,
+      "zoneTarget": {
+        "id": "TJL2-1793376000-3923.8",
+        "timeframe": "M15",
+        "bottom": 3917.5886,
+        "top": 3923.8,
+        "price": 3923.8,
+        "knownAt": 1793668680
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3950.43,
+      "zoneTop": 3954.7126,
+      "zoneStart": 1793633400,
+      "zoneActivated": 1793649600,
+      "pattern": [
+        {
+          "time": 1793668560,
+          "open": 3954.35,
+          "high": 3957.87,
+          "low": 3954.34,
+          "close": 3956.18,
+          "volume": 1074,
+          "complete": true
+        },
+        {
+          "time": 1793668620,
+          "open": 3956.19,
+          "high": 3956.48,
+          "low": 3953.22,
+          "close": 3953.9,
+          "volume": 1003,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1793664000,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1793373300-3905.0928000000004",
+          "bottom": 3891.3,
+          "top": 3905.0928000000004,
+          "isBuy": true,
+          "startTime": 1793373300,
+          "activeFromTime": 1793628000,
+          "confirmationTime": 1793386800
+        },
+        {
+          "id": "TJL2-1793376000-3923.8",
+          "bottom": 3917.5886,
+          "top": 3923.8,
+          "isBuy": true,
+          "startTime": 1793376000,
+          "activeFromTime": 1793628000
+        },
+        {
+          "id": "DB-1793393100-3870.62",
+          "bottom": 3870.03,
+          "top": 3870.62,
+          "isBuy": true,
+          "startTime": 1793393100,
+          "activeFromTime": 1793628000
+        },
+        {
+          "id": "iss-l4-1793581200",
+          "bottom": 3892.68,
+          "top": 3902.1092999999996,
+          "isBuy": true,
+          "startTime": 1793581200,
+          "activeFromTime": 1793587500
+        },
+        {
+          "id": "Internal TJL2-1793587500-3892.86",
+          "bottom": 3892.86,
+          "top": 3894.9399,
+          "isBuy": true,
+          "startTime": 1793587500,
+          "activeFromTime": 1793598300
+        },
+        {
+          "id": "Internal TJL2-1793607300-3891.08",
+          "bottom": 3891.08,
+          "top": 3895.3143999999998,
+          "isBuy": true,
+          "startTime": 1793607300,
+          "activeFromTime": 1793627100
+        }
+      ],
+      "executionIndex": 49887
+    },
+    {
+      "id": "M15:TJL1-1793630700-3966.26:1793714220",
+      "zoneKey": "M15:TJL1-1793630700-3966.26",
+      "zoneName": "QML",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T2",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1793714160,
+      "plannedAt": 1793714220,
+      "plannedUTC": "2026-11-03T13:57:00.000Z",
+      "plannedNepal": "2026-11-03 19:42:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "MARKET",
+      "nextOpen": 3962.09,
+      "entry": 3962.09,
+      "stop": 3966.92,
+      "target": 3929.85,
+      "oneR": 3957.26,
+      "threeR": 3947.6000000000004,
+      "tp1": 3957.26,
+      "targetR": 6.674948240165781,
+      "risk": 4.829999999999927,
+      "riskPips": 48.3,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1793718060,
+      "zoneTarget": {
+        "id": "TJL2-1793682900-3929.85",
+        "timeframe": "M15",
+        "bottom": 3927.8505,
+        "top": 3929.85,
+        "price": 3929.85,
+        "knownAt": 1793714220
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3964.3532999999998,
+      "zoneTop": 3966.26,
+      "zoneStart": 1793630700,
+      "zoneActivated": 1793649600,
+      "pattern": [
+        {
+          "time": 1793714040,
+          "open": 3963.01,
+          "high": 3965.75,
+          "low": 3963.01,
+          "close": 3965.14,
+          "volume": 1459,
+          "complete": true
+        },
+        {
+          "time": 1793714100,
+          "open": 3965.14,
+          "high": 3966.42,
+          "low": 3963.3,
+          "close": 3964.01,
+          "volume": 1335,
+          "complete": true
+        },
+        {
+          "time": 1793714160,
+          "open": 3964.02,
+          "high": 3964.08,
+          "low": 3960.9,
+          "close": 3962.09,
+          "volume": 1264,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1793707200,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1793373300-3905.0928000000004",
+          "bottom": 3891.3,
+          "top": 3905.0928000000004,
+          "isBuy": true,
+          "startTime": 1793373300,
+          "activeFromTime": 1793628000,
+          "confirmationTime": 1793386800
+        },
+        {
+          "id": "DB-1793393100-3870.62",
+          "bottom": 3870.03,
+          "top": 3870.62,
+          "isBuy": true,
+          "startTime": 1793393100,
+          "activeFromTime": 1793628000
+        },
+        {
+          "id": "iss-l4-1793581200",
+          "bottom": 3892.68,
+          "top": 3902.1092999999996,
+          "isBuy": true,
+          "startTime": 1793581200,
+          "activeFromTime": 1793587500
+        },
+        {
+          "id": "Internal TJL2-1793587500-3892.86",
+          "bottom": 3892.86,
+          "top": 3894.9399,
+          "isBuy": true,
+          "startTime": 1793587500,
+          "activeFromTime": 1793598300
+        },
+        {
+          "id": "Internal TJL2-1793607300-3891.08",
+          "bottom": 3891.08,
+          "top": 3895.3143999999998,
+          "isBuy": true,
+          "startTime": 1793607300,
+          "activeFromTime": 1793627100
+        },
+        {
+          "id": "TJL1-1793680200-3922.7306",
+          "bottom": 3921.3,
+          "top": 3922.7306,
+          "isBuy": true,
+          "startTime": 1793680200,
+          "activeFromTime": 1793711700,
+          "confirmationTime": 1793685600
+        },
+        {
+          "id": "TJL2-1793682900-3929.85",
+          "bottom": 3927.8505,
+          "top": 3929.85,
+          "isBuy": true,
+          "startTime": 1793682900,
+          "activeFromTime": 1793711700
+        },
+        {
+          "id": "DB-1793696400-3896.9573",
+          "bottom": 3895.26,
+          "top": 3896.9573,
+          "isBuy": true,
+          "startTime": 1793696400,
+          "activeFromTime": 1793711700
+        }
+      ],
+      "executionIndex": 50646
+    },
+    {
+      "id": "M15:TJL2-1793665800-3964.32:1793714220",
+      "zoneKey": "M15:TJL2-1793665800-3964.32",
+      "zoneName": "TJL2",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T2",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1793714160,
+      "plannedAt": 1793714220,
+      "plannedUTC": "2026-11-03T13:57:00.000Z",
+      "plannedNepal": "2026-11-03 19:42:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "MARKET",
+      "nextOpen": 3962.09,
+      "entry": 3962.09,
+      "stop": 3966.92,
+      "target": 3929.85,
+      "oneR": 3957.26,
+      "threeR": 3947.6000000000004,
+      "tp1": 3957.26,
+      "targetR": 6.674948240165781,
+      "risk": 4.829999999999927,
+      "riskPips": 48.3,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1793718060,
+      "zoneTarget": {
+        "id": "TJL2-1793682900-3929.85",
+        "timeframe": "M15",
+        "bottom": 3927.8505,
+        "top": 3929.85,
+        "price": 3929.85,
+        "knownAt": 1793714220
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3957.1133,
+      "zoneTop": 3964.32,
+      "zoneStart": 1793665800,
+      "zoneActivated": 1793676600,
+      "pattern": [
+        {
+          "time": 1793714040,
+          "open": 3963.01,
+          "high": 3965.75,
+          "low": 3963.01,
+          "close": 3965.14,
+          "volume": 1459,
+          "complete": true
+        },
+        {
+          "time": 1793714100,
+          "open": 3965.14,
+          "high": 3966.42,
+          "low": 3963.3,
+          "close": 3964.01,
+          "volume": 1335,
+          "complete": true
+        },
+        {
+          "time": 1793714160,
+          "open": 3964.02,
+          "high": 3964.08,
+          "low": 3960.9,
+          "close": 3962.09,
+          "volume": 1264,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1793707200,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1793373300-3905.0928000000004",
+          "bottom": 3891.3,
+          "top": 3905.0928000000004,
+          "isBuy": true,
+          "startTime": 1793373300,
+          "activeFromTime": 1793628000,
+          "confirmationTime": 1793386800
+        },
+        {
+          "id": "DB-1793393100-3870.62",
+          "bottom": 3870.03,
+          "top": 3870.62,
+          "isBuy": true,
+          "startTime": 1793393100,
+          "activeFromTime": 1793628000
+        },
+        {
+          "id": "iss-l4-1793581200",
+          "bottom": 3892.68,
+          "top": 3902.1092999999996,
+          "isBuy": true,
+          "startTime": 1793581200,
+          "activeFromTime": 1793587500
+        },
+        {
+          "id": "Internal TJL2-1793587500-3892.86",
+          "bottom": 3892.86,
+          "top": 3894.9399,
+          "isBuy": true,
+          "startTime": 1793587500,
+          "activeFromTime": 1793598300
+        },
+        {
+          "id": "Internal TJL2-1793607300-3891.08",
+          "bottom": 3891.08,
+          "top": 3895.3143999999998,
+          "isBuy": true,
+          "startTime": 1793607300,
+          "activeFromTime": 1793627100
+        },
+        {
+          "id": "TJL1-1793680200-3922.7306",
+          "bottom": 3921.3,
+          "top": 3922.7306,
+          "isBuy": true,
+          "startTime": 1793680200,
+          "activeFromTime": 1793711700,
+          "confirmationTime": 1793685600
+        },
+        {
+          "id": "TJL2-1793682900-3929.85",
+          "bottom": 3927.8505,
+          "top": 3929.85,
+          "isBuy": true,
+          "startTime": 1793682900,
+          "activeFromTime": 1793711700
+        },
+        {
+          "id": "DB-1793696400-3896.9573",
+          "bottom": 3895.26,
+          "top": 3896.9573,
+          "isBuy": true,
+          "startTime": 1793696400,
+          "activeFromTime": 1793711700
+        }
+      ],
+      "executionIndex": 50646
+    },
+    {
+      "id": "M15:TJL2-1793275200-4039.36:1793781720",
+      "zoneKey": "M15:TJL2-1793275200-4039.36",
+      "zoneName": "TJL2",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1793781660,
+      "plannedAt": 1793781720,
+      "plannedUTC": "2026-11-04T08:42:00.000Z",
+      "plannedNepal": "2026-11-04 14:27:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "MARKET",
+      "nextOpen": 4035.96,
+      "entry": 4035.96,
+      "stop": 4039.4,
+      "target": 3971.39,
+      "oneR": 4032.52,
+      "threeR": 4025.64,
+      "tp1": 4032.52,
+      "targetR": 18.770348837209053,
+      "risk": 3.4400000000000546,
+      "riskPips": 34.4,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1793782860,
+      "zoneTarget": {
+        "id": "TJL1-1793713500-3971.39",
+        "timeframe": "M15",
+        "bottom": 3963.9978,
+        "top": 3971.39,
+        "price": 3971.39,
+        "knownAt": 1793781720
+      },
+      "fibConfluence": false,
+      "zoneBottom": 4036.0103,
+      "zoneTop": 4039.36,
+      "zoneStart": 1793275200,
+      "zoneActivated": 1793294100,
+      "pattern": [
+        {
+          "time": 1793781600,
+          "open": 4037.23,
+          "high": 4038.83,
+          "low": 4036.32,
+          "close": 4038.5,
+          "volume": 680,
+          "complete": true
+        },
+        {
+          "time": 1793781660,
+          "open": 4038.52,
+          "high": 4038.9,
+          "low": 4035.45,
+          "close": 4035.96,
+          "volume": 630,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1793775600,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1793373300-3905.0928000000004",
+          "bottom": 3891.3,
+          "top": 3905.0928000000004,
+          "isBuy": true,
+          "startTime": 1793373300,
+          "activeFromTime": 1793628000,
+          "confirmationTime": 1793386800
+        },
+        {
+          "id": "DB-1793393100-3870.62",
+          "bottom": 3870.03,
+          "top": 3870.62,
+          "isBuy": true,
+          "startTime": 1793393100,
+          "activeFromTime": 1793628000
+        },
+        {
+          "id": "iss-l4-1793581200",
+          "bottom": 3892.68,
+          "top": 3902.1092999999996,
+          "isBuy": true,
+          "startTime": 1793581200,
+          "activeFromTime": 1793587500
+        },
+        {
+          "id": "Internal TJL2-1793587500-3892.86",
+          "bottom": 3892.86,
+          "top": 3894.9399,
+          "isBuy": true,
+          "startTime": 1793587500,
+          "activeFromTime": 1793598300
+        },
+        {
+          "id": "Internal TJL2-1793607300-3891.08",
+          "bottom": 3891.08,
+          "top": 3895.3143999999998,
+          "isBuy": true,
+          "startTime": 1793607300,
+          "activeFromTime": 1793627100
+        },
+        {
+          "id": "DB-1793696400-3896.9573",
+          "bottom": 3895.26,
+          "top": 3896.9573,
+          "isBuy": true,
+          "startTime": 1793696400,
+          "activeFromTime": 1793711700
+        },
+        {
+          "id": "TJL1-1793713500-3971.39",
+          "bottom": 3963.9978,
+          "top": 3971.39,
+          "isBuy": true,
+          "startTime": 1793713500,
+          "activeFromTime": 1793772000,
+          "confirmationTime": 1793772000
+        },
+        {
+          "id": "TJL2-1793736000-3918.5647",
+          "bottom": 3917.53,
+          "top": 3918.5647,
+          "isBuy": true,
+          "startTime": 1793736000,
+          "activeFromTime": 1793771100
+        }
+      ],
+      "executionIndex": 51711
+    },
+    {
+      "id": "M15:iss-l3-1794356100:1794401220",
+      "zoneKey": "M15:iss-l3-1794356100",
+      "zoneName": "ISS L3",
+      "zoneCategory": "iss",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T2",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1794401160,
+      "plannedAt": 1794401220,
+      "plannedUTC": "2026-11-11T12:47:00.000Z",
+      "plannedNepal": "2026-11-11 18:32:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "MARKET",
+      "nextOpen": 4043.03,
+      "entry": 4043.03,
+      "stop": 4040.38,
+      "target": 4068.54,
+      "oneR": 4045.6800000000003,
+      "threeR": 4050.9800000000005,
+      "tp1": 4045.6800000000003,
+      "targetR": 9.626415094339203,
+      "risk": 2.650000000000091,
+      "riskPips": 26.5,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1794409260,
+      "zoneTarget": {
+        "id": "TJL1-1794308400-4074.9700000000003",
+        "timeframe": "M15",
+        "bottom": 4068.54,
+        "top": 4074.9700000000003,
+        "price": 4068.54,
+        "knownAt": 1794401220
+      },
+      "fibConfluence": false,
+      "zoneBottom": 4041.1614999999997,
+      "zoneTop": 4041.95,
+      "zoneStart": 1794356100,
+      "zoneActivated": 1794369600,
+      "pattern": [
+        {
+          "time": 1794401040,
+          "open": 4042.22,
+          "high": 4042.26,
+          "low": 4040.97,
+          "close": 4041.2,
+          "volume": 219,
+          "complete": true
+        },
+        {
+          "time": 1794401100,
+          "open": 4041.18,
+          "high": 4041.78,
+          "low": 4040.88,
+          "close": 4041.74,
+          "volume": 266,
+          "complete": true
+        },
+        {
+          "time": 1794401160,
+          "open": 4041.74,
+          "high": 4043.2,
+          "low": 4041.72,
+          "close": 4043.04,
+          "volume": 357,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1794394800,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "DT-1793850300-4146.96",
+          "bottom": 4140.3546,
+          "top": 4146.96,
+          "isBuy": false,
+          "startTime": 1793850300,
+          "activeFromTime": 1793935800
+        },
+        {
+          "id": "TJL1-1794189600-4134.11",
+          "bottom": 4130.8394,
+          "top": 4134.11,
+          "isBuy": false,
+          "startTime": 1794189600,
+          "activeFromTime": 1794306600,
+          "confirmationTime": 1794254400
+        },
+        {
+          "id": "TJL2-1794210300-4086.5986000000003",
+          "bottom": 4084.48,
+          "top": 4086.5986000000003,
+          "isBuy": false,
+          "startTime": 1794210300,
+          "activeFromTime": 1794306600
+        },
+        {
+          "id": "DT-1794255300-4148.56",
+          "bottom": 4144.7063,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794255300,
+          "activeFromTime": 1794306600
+        },
+        {
+          "id": "iss-l4-1794273300",
+          "bottom": 4139.8344,
+          "top": 4141.28,
+          "isBuy": false,
+          "startTime": 1794273300,
+          "activeFromTime": 1794280500
+        },
+        {
+          "id": "Internal TJL1-1794278700-4109.97",
+          "bottom": 4109.97,
+          "top": 4111.6357,
+          "isBuy": false,
+          "startTime": 1794278700,
+          "activeFromTime": 1794303000
+        },
+        {
+          "id": "Internal TJL2-1794281400-4117.37",
+          "bottom": 4116.654799999999,
+          "top": 4117.37,
+          "isBuy": false,
+          "startTime": 1794281400,
+          "activeFromTime": 1794303000
+        },
+        {
+          "id": "Internal DB-1794282300-4108.18",
+          "bottom": 4108.18,
+          "top": 4109.2481,
+          "isBuy": false,
+          "startTime": 1794282300,
+          "activeFromTime": 1794303000
+        },
+        {
+          "id": "Internal DT-1794288600-4127.54",
+          "bottom": 4125.8274,
+          "top": 4127.54,
+          "isBuy": false,
+          "startTime": 1794288600,
+          "activeFromTime": 1794303000
+        },
+        {
+          "id": "TJL1-1794308400-4074.9700000000003",
+          "bottom": 4068.54,
+          "top": 4074.9700000000003,
+          "isBuy": false,
+          "startTime": 1794308400,
+          "activeFromTime": 1794319200,
+          "confirmationTime": 1794319200
+        },
+        {
+          "id": "TJL2-1794314700-4079.84",
+          "bottom": 4079.0947,
+          "top": 4079.84,
+          "isBuy": false,
+          "startTime": 1794314700,
+          "activeFromTime": 1794318300
+        }
+      ],
+      "executionIndex": 58851
+    },
+    {
+      "id": "H1:TJL1-1792767600-4000.6862:1794442800",
+      "zoneKey": "H1:TJL1-1792767600-4000.6862",
+      "zoneName": "QML",
+      "zoneCategory": "mg",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T2",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1794442500,
+      "plannedAt": 1794442800,
+      "plannedUTC": "2026-11-12T00:20:00.000Z",
+      "plannedNepal": "2026-11-12 06:05:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "LIMIT",
+      "nextOpen": 3982.23,
+      "entry": 3972.8199999999997,
+      "stop": 3967.8199999999997,
+      "target": 4013.57,
+      "oneR": 3977.8199999999997,
+      "threeR": 3987.8199999999997,
+      "tp1": 3977.8199999999997,
+      "targetR": 8.150000000000091,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1794450660,
+      "zoneTarget": {
+        "id": "Internal TJL1-1794326400-4013.57",
+        "timeframe": "H1",
+        "bottom": 4013.57,
+        "top": 4022.331,
+        "price": 4013.57,
+        "knownAt": 1794442800
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3975.53,
+      "zoneTop": 4000.6862,
+      "zoneStart": 1792767600,
+      "zoneActivated": 1793844000,
+      "pattern": [
+        {
+          "time": 1794441900,
+          "open": 3974.24,
+          "high": 3977.12,
+          "low": 3971,
+          "close": 3971.05,
+          "volume": 3032,
+          "complete": true
+        },
+        {
+          "time": 1794442200,
+          "open": 3971.05,
+          "high": 3975.78,
+          "low": 3968.62,
+          "close": 3972.42,
+          "volume": 3518,
+          "complete": true
+        },
+        {
+          "time": 1794442500,
+          "open": 3972.45,
+          "high": 3982.29,
+          "low": 3972.16,
+          "close": 3982.23,
+          "volume": 2939,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1794438000,
+      "h1OverlapCount": 1,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1788415200-4440.23",
+          "bottom": 4437.2772,
+          "top": 4440.23,
+          "isBuy": false,
+          "startTime": 1788415200,
+          "activeFromTime": 1788534000,
+          "confirmationTime": 1788440400
+        },
+        {
+          "id": "DT-1788451200-4510.88",
+          "bottom": 4493.1113,
+          "top": 4510.88,
+          "isBuy": false,
+          "startTime": 1788451200,
+          "activeFromTime": 1788534000
+        },
+        {
+          "id": "TJL2-1788537600-4448.9",
+          "bottom": 4436.5282,
+          "top": 4448.9,
+          "isBuy": false,
+          "startTime": 1788537600,
+          "activeFromTime": 1788901200
+        },
+        {
+          "id": "SUPPLY-1789020000-4431.16",
+          "bottom": 4408.47,
+          "top": 4431.16,
+          "isBuy": false,
+          "startTime": 1789020000,
+          "activeFromTime": 1789048800
+        },
+        {
+          "id": "TJL2-1789023600-4435.23",
+          "bottom": 4431.090899999999,
+          "top": 4435.23,
+          "isBuy": false,
+          "startTime": 1789023600,
+          "activeFromTime": 1789048800
+        },
+        {
+          "id": "TJL2-1789138800-4402.51",
+          "bottom": 4401.173,
+          "top": 4402.51,
+          "isBuy": false,
+          "startTime": 1789138800,
+          "activeFromTime": 1789383600
+        },
+        {
+          "id": "Internal TJL1-1789650000-4381.86",
+          "bottom": 4373.055,
+          "top": 4381.86,
+          "isBuy": false,
+          "startTime": 1789650000,
+          "activeFromTime": 1790064000,
+          "confirmationTime": 1789722000
+        },
+        {
+          "id": "TJL2-1789718400-4399.78",
+          "bottom": 4393.4683,
+          "top": 4399.78,
+          "isBuy": false,
+          "startTime": 1789718400,
+          "activeFromTime": 1790265600
+        },
+        {
+          "id": "Internal DT-1789718400-4399.78",
+          "bottom": 4393.4683,
+          "top": 4399.78,
+          "isBuy": false,
+          "startTime": 1789718400,
+          "activeFromTime": 1790064000
+        },
+        {
+          "id": "Internal TJL2-1790107200-4371.38",
+          "bottom": 4363.8246,
+          "top": 4371.38,
+          "isBuy": false,
+          "startTime": 1790107200,
+          "activeFromTime": 1790175600
+        },
+        {
+          "id": "Internal TJL2-1790215200-4303.53",
+          "bottom": 4298.2464,
+          "top": 4303.53,
+          "isBuy": false,
+          "startTime": 1790215200,
+          "activeFromTime": 1790236800
+        },
+        {
+          "id": "Internal TJL1-1790247600-4244.12",
+          "bottom": 4244.12,
+          "top": 4255.4379,
+          "isBuy": false,
+          "startTime": 1790247600,
+          "activeFromTime": 1790571600,
+          "confirmationTime": 1790571600
+        },
+        {
+          "id": "TJL1-1790265600-4253.0960000000005",
+          "bottom": 4244.43,
+          "top": 4253.0960000000005,
+          "isBuy": false,
+          "startTime": 1790265600,
+          "activeFromTime": 1790571600,
+          "confirmationTime": 1790571600
+        },
+        {
+          "id": "TJL2-1790337600-4315.68",
+          "bottom": 4310.8703,
+          "top": 4315.68,
+          "isBuy": false,
+          "startTime": 1790337600,
+          "activeFromTime": 1790560800
+        },
+        {
+          "id": "Internal TJL2-1790337600-4315.68",
+          "bottom": 4310.8703,
+          "top": 4315.68,
+          "isBuy": false,
+          "startTime": 1790337600,
+          "activeFromTime": 1790560800
+        },
+        {
+          "id": "SUPPLY-1790553600-4266.35",
+          "bottom": 4259.74,
+          "top": 4266.35,
+          "isBuy": false,
+          "startTime": 1790553600,
+          "activeFromTime": 1790560800
+        },
+        {
+          "id": "Internal DT-1790773200-4219.38",
+          "bottom": 4208.2122,
+          "top": 4219.38,
+          "isBuy": false,
+          "startTime": 1790773200,
+          "activeFromTime": 1790787600
+        },
+        {
+          "id": "TJL2-1790946000-4226.21",
+          "bottom": 4217.2878,
+          "top": 4226.21,
+          "isBuy": false,
+          "startTime": 1790946000,
+          "activeFromTime": 1791381600
+        },
+        {
+          "id": "Internal DT-1790946000-4226.21",
+          "bottom": 4217.2878,
+          "top": 4226.21,
+          "isBuy": false,
+          "startTime": 1790946000,
+          "activeFromTime": 1791259200
+        },
+        {
+          "id": "Internal TJL1-1791525600-4207.47",
+          "bottom": 4192.9476,
+          "top": 4207.47,
+          "isBuy": false,
+          "startTime": 1791525600,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "TJL2-1791770400-4217.35",
+          "bottom": 4211.7817000000005,
+          "top": 4217.35,
+          "isBuy": false,
+          "startTime": 1791770400,
+          "activeFromTime": 1792674000
+        },
+        {
+          "id": "Internal DT-1791770400-4217.35",
+          "bottom": 4211.7817000000005,
+          "top": 4217.35,
+          "isBuy": false,
+          "startTime": 1791770400,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "Internal TJL2-1791871200-4200.47",
+          "bottom": 4195.4722,
+          "top": 4200.47,
+          "isBuy": false,
+          "startTime": 1791871200,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "Internal TJL2-1792162800-4198.88",
+          "bottom": 4185.2677,
+          "top": 4198.88,
+          "isBuy": false,
+          "startTime": 1792162800,
+          "activeFromTime": 1792674000
+        },
+        {
+          "id": "Internal TJL1-1793890800-4076.18",
+          "bottom": 4076.18,
+          "top": 4084.7092,
+          "isBuy": false,
+          "startTime": 1793890800,
+          "activeFromTime": 1794333600,
+          "confirmationTime": 1793973600
+        },
+        {
+          "id": "Internal TJL2-1793894400-4128.1",
+          "bottom": 4126.9703,
+          "top": 4128.1,
+          "isBuy": false,
+          "startTime": 1793894400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "Internal DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "Internal TJL1-1794326400-4013.57",
+          "bottom": 4013.57,
+          "top": 4022.331,
+          "isBuy": false,
+          "startTime": 1794326400,
+          "activeFromTime": 1794420000,
+          "confirmationTime": 1794420000
+        },
+        {
+          "id": "Internal TJL2-1794380400-4066.92",
+          "bottom": 4059.8928,
+          "top": 4066.92,
+          "isBuy": false,
+          "startTime": 1794380400,
+          "activeFromTime": 1794412800
+        }
+      ],
+      "executionIndex": 59484
+    },
+    {
+      "id": "M15:TJL2-1795109400-3692.36:1795444260",
+      "zoneKey": "M15:TJL2-1795109400-3692.36",
+      "zoneName": "TJL2",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1795444200,
+      "plannedAt": 1795444260,
+      "plannedUTC": "2026-11-23T14:31:00.000Z",
+      "plannedNepal": "2026-11-23 20:16:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "LIMIT",
+      "nextOpen": 3683.95,
+      "entry": 3685.21,
+      "stop": 3690.21,
+      "target": 3637.28,
+      "oneR": 3680.21,
+      "threeR": 3670.21,
+      "tp1": 3680.21,
+      "targetR": 9.585999999999967,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1795446060,
+      "zoneTarget": {
+        "id": "TJL1-1795418100-3637.28",
+        "timeframe": "M15",
+        "bottom": 3633.4994,
+        "top": 3637.28,
+        "price": 3637.28,
+        "knownAt": 1795444260
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3687.7579,
+      "zoneTop": 3692.36,
+      "zoneStart": 1795109400,
+      "zoneActivated": 1795118400,
+      "pattern": [
+        {
+          "time": 1795444140,
+          "open": 3685.76,
+          "high": 3689.71,
+          "low": 3685.16,
+          "close": 3689.14,
+          "volume": 2079,
+          "complete": true
+        },
+        {
+          "time": 1795444200,
+          "open": 3689.14,
+          "high": 3689.64,
+          "low": 3682.32,
+          "close": 3683.95,
+          "volume": 3692,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1795438800,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1795144500-3523.3856",
+          "bottom": 3517.27,
+          "top": 3523.3856,
+          "isBuy": true,
+          "startTime": 1795144500,
+          "activeFromTime": 1795397400
+        },
+        {
+          "id": "DB-1795200300-3507.0721",
+          "bottom": 3502.8,
+          "top": 3507.0721,
+          "isBuy": true,
+          "startTime": 1795200300,
+          "activeFromTime": 1795397400
+        },
+        {
+          "id": "TJL2-1795401000-3582.7011",
+          "bottom": 3575.33,
+          "top": 3582.7011,
+          "isBuy": true,
+          "startTime": 1795401000,
+          "activeFromTime": 1795418100
+        },
+        {
+          "id": "TJL1-1795418100-3637.28",
+          "bottom": 3633.4994,
+          "top": 3637.28,
+          "isBuy": true,
+          "startTime": 1795418100,
+          "activeFromTime": 1795442400,
+          "confirmationTime": 1795442400
+        },
+        {
+          "id": "TJL2-1795421700-3604.6695",
+          "bottom": 3600.36,
+          "top": 3604.6695,
+          "isBuy": true,
+          "startTime": 1795421700,
+          "activeFromTime": 1795442400
+        }
+      ],
+      "executionIndex": 69985
+    },
+    {
+      "id": "M15:TJL2-1795562100-3568.98:1795573740",
+      "zoneKey": "M15:TJL2-1795562100-3568.98",
+      "zoneName": "TJL2",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1795573680,
+      "plannedAt": 1795573740,
+      "plannedUTC": "2026-11-25T02:29:00.000Z",
+      "plannedNepal": "2026-11-25 08:14:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "LIMIT",
+      "nextOpen": 3564.78,
+      "entry": 3565.78,
+      "stop": 3570.78,
+      "target": 3523.3856,
+      "oneR": 3560.78,
+      "threeR": 3550.78,
+      "tp1": 3560.78,
+      "targetR": 8.478880000000027,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1795573860,
+      "zoneTarget": {
+        "id": "TJL1-1795144500-3523.3856",
+        "timeframe": "M15",
+        "bottom": 3517.27,
+        "top": 3523.3856,
+        "price": 3523.3856,
+        "knownAt": 1795573740
+      },
+      "fibConfluence": false,
+      "zoneBottom": 3566.5126,
+      "zoneTop": 3568.98,
+      "zoneStart": 1795562100,
+      "zoneActivated": 1795566600,
+      "pattern": [
+        {
+          "time": 1795573620,
+          "open": 3567.1,
+          "high": 3570.28,
+          "low": 3566.84,
+          "close": 3568.11,
+          "volume": 851,
+          "complete": true
+        },
+        {
+          "time": 1795573680,
+          "open": 3568.12,
+          "high": 3568.88,
+          "low": 3564.69,
+          "close": 3564.78,
+          "volume": 818,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1795568400,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1795144500-3523.3856",
+          "bottom": 3517.27,
+          "top": 3523.3856,
+          "isBuy": true,
+          "startTime": 1795144500,
+          "activeFromTime": 1795397400
+        },
+        {
+          "id": "DB-1795200300-3507.0721",
+          "bottom": 3502.8,
+          "top": 3507.0721,
+          "isBuy": true,
+          "startTime": 1795200300,
+          "activeFromTime": 1795397400
+        }
+      ],
+      "executionIndex": 72020
+    },
+    {
+      "id": "H1:TJL2-1795442400-3689.71:1795997100",
+      "zoneKey": "H1:TJL2-1795442400-3689.71",
+      "zoneName": "TJL2",
+      "zoneCategory": "mg",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1795996800,
+      "plannedAt": 1795997100,
+      "plannedUTC": "2026-11-30T00:05:00.000Z",
+      "plannedNepal": "2026-11-30 05:50:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "LIMIT",
+      "nextOpen": 3682.63,
+      "entry": 3692.78,
+      "stop": 3697.78,
+      "target": 3627.5058999999997,
+      "oneR": 3687.78,
+      "threeR": 3677.78,
+      "tp1": 3687.78,
+      "targetR": 13.05482000000011,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1796005860,
+      "zoneTarget": {
+        "id": "Internal TJL2-1795791600-3615.97",
+        "timeframe": "H1",
+        "bottom": 3615.97,
+        "top": 3627.5058999999997,
+        "price": 3627.5058999999997,
+        "knownAt": 1795997100
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3667.8856,
+      "zoneTop": 3689.71,
+      "zoneStart": 1795442400,
+      "zoneActivated": 1795608000,
+      "pattern": [
+        {
+          "time": 1795996500,
+          "open": 3690.45,
+          "high": 3695.21,
+          "low": 3687.16,
+          "close": 3693.94,
+          "volume": 2090,
+          "complete": true
+        },
+        {
+          "time": 1795996800,
+          "open": 3693.96,
+          "high": 3696.98,
+          "low": 3679.53,
+          "close": 3682.63,
+          "volume": 4620,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1795993200,
+      "h1OverlapCount": 2,
+      "opposingEvidence": [
+        {
+          "id": "Internal TJL1-1795586400-3512.27",
+          "bottom": 3512.27,
+          "top": 3515.9829,
+          "isBuy": true,
+          "startTime": 1795586400,
+          "activeFromTime": 1795640400,
+          "confirmationTime": 1795615200
+        },
+        {
+          "id": "Internal TJL2-1795593600-3540.31",
+          "bottom": 3534.0126999999998,
+          "top": 3540.31,
+          "isBuy": true,
+          "startTime": 1795593600,
+          "activeFromTime": 1795640400
+        },
+        {
+          "id": "Internal DB-1795618800-3426.47",
+          "bottom": 3426.47,
+          "top": 3445.7474,
+          "isBuy": true,
+          "startTime": 1795618800,
+          "activeFromTime": 1795640400
+        },
+        {
+          "id": "Internal TJL2-1795654800-3551.32",
+          "bottom": 3551.32,
+          "top": 3562.6942,
+          "isBuy": true,
+          "startTime": 1795654800,
+          "activeFromTime": 1795669200
+        },
+        {
+          "id": "iss-l3-1795658400",
+          "bottom": 3588.553,
+          "top": 3607.25,
+          "isBuy": true,
+          "startTime": 1795658400,
+          "activeFromTime": 1795802400,
+          "confirmationTime": 1795802400
+        },
+        {
+          "id": "Internal TJL1-1795669200-3605.29",
+          "bottom": 3593.9911,
+          "top": 3605.29,
+          "isBuy": true,
+          "startTime": 1795669200,
+          "activeFromTime": 1795759200,
+          "confirmationTime": 1795759200
+        },
+        {
+          "id": "iss-l4-1795687200",
+          "bottom": 3551.97,
+          "top": 3555.8829,
+          "isBuy": true,
+          "startTime": 1795687200,
+          "activeFromTime": 1795784400
+        },
+        {
+          "id": "Internal TJL2-1795687200-3551.97",
+          "bottom": 3551.97,
+          "top": 3555.8829,
+          "isBuy": true,
+          "startTime": 1795687200,
+          "activeFromTime": 1795748400
+        },
+        {
+          "id": "Internal TJL2-1795791600-3615.97",
+          "bottom": 3615.97,
+          "top": 3627.5058999999997,
+          "isBuy": true,
+          "startTime": 1795791600,
+          "activeFromTime": 1795996800
+        }
+      ],
+      "executionIndex": 75731
+    },
+    {
+      "id": "M15:TJL1-1795757400-3666.74:1796020860",
+      "zoneKey": "M15:TJL1-1795757400-3666.74",
+      "zoneName": "QML A+",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796020800,
+      "plannedAt": 1796020860,
+      "plannedUTC": "2026-11-30T06:41:00.000Z",
+      "plannedNepal": "2026-11-30 12:26:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "MARKET",
+      "nextOpen": 3655.67,
+      "entry": 3655.67,
+      "stop": 3652.63,
+      "target": 3687.7579,
+      "oneR": 3658.71,
+      "threeR": 3664.79,
+      "tp1": 3658.71,
+      "targetR": 10.555230263158018,
+      "risk": 3.0399999999999636,
+      "riskPips": 30.4,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1796029260,
+      "zoneTarget": {
+        "id": "TJL2-1795109400-3692.36",
+        "timeframe": "M15",
+        "bottom": 3687.7579,
+        "top": 3692.36,
+        "price": 3687.7579,
+        "knownAt": 1796020860
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3653.3887999999997,
+      "zoneTop": 3666.74,
+      "zoneStart": 1795757400,
+      "zoneActivated": 1795995900,
+      "pattern": [
+        {
+          "time": 1796020740,
+          "open": 3654.07,
+          "high": 3654.53,
+          "low": 3653.13,
+          "close": 3653.86,
+          "volume": 682,
+          "complete": true
+        },
+        {
+          "time": 1796020800,
+          "open": 3653.86,
+          "high": 3656.15,
+          "low": 3653.38,
+          "close": 3655.67,
+          "volume": 770,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1796014800,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1794532500-3916.8",
+          "bottom": 3910.0606000000002,
+          "top": 3916.8,
+          "isBuy": false,
+          "startTime": 1794532500,
+          "activeFromTime": 1794576600,
+          "confirmationTime": 1794542400
+        },
+        {
+          "id": "DT-1794540600-3923.1",
+          "bottom": 3919.1746,
+          "top": 3923.1,
+          "isBuy": false,
+          "startTime": 1794540600,
+          "activeFromTime": 1794576600
+        },
+        {
+          "id": "TJL2-1794786300-3901.19",
+          "bottom": 3900.1277,
+          "top": 3901.19,
+          "isBuy": false,
+          "startTime": 1794786300,
+          "activeFromTime": 1794791700
+        },
+        {
+          "id": "TJL2-1794790800-3889.65",
+          "bottom": 3889.0694999999996,
+          "top": 3889.65,
+          "isBuy": false,
+          "startTime": 1794790800,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "TJL1-1794807900-3837.3484000000003",
+          "bottom": 3832.35,
+          "top": 3837.3484000000003,
+          "isBuy": false,
+          "startTime": 1794807900,
+          "activeFromTime": 1794963600,
+          "confirmationTime": 1794963600
+        },
+        {
+          "id": "TJL2-1794929400-3891",
+          "bottom": 3883.2796,
+          "top": 3891,
+          "isBuy": false,
+          "startTime": 1794929400,
+          "activeFromTime": 1794961800
+        },
+        {
+          "id": "TJL2-1794994200-3786.64",
+          "bottom": 3782.2891999999997,
+          "top": 3786.64,
+          "isBuy": false,
+          "startTime": 1794994200,
+          "activeFromTime": 1795005900
+        },
+        {
+          "id": "TJL2-1795050000-3758.5",
+          "bottom": 3754.2532,
+          "top": 3758.5,
+          "isBuy": false,
+          "startTime": 1795050000,
+          "activeFromTime": 1795057200
+        },
+        {
+          "id": "TJL1-1795057200-3700.1322",
+          "bottom": 3693.29,
+          "top": 3700.1322,
+          "isBuy": false,
+          "startTime": 1795057200,
+          "activeFromTime": 1795104000,
+          "confirmationTime": 1795104000
+        },
+        {
+          "id": "TJL2-1795066200-3744.37",
+          "bottom": 3739.6270999999997,
+          "top": 3744.37,
+          "isBuy": false,
+          "startTime": 1795066200,
+          "activeFromTime": 1795102200
+        },
+        {
+          "id": "TJL2-1795109400-3692.36",
+          "bottom": 3687.7579,
+          "top": 3692.36,
+          "isBuy": false,
+          "startTime": 1795109400,
+          "activeFromTime": 1795118400
+        },
+        {
+          "id": "DT-1795443300-3689.71",
+          "bottom": 3688.9188999999997,
+          "top": 3689.71,
+          "isBuy": false,
+          "startTime": 1795443300,
+          "activeFromTime": 1795535100
+        }
+      ],
+      "executionIndex": 76127
+    },
+    {
+      "id": "H1:iss-l3-1795658400:1796091000",
+      "zoneKey": "H1:iss-l3-1795658400",
+      "zoneName": "ISS L3",
+      "zoneCategory": "iss",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T3",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796090700,
+      "plannedAt": 1796091000,
+      "plannedUTC": "2026-12-01T02:10:00.000Z",
+      "plannedNepal": "2026-12-01 07:55:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "LIMIT",
+      "nextOpen": 3596.65,
+      "entry": 3591.49,
+      "stop": 3586.49,
+      "target": 3693.29,
+      "oneR": 3596.49,
+      "threeR": 3606.49,
+      "tp1": 3596.49,
+      "targetR": 20.360000000000035,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1796092260,
+      "zoneTarget": {
+        "id": "TJL1-1795057200-3709.3727000000003",
+        "timeframe": "H1",
+        "bottom": 3693.29,
+        "top": 3709.3727000000003,
+        "price": 3693.29,
+        "knownAt": 1796091000
+      },
+      "fibConfluence": false,
+      "zoneBottom": 3588.553,
+      "zoneTop": 3607.25,
+      "zoneStart": 1795658400,
+      "zoneActivated": 1795802400,
+      "pattern": [
+        {
+          "time": 1796090100,
+          "open": 3595.24,
+          "high": 3597.11,
+          "low": 3589.41,
+          "close": 3590.75,
+          "volume": 5903,
+          "complete": true
+        },
+        {
+          "time": 1796090400,
+          "open": 3590.75,
+          "high": 3594.24,
+          "low": 3587.29,
+          "close": 3591.07,
+          "volume": 6200,
+          "complete": true
+        },
+        {
+          "time": 1796090700,
+          "open": 3591.03,
+          "high": 3599.56,
+          "low": 3590.7,
+          "close": 3596.66,
+          "volume": 6006,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1796086800,
+      "h1OverlapCount": 2,
+      "opposingEvidence": [
+        {
+          "id": "DT-1790773200-4219.38",
+          "bottom": 4208.2122,
+          "top": 4219.38,
+          "isBuy": false,
+          "startTime": 1790773200,
+          "activeFromTime": 1790787600
+        },
+        {
+          "id": "DT-1790946000-4226.21",
+          "bottom": 4217.2878,
+          "top": 4226.21,
+          "isBuy": false,
+          "startTime": 1790946000,
+          "activeFromTime": 1791259200
+        },
+        {
+          "id": "TJL1-1791525600-4207.47",
+          "bottom": 4192.9476,
+          "top": 4207.47,
+          "isBuy": false,
+          "startTime": 1791525600,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "DT-1791770400-4217.35",
+          "bottom": 4211.7817000000005,
+          "top": 4217.35,
+          "isBuy": false,
+          "startTime": 1791770400,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "TJL2-1791871200-4200.47",
+          "bottom": 4195.4722,
+          "top": 4200.47,
+          "isBuy": false,
+          "startTime": 1791871200,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "SUPPLY-1791892800-4188.97",
+          "bottom": 4181.6,
+          "top": 4188.97,
+          "isBuy": false,
+          "startTime": 1791892800,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "Internal TJL1-1792098000-4177.66",
+          "bottom": 4175.6184,
+          "top": 4177.66,
+          "isBuy": false,
+          "startTime": 1792098000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal TJL2-1792116000-4147.15",
+          "bottom": 4147.15,
+          "top": 4153.0619,
+          "isBuy": false,
+          "startTime": 1792116000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal DT-1792144800-4192.18",
+          "bottom": 4188.8516,
+          "top": 4192.18,
+          "isBuy": false,
+          "startTime": 1792144800,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "TJL2-1792162800-4198.88",
+          "bottom": 4185.2677,
+          "top": 4198.88,
+          "isBuy": false,
+          "startTime": 1792162800,
+          "activeFromTime": 1792674000
+        },
+        {
+          "id": "Internal TJL2-1792472400-4147.43",
+          "bottom": 4146.0974,
+          "top": 4147.43,
+          "isBuy": false,
+          "startTime": 1792472400,
+          "activeFromTime": 1792494000
+        },
+        {
+          "id": "Internal TJL2-1792508400-4155.52",
+          "bottom": 4142.7288,
+          "top": 4155.52,
+          "isBuy": false,
+          "startTime": 1792508400,
+          "activeFromTime": 1792645200
+        },
+        {
+          "id": "TJL1-1792767600-4000.6862",
+          "bottom": 3975.53,
+          "top": 4000.6862,
+          "isBuy": false,
+          "startTime": 1792767600,
+          "activeFromTime": 1794808800,
+          "confirmationTime": 1793350800
+        },
+        {
+          "id": "TJL2-1793221200-4082.76",
+          "bottom": 4074.9885,
+          "top": 4082.76,
+          "isBuy": false,
+          "startTime": 1793221200,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "DB-1793390400-3879.8269999999998",
+          "bottom": 3870.03,
+          "top": 3879.8269999999998,
+          "isBuy": false,
+          "startTime": 1793390400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal TJL1-1793890800-4076.18",
+          "bottom": 4076.18,
+          "top": 4084.7092,
+          "isBuy": false,
+          "startTime": 1793890800,
+          "activeFromTime": 1794333600,
+          "confirmationTime": 1793973600
+        },
+        {
+          "id": "Internal TJL2-1793894400-4128.1",
+          "bottom": 4126.9703,
+          "top": 4128.1,
+          "isBuy": false,
+          "startTime": 1793894400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "Internal TJL1-1794326400-4013.57",
+          "bottom": 4013.57,
+          "top": 4022.331,
+          "isBuy": false,
+          "startTime": 1794326400,
+          "activeFromTime": 1794420000,
+          "confirmationTime": 1794420000
+        },
+        {
+          "id": "Internal TJL2-1794380400-4066.92",
+          "bottom": 4059.8928,
+          "top": 4066.92,
+          "isBuy": false,
+          "startTime": 1794380400,
+          "activeFromTime": 1794412800
+        },
+        {
+          "id": "Internal TJL1-1794474000-3924.44",
+          "bottom": 3924.44,
+          "top": 3928.6631,
+          "isBuy": false,
+          "startTime": 1794474000,
+          "activeFromTime": 1794492000,
+          "confirmationTime": 1794492000
+        },
+        {
+          "id": "SUPPLY-1794477600-3954.75",
+          "bottom": 3943.82,
+          "top": 3954.75,
+          "isBuy": false,
+          "startTime": 1794477600,
+          "activeFromTime": 1794495600
+        },
+        {
+          "id": "Internal TJL2-1794481200-3955.63",
+          "bottom": 3953.7534,
+          "top": 3955.63,
+          "isBuy": false,
+          "startTime": 1794481200,
+          "activeFromTime": 1794492000
+        },
+        {
+          "id": "TJL1-1794805200-3837.3564",
+          "bottom": 3832.35,
+          "top": 3837.3564,
+          "isBuy": false,
+          "startTime": 1794805200,
+          "activeFromTime": 1794967200,
+          "confirmationTime": 1794967200
+        },
+        {
+          "id": "TJL2-1794927600-3891",
+          "bottom": 3875.5773,
+          "top": 3891,
+          "isBuy": false,
+          "startTime": 1794927600,
+          "activeFromTime": 1794963600
+        },
+        {
+          "id": "SUPPLY-1794949200-3858.22",
+          "bottom": 3847.45,
+          "top": 3858.22,
+          "isBuy": false,
+          "startTime": 1794949200,
+          "activeFromTime": 1794963600
+        },
+        {
+          "id": "TJL2-1795050000-3758.5",
+          "bottom": 3754.9264,
+          "top": 3758.5,
+          "isBuy": false,
+          "startTime": 1795050000,
+          "activeFromTime": 1795057200
+        },
+        {
+          "id": "SUPPLY-1795050000-3758.5",
+          "bottom": 3753.58,
+          "top": 3758.5,
+          "isBuy": false,
+          "startTime": 1795050000,
+          "activeFromTime": 1795057200
+        },
+        {
+          "id": "TJL1-1795057200-3709.3727000000003",
+          "bottom": 3693.29,
+          "top": 3709.3727000000003,
+          "isBuy": false,
+          "startTime": 1795057200,
+          "activeFromTime": 1795111200,
+          "confirmationTime": 1795111200
+        },
+        {
+          "id": "TJL2-1795064400-3744.37",
+          "bottom": 3740.2404,
+          "top": 3744.37,
+          "isBuy": false,
+          "startTime": 1795064400,
+          "activeFromTime": 1795104000
+        },
+        {
+          "id": "SUPPLY-1795089600-3721.66",
+          "bottom": 3718.83,
+          "top": 3721.66,
+          "isBuy": false,
+          "startTime": 1795089600,
+          "activeFromTime": 1795104000
+        }
+      ],
+      "executionIndex": 77236
+    },
+    {
+      "id": "M15:TJL1-1796296500-3747.46:1796307120",
+      "zoneKey": "M15:TJL1-1796296500-3747.46",
+      "zoneName": "TJL1",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T3",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796307060,
+      "plannedAt": 1796307120,
+      "plannedUTC": "2026-12-03T14:12:00.000Z",
+      "plannedNepal": "2026-12-03 19:57:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "LIMIT",
+      "nextOpen": 3740.69,
+      "entry": 3739.78,
+      "stop": 3734.78,
+      "target": 3782.2891999999997,
+      "oneR": 3744.78,
+      "threeR": 3754.78,
+      "tp1": 3744.78,
+      "targetR": 8.501839999999902,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 1,
+      "cashRisk": 50,
+      "expiresAt": 1796310060,
+      "zoneTarget": {
+        "id": "DT-1794994200-3786.64",
+        "timeframe": "M15",
+        "bottom": 3782.2891999999997,
+        "top": 3786.64,
+        "price": 3782.2891999999997,
+        "knownAt": 1796307120
+      },
+      "fibConfluence": true,
+      "zoneBottom": 3741.3103,
+      "zoneTop": 3747.46,
+      "zoneStart": 1796296500,
+      "zoneActivated": 1796302800,
+      "pattern": [
+        {
+          "time": 1796306940,
+          "open": 3747.15,
+          "high": 3748.79,
+          "low": 3737.73,
+          "close": 3737.73,
+          "volume": 1547,
+          "complete": true
+        },
+        {
+          "time": 1796307000,
+          "open": 3737.74,
+          "high": 3739.32,
+          "low": 3735.28,
+          "close": 3738.36,
+          "volume": 1660,
+          "complete": true
+        },
+        {
+          "time": 1796307060,
+          "open": 3738.36,
+          "high": 3741.15,
+          "low": 3737.39,
+          "close": 3740.75,
+          "volume": 1287,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1796302800,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "DT-1794994200-3786.64",
+          "bottom": 3782.2891999999997,
+          "top": 3786.64,
+          "isBuy": false,
+          "startTime": 1794994200,
+          "activeFromTime": 1795006800
+        }
+      ],
+      "executionIndex": 80718
+    },
+    {
+      "id": "H1:TJL1-1796302800-3778.11:1796653200",
+      "zoneKey": "H1:TJL1-1796302800-3778.11",
+      "zoneName": "TJL1",
+      "zoneCategory": "mg",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796652900,
+      "plannedAt": 1796653200,
+      "plannedUTC": "2026-12-07T14:20:00.000Z",
+      "plannedNepal": "2026-12-07 20:05:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "LIMIT",
+      "nextOpen": 3759.01,
+      "entry": 3755.3999999999996,
+      "stop": 3750.3999999999996,
+      "target": 3832.35,
+      "oneR": 3760.3999999999996,
+      "threeR": 3770.3999999999996,
+      "tp1": 3760.3999999999996,
+      "targetR": 15.390000000000054,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1796655660,
+      "zoneTarget": {
+        "id": "TJL1-1794805200-3837.3564",
+        "timeframe": "H1",
+        "bottom": 3832.35,
+        "top": 3837.3564,
+        "price": 3832.35,
+        "knownAt": 1796653200
+      },
+      "fibConfluence": false,
+      "zoneBottom": 3753.8974,
+      "zoneTop": 3778.11,
+      "zoneStart": 1796302800,
+      "zoneActivated": 1796421600,
+      "pattern": [
+        {
+          "time": 1796652600,
+          "open": 3754.25,
+          "high": 3756.65,
+          "low": 3751.52,
+          "close": 3751.79,
+          "volume": 1724,
+          "complete": true
+        },
+        {
+          "time": 1796652900,
+          "open": 3751.79,
+          "high": 3760.41,
+          "low": 3751.2,
+          "close": 3759.01,
+          "volume": 1887,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1796648400,
+      "h1OverlapCount": 2,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1791525600-4207.47",
+          "bottom": 4192.9476,
+          "top": 4207.47,
+          "isBuy": false,
+          "startTime": 1791525600,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "DT-1791770400-4217.35",
+          "bottom": 4211.7817000000005,
+          "top": 4217.35,
+          "isBuy": false,
+          "startTime": 1791770400,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "TJL2-1791871200-4200.47",
+          "bottom": 4195.4722,
+          "top": 4200.47,
+          "isBuy": false,
+          "startTime": 1791871200,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "SUPPLY-1791892800-4188.97",
+          "bottom": 4181.6,
+          "top": 4188.97,
+          "isBuy": false,
+          "startTime": 1791892800,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "Internal TJL1-1792098000-4177.66",
+          "bottom": 4175.6184,
+          "top": 4177.66,
+          "isBuy": false,
+          "startTime": 1792098000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal TJL2-1792116000-4147.15",
+          "bottom": 4147.15,
+          "top": 4153.0619,
+          "isBuy": false,
+          "startTime": 1792116000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal DT-1792144800-4192.18",
+          "bottom": 4188.8516,
+          "top": 4192.18,
+          "isBuy": false,
+          "startTime": 1792144800,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "TJL2-1792162800-4198.88",
+          "bottom": 4185.2677,
+          "top": 4198.88,
+          "isBuy": false,
+          "startTime": 1792162800,
+          "activeFromTime": 1792674000
+        },
+        {
+          "id": "Internal TJL2-1792472400-4147.43",
+          "bottom": 4146.0974,
+          "top": 4147.43,
+          "isBuy": false,
+          "startTime": 1792472400,
+          "activeFromTime": 1792494000
+        },
+        {
+          "id": "Internal TJL2-1792508400-4155.52",
+          "bottom": 4142.7288,
+          "top": 4155.52,
+          "isBuy": false,
+          "startTime": 1792508400,
+          "activeFromTime": 1792645200
+        },
+        {
+          "id": "TJL1-1792767600-4000.6862",
+          "bottom": 3975.53,
+          "top": 4000.6862,
+          "isBuy": false,
+          "startTime": 1792767600,
+          "activeFromTime": 1794808800,
+          "confirmationTime": 1793350800
+        },
+        {
+          "id": "TJL2-1793221200-4082.76",
+          "bottom": 4074.9885,
+          "top": 4082.76,
+          "isBuy": false,
+          "startTime": 1793221200,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "DB-1793390400-3879.8269999999998",
+          "bottom": 3870.03,
+          "top": 3879.8269999999998,
+          "isBuy": false,
+          "startTime": 1793390400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal TJL1-1793890800-4076.18",
+          "bottom": 4076.18,
+          "top": 4084.7092,
+          "isBuy": false,
+          "startTime": 1793890800,
+          "activeFromTime": 1794333600,
+          "confirmationTime": 1793973600
+        },
+        {
+          "id": "Internal TJL2-1793894400-4128.1",
+          "bottom": 4126.9703,
+          "top": 4128.1,
+          "isBuy": false,
+          "startTime": 1793894400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "Internal TJL1-1794326400-4013.57",
+          "bottom": 4013.57,
+          "top": 4022.331,
+          "isBuy": false,
+          "startTime": 1794326400,
+          "activeFromTime": 1794420000,
+          "confirmationTime": 1794420000
+        },
+        {
+          "id": "Internal TJL2-1794380400-4066.92",
+          "bottom": 4059.8928,
+          "top": 4066.92,
+          "isBuy": false,
+          "startTime": 1794380400,
+          "activeFromTime": 1794412800
+        },
+        {
+          "id": "Internal TJL1-1794474000-3924.44",
+          "bottom": 3924.44,
+          "top": 3928.6631,
+          "isBuy": false,
+          "startTime": 1794474000,
+          "activeFromTime": 1794492000,
+          "confirmationTime": 1794492000
+        },
+        {
+          "id": "SUPPLY-1794477600-3954.75",
+          "bottom": 3943.82,
+          "top": 3954.75,
+          "isBuy": false,
+          "startTime": 1794477600,
+          "activeFromTime": 1794495600
+        },
+        {
+          "id": "Internal TJL2-1794481200-3955.63",
+          "bottom": 3953.7534,
+          "top": 3955.63,
+          "isBuy": false,
+          "startTime": 1794481200,
+          "activeFromTime": 1794492000
+        },
+        {
+          "id": "TJL1-1794805200-3837.3564",
+          "bottom": 3832.35,
+          "top": 3837.3564,
+          "isBuy": false,
+          "startTime": 1794805200,
+          "activeFromTime": 1794967200,
+          "confirmationTime": 1794967200
+        },
+        {
+          "id": "TJL2-1794927600-3891",
+          "bottom": 3875.5773,
+          "top": 3891,
+          "isBuy": false,
+          "startTime": 1794927600,
+          "activeFromTime": 1794963600
+        },
+        {
+          "id": "SUPPLY-1794949200-3858.22",
+          "bottom": 3847.45,
+          "top": 3858.22,
+          "isBuy": false,
+          "startTime": 1794949200,
+          "activeFromTime": 1794963600
+        }
+      ],
+      "executionIndex": 83481
+    },
+    {
+      "id": "H1:TJL1-1796601600-3823.14:1796862600",
+      "zoneKey": "H1:TJL1-1796601600-3823.14",
+      "zoneName": "TJL1",
+      "zoneCategory": "mg",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796862300,
+      "plannedAt": 1796862600,
+      "plannedUTC": "2026-12-10T00:30:00.000Z",
+      "plannedNepal": "2026-12-10 06:15:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "LIMIT",
+      "nextOpen": 3816.76,
+      "entry": 3816.73,
+      "stop": 3811.73,
+      "target": 3832.35,
+      "oneR": 3821.73,
+      "threeR": 3831.73,
+      "tp1": 3821.73,
+      "targetR": 3.1239999999999783,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1796869860,
+      "zoneTarget": {
+        "id": "TJL1-1794805200-3837.3564",
+        "timeframe": "H1",
+        "bottom": 3832.35,
+        "top": 3837.3564,
+        "price": 3832.35,
+        "knownAt": 1796862600
+      },
+      "fibConfluence": false,
+      "zoneBottom": 3809.5106,
+      "zoneTop": 3823.14,
+      "zoneStart": 1796601600,
+      "zoneActivated": 1796853600,
+      "pattern": [
+        {
+          "time": 1796862000,
+          "open": 3813.66,
+          "high": 3816.21,
+          "low": 3812.53,
+          "close": 3813.24,
+          "volume": 1532,
+          "complete": true
+        },
+        {
+          "time": 1796862300,
+          "open": 3813.24,
+          "high": 3818.26,
+          "low": 3812.92,
+          "close": 3816.76,
+          "volume": 1509,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1796857200,
+      "h1OverlapCount": 1,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1791525600-4207.47",
+          "bottom": 4192.9476,
+          "top": 4207.47,
+          "isBuy": false,
+          "startTime": 1791525600,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "DT-1791770400-4217.35",
+          "bottom": 4211.7817000000005,
+          "top": 4217.35,
+          "isBuy": false,
+          "startTime": 1791770400,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "TJL2-1791871200-4200.47",
+          "bottom": 4195.4722,
+          "top": 4200.47,
+          "isBuy": false,
+          "startTime": 1791871200,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "SUPPLY-1791892800-4188.97",
+          "bottom": 4181.6,
+          "top": 4188.97,
+          "isBuy": false,
+          "startTime": 1791892800,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "Internal TJL1-1792098000-4177.66",
+          "bottom": 4175.6184,
+          "top": 4177.66,
+          "isBuy": false,
+          "startTime": 1792098000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal TJL2-1792116000-4147.15",
+          "bottom": 4147.15,
+          "top": 4153.0619,
+          "isBuy": false,
+          "startTime": 1792116000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal DT-1792144800-4192.18",
+          "bottom": 4188.8516,
+          "top": 4192.18,
+          "isBuy": false,
+          "startTime": 1792144800,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "TJL2-1792162800-4198.88",
+          "bottom": 4185.2677,
+          "top": 4198.88,
+          "isBuy": false,
+          "startTime": 1792162800,
+          "activeFromTime": 1792674000
+        },
+        {
+          "id": "Internal TJL2-1792472400-4147.43",
+          "bottom": 4146.0974,
+          "top": 4147.43,
+          "isBuy": false,
+          "startTime": 1792472400,
+          "activeFromTime": 1792494000
+        },
+        {
+          "id": "Internal TJL2-1792508400-4155.52",
+          "bottom": 4142.7288,
+          "top": 4155.52,
+          "isBuy": false,
+          "startTime": 1792508400,
+          "activeFromTime": 1792645200
+        },
+        {
+          "id": "TJL1-1792767600-4000.6862",
+          "bottom": 3975.53,
+          "top": 4000.6862,
+          "isBuy": false,
+          "startTime": 1792767600,
+          "activeFromTime": 1794808800,
+          "confirmationTime": 1793350800
+        },
+        {
+          "id": "TJL2-1793221200-4082.76",
+          "bottom": 4074.9885,
+          "top": 4082.76,
+          "isBuy": false,
+          "startTime": 1793221200,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "DB-1793390400-3879.8269999999998",
+          "bottom": 3870.03,
+          "top": 3879.8269999999998,
+          "isBuy": false,
+          "startTime": 1793390400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal TJL1-1793890800-4076.18",
+          "bottom": 4076.18,
+          "top": 4084.7092,
+          "isBuy": false,
+          "startTime": 1793890800,
+          "activeFromTime": 1794333600,
+          "confirmationTime": 1793973600
+        },
+        {
+          "id": "Internal TJL2-1793894400-4128.1",
+          "bottom": 4126.9703,
+          "top": 4128.1,
+          "isBuy": false,
+          "startTime": 1793894400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "Internal TJL1-1794326400-4013.57",
+          "bottom": 4013.57,
+          "top": 4022.331,
+          "isBuy": false,
+          "startTime": 1794326400,
+          "activeFromTime": 1794420000,
+          "confirmationTime": 1794420000
+        },
+        {
+          "id": "Internal TJL2-1794380400-4066.92",
+          "bottom": 4059.8928,
+          "top": 4066.92,
+          "isBuy": false,
+          "startTime": 1794380400,
+          "activeFromTime": 1794412800
+        },
+        {
+          "id": "Internal TJL1-1794474000-3924.44",
+          "bottom": 3924.44,
+          "top": 3928.6631,
+          "isBuy": false,
+          "startTime": 1794474000,
+          "activeFromTime": 1794492000,
+          "confirmationTime": 1794492000
+        },
+        {
+          "id": "SUPPLY-1794477600-3954.75",
+          "bottom": 3943.82,
+          "top": 3954.75,
+          "isBuy": false,
+          "startTime": 1794477600,
+          "activeFromTime": 1794495600
+        },
+        {
+          "id": "Internal TJL2-1794481200-3955.63",
+          "bottom": 3953.7534,
+          "top": 3955.63,
+          "isBuy": false,
+          "startTime": 1794481200,
+          "activeFromTime": 1794492000
+        },
+        {
+          "id": "TJL1-1794805200-3837.3564",
+          "bottom": 3832.35,
+          "top": 3837.3564,
+          "isBuy": false,
+          "startTime": 1794805200,
+          "activeFromTime": 1794967200,
+          "confirmationTime": 1794967200
+        },
+        {
+          "id": "TJL2-1794927600-3891",
+          "bottom": 3875.5773,
+          "top": 3891,
+          "isBuy": false,
+          "startTime": 1794927600,
+          "activeFromTime": 1794963600
+        },
+        {
+          "id": "SUPPLY-1794949200-3858.22",
+          "bottom": 3847.45,
+          "top": 3858.22,
+          "isBuy": false,
+          "startTime": 1794949200,
+          "activeFromTime": 1794963600
+        }
+      ],
+      "executionIndex": 86791
+    },
+    {
+      "id": "H1:DEMAND-1796835600-3787.19:1796866200",
+      "zoneKey": "H1:DEMAND-1796835600-3787.19",
+      "zoneName": "DEMAND",
+      "zoneCategory": "supplyDemand",
+      "route": "H1/M5",
+      "zoneTimeframe": "H1",
+      "confirmationTimeframe": "M5",
+      "engulfingType": "T3",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796865900,
+      "plannedAt": 1796866200,
+      "plannedUTC": "2026-12-10T01:30:00.000Z",
+      "plannedNepal": "2026-12-10 07:15:00",
+      "direction": "BUY",
+      "sign": 1,
+      "orderType": "LIMIT",
+      "nextOpen": 3790.63,
+      "entry": 3781.9199999999996,
+      "stop": 3776.9199999999996,
+      "target": 3832.35,
+      "oneR": 3786.9199999999996,
+      "threeR": 3796.9199999999996,
+      "tp1": 3786.9199999999996,
+      "targetR": 10.086000000000059,
+      "risk": 5,
+      "riskPips": 50,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1796869860,
+      "zoneTarget": {
+        "id": "TJL1-1794805200-3837.3564",
+        "timeframe": "H1",
+        "bottom": 3832.35,
+        "top": 3837.3564,
+        "price": 3832.35,
+        "knownAt": 1796866200
+      },
+      "fibConfluence": false,
+      "zoneBottom": 3780.74,
+      "zoneTop": 3787.19,
+      "zoneStart": 1796835600,
+      "zoneActivated": 1796850000,
+      "pattern": [
+        {
+          "time": 1796865300,
+          "open": 3789.54,
+          "high": 3791.99,
+          "low": 3779.85,
+          "close": 3780.63,
+          "volume": 8237,
+          "complete": true
+        },
+        {
+          "time": 1796865600,
+          "open": 3780.63,
+          "high": 3789.28,
+          "low": 3777.72,
+          "close": 3785.7,
+          "volume": 8422,
+          "complete": true
+        },
+        {
+          "time": 1796865900,
+          "open": 3785.7,
+          "high": 3791.58,
+          "low": 3783.81,
+          "close": 3790.63,
+          "volume": 5894,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bullish",
+      "h1LastClosed": 1796860800,
+      "h1OverlapCount": 3,
+      "opposingEvidence": [
+        {
+          "id": "TJL1-1791525600-4207.47",
+          "bottom": 4192.9476,
+          "top": 4207.47,
+          "isBuy": false,
+          "startTime": 1791525600,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "DT-1791770400-4217.35",
+          "bottom": 4211.7817000000005,
+          "top": 4217.35,
+          "isBuy": false,
+          "startTime": 1791770400,
+          "activeFromTime": 1791813600
+        },
+        {
+          "id": "TJL2-1791871200-4200.47",
+          "bottom": 4195.4722,
+          "top": 4200.47,
+          "isBuy": false,
+          "startTime": 1791871200,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "SUPPLY-1791892800-4188.97",
+          "bottom": 4181.6,
+          "top": 4188.97,
+          "isBuy": false,
+          "startTime": 1791892800,
+          "activeFromTime": 1791914400
+        },
+        {
+          "id": "Internal TJL1-1792098000-4177.66",
+          "bottom": 4175.6184,
+          "top": 4177.66,
+          "isBuy": false,
+          "startTime": 1792098000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal TJL2-1792116000-4147.15",
+          "bottom": 4147.15,
+          "top": 4153.0619,
+          "isBuy": false,
+          "startTime": 1792116000,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "Internal DT-1792144800-4192.18",
+          "bottom": 4188.8516,
+          "top": 4192.18,
+          "isBuy": false,
+          "startTime": 1792144800,
+          "activeFromTime": 1792429200
+        },
+        {
+          "id": "TJL2-1792162800-4198.88",
+          "bottom": 4185.2677,
+          "top": 4198.88,
+          "isBuy": false,
+          "startTime": 1792162800,
+          "activeFromTime": 1792674000
+        },
+        {
+          "id": "Internal TJL2-1792472400-4147.43",
+          "bottom": 4146.0974,
+          "top": 4147.43,
+          "isBuy": false,
+          "startTime": 1792472400,
+          "activeFromTime": 1792494000
+        },
+        {
+          "id": "Internal TJL2-1792508400-4155.52",
+          "bottom": 4142.7288,
+          "top": 4155.52,
+          "isBuy": false,
+          "startTime": 1792508400,
+          "activeFromTime": 1792645200
+        },
+        {
+          "id": "TJL1-1792767600-4000.6862",
+          "bottom": 3975.53,
+          "top": 4000.6862,
+          "isBuy": false,
+          "startTime": 1792767600,
+          "activeFromTime": 1794808800,
+          "confirmationTime": 1793350800
+        },
+        {
+          "id": "TJL2-1793221200-4082.76",
+          "bottom": 4074.9885,
+          "top": 4082.76,
+          "isBuy": false,
+          "startTime": 1793221200,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "DB-1793390400-3879.8269999999998",
+          "bottom": 3870.03,
+          "top": 3879.8269999999998,
+          "isBuy": false,
+          "startTime": 1793390400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal TJL1-1793890800-4076.18",
+          "bottom": 4076.18,
+          "top": 4084.7092,
+          "isBuy": false,
+          "startTime": 1793890800,
+          "activeFromTime": 1794333600,
+          "confirmationTime": 1793973600
+        },
+        {
+          "id": "Internal TJL2-1793894400-4128.1",
+          "bottom": 4126.9703,
+          "top": 4128.1,
+          "isBuy": false,
+          "startTime": 1793894400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794808800
+        },
+        {
+          "id": "Internal DT-1794254400-4148.56",
+          "bottom": 4141.547500000001,
+          "top": 4148.56,
+          "isBuy": false,
+          "startTime": 1794254400,
+          "activeFromTime": 1794333600
+        },
+        {
+          "id": "Internal TJL1-1794326400-4013.57",
+          "bottom": 4013.57,
+          "top": 4022.331,
+          "isBuy": false,
+          "startTime": 1794326400,
+          "activeFromTime": 1794420000,
+          "confirmationTime": 1794420000
+        },
+        {
+          "id": "Internal TJL2-1794380400-4066.92",
+          "bottom": 4059.8928,
+          "top": 4066.92,
+          "isBuy": false,
+          "startTime": 1794380400,
+          "activeFromTime": 1794412800
+        },
+        {
+          "id": "Internal TJL1-1794474000-3924.44",
+          "bottom": 3924.44,
+          "top": 3928.6631,
+          "isBuy": false,
+          "startTime": 1794474000,
+          "activeFromTime": 1794492000,
+          "confirmationTime": 1794492000
+        },
+        {
+          "id": "SUPPLY-1794477600-3954.75",
+          "bottom": 3943.82,
+          "top": 3954.75,
+          "isBuy": false,
+          "startTime": 1794477600,
+          "activeFromTime": 1794495600
+        },
+        {
+          "id": "Internal TJL2-1794481200-3955.63",
+          "bottom": 3953.7534,
+          "top": 3955.63,
+          "isBuy": false,
+          "startTime": 1794481200,
+          "activeFromTime": 1794492000
+        },
+        {
+          "id": "TJL1-1794805200-3837.3564",
+          "bottom": 3832.35,
+          "top": 3837.3564,
+          "isBuy": false,
+          "startTime": 1794805200,
+          "activeFromTime": 1794967200,
+          "confirmationTime": 1794967200
+        },
+        {
+          "id": "TJL2-1794927600-3891",
+          "bottom": 3875.5773,
+          "top": 3891,
+          "isBuy": false,
+          "startTime": 1794927600,
+          "activeFromTime": 1794963600
+        },
+        {
+          "id": "SUPPLY-1794949200-3858.22",
+          "bottom": 3847.45,
+          "top": 3858.22,
+          "isBuy": false,
+          "startTime": 1794949200,
+          "activeFromTime": 1794963600
+        }
+      ],
+      "executionIndex": 86851
+    },
+    {
+      "id": "M15:TJL1-1796948100-3658.5685999999996:1796969340",
+      "zoneKey": "M15:TJL1-1796948100-3658.5685999999996",
+      "zoneName": "TJL1",
+      "zoneCategory": "mg",
+      "route": "M15/M1",
+      "zoneTimeframe": "M15",
+      "confirmationTimeframe": "M1",
+      "engulfingType": "T1",
+      "confirmationRoute": "DIRECT",
+      "previousRawLowerMiss": false,
+      "signalAt": 1796969280,
+      "plannedAt": 1796969340,
+      "plannedUTC": "2026-12-11T06:09:00.000Z",
+      "plannedNepal": "2026-12-11 11:54:00",
+      "direction": "SELL",
+      "sign": -1,
+      "orderType": "MARKET",
+      "nextOpen": 3654.1,
+      "entry": 3654.1,
+      "stop": 3657.64,
+      "target": 3633.1105,
+      "oneR": 3650.56,
+      "threeR": 3643.48,
+      "tp1": 3650.56,
+      "targetR": 5.929237288135692,
+      "risk": 3.5399999999999636,
+      "riskPips": 35.4,
+      "multiplier": 0.5,
+      "cashRisk": 25,
+      "expiresAt": 1796979660,
+      "zoneTarget": {
+        "id": "iss-l4-1796389200",
+        "timeframe": "M15",
+        "bottom": 3630.62,
+        "top": 3633.1105,
+        "price": 3633.1105,
+        "knownAt": 1796969340
+      },
+      "fibConfluence": false,
+      "zoneBottom": 3654.46,
+      "zoneTop": 3658.5685999999996,
+      "zoneStart": 1796948100,
+      "zoneActivated": 1796958000,
+      "pattern": [
+        {
+          "time": 1796969220,
+          "open": 3655.86,
+          "high": 3657.14,
+          "low": 3655.12,
+          "close": 3656.05,
+          "volume": 422,
+          "complete": true
+        },
+        {
+          "time": 1796969280,
+          "open": 3656.05,
+          "high": 3656.13,
+          "low": 3654,
+          "close": 3654.14,
+          "volume": 314,
+          "complete": true
+        }
+      ],
+      "h1Structure": "bearish",
+      "h1LastClosed": 1796965200,
+      "h1OverlapCount": 0,
+      "opposingEvidence": [
+        {
+          "id": "TJL2-1795654800-3562.7781",
+          "bottom": 3551.32,
+          "top": 3562.7781,
+          "isBuy": true,
+          "startTime": 1795654800,
+          "activeFromTime": 1795661100
+        },
+        {
+          "id": "Internal TJL1-1795673700-3561.19",
+          "bottom": 3561.19,
+          "top": 3569.758,
+          "isBuy": true,
+          "startTime": 1795673700,
+          "activeFromTime": 1795745700
+        },
+        {
+          "id": "Internal TJL2-1795673700-3580.16",
+          "bottom": 3571.522,
+          "top": 3580.16,
+          "isBuy": true,
+          "startTime": 1795673700,
+          "activeFromTime": 1795745700
+        },
+        {
+          "id": "TJL2-1795689900-3554.9871",
+          "bottom": 3551.97,
+          "top": 3554.9871,
+          "isBuy": true,
+          "startTime": 1795689900,
+          "activeFromTime": 1795745700
+        },
+        {
+          "id": "Internal DB-1795689900-3551.97",
+          "bottom": 3551.97,
+          "top": 3554.9871,
+          "isBuy": true,
+          "startTime": 1795689900,
+          "activeFromTime": 1795745700
+        },
+        {
+          "id": "DB-1796176800-3573.3556000000003",
+          "bottom": 3571.29,
+          "top": 3573.3556000000003,
+          "isBuy": true,
+          "startTime": 1796176800,
+          "activeFromTime": 1796281200
+        },
+        {
+          "id": "DB-1796371200-3630.7718999999997",
+          "bottom": 3630.28,
+          "top": 3630.7718999999997,
+          "isBuy": true,
+          "startTime": 1796371200,
+          "activeFromTime": 1796412600
+        },
+        {
+          "id": "iss-l4-1796389200",
+          "bottom": 3630.62,
+          "top": 3633.1105,
+          "isBuy": true,
+          "startTime": 1796389200,
+          "activeFromTime": 1796401800
+        }
+      ],
+      "executionIndex": 88510
+    }
+  ],
+  "rejected": [
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1789539300,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1789133400-4341.317",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1790084640,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1789704900-4340.898499999999",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1790664360,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1790589600-4144.43",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1790834520,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1790770500-4180.1438",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1791181440,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1790906400-4141.1724",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1791420000,
+      "route": "M15/M1",
+      "zoneId": "DB-1791257400-4121.0848",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1791505620,
+      "route": "M15/M1",
+      "zoneId": "iss-l3-1791342000",
+      "zoneName": "ISS L3",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1791508920,
+      "route": "M15/M1",
+      "zoneId": "iss-l4-1791344700",
+      "zoneName": "ISS L4",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1791814380,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1791553500-4175.5184",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T3"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1792075440,
+      "route": "M15/M1",
+      "zoneId": "DT-1792036800-4161.79",
+      "zoneName": "DT",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1792458780,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1792433700-4139.2544",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1792674900,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1792651500-4074.9404",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1792679100,
+      "route": "H1/M5",
+      "zoneId": "TJL1-1791378000-4087.7922",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1793340240,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1793328300-4000.3104",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1793578140,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1793373300-3905.0928000000004",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1793686080,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1793680200-3922.7306",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1793840640,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1792676700-4092.02",
+      "zoneName": "TJL2",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1794466920,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1793713500-3971.39",
+      "zoneName": "TJL1",
+      "direction": "BUY",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1794576960,
+      "route": "M15/M1",
+      "zoneId": "iss-l4-1794553200",
+      "zoneName": "ISS L4",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1794812880,
+      "route": "M15/M1",
+      "zoneId": "DB-1794496500-3854.8033",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T3"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1794832500,
+      "route": "H1/M5",
+      "zoneId": "DB-1793390400-3879.8269999999998",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1795010280,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1794994200-3786.64",
+      "zoneName": "TJL2",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "ZONE_OPPORTUNITY_GUARD",
+      "time": 1795482060,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1795104000-3672.4415",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1795596720,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1795569300-3540.2651",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1795702920,
+      "route": "M15/M1",
+      "zoneId": "iss-l4-1795673700",
+      "zoneName": "ISS L4",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1795767900,
+      "route": "M15/M1",
+      "zoneId": "iss-l4-1795484700",
+      "zoneName": "ISS L4",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1796085720,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1795660200-3607.25",
+      "zoneName": "TJL1",
+      "direction": "BUY",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "EARLIER_FIRST_CONFIRMATION",
+      "time": 1796130420,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1796050800-3661.37",
+      "zoneName": "RBS",
+      "direction": "BUY",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1796350500,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1796297400-3733.2318",
+      "zoneName": "TJL2",
+      "direction": "BUY",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "H1_OVERLAP_PRIORITY",
+      "time": 1797206520,
+      "route": "M15/M1",
+      "zoneId": "DT-1796989500-3740.05",
+      "zoneName": "DT",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1797422520,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1797268500-3659.4236",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "OPPOSING_ZONE_UNDER_3R",
+      "time": 1797431760,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1797418800-3650.4961",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "EARLIER_FIRST_CONFIRMATION",
+      "time": 1797898440,
+      "route": "M15/M1",
+      "zoneId": "DB-1797606000-3632.5089",
+      "zoneName": "SBR",
+      "direction": "SELL",
+      "engulfingType": "T2"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1797925980,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1797913800-3599.3627",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1797946140,
+      "route": "M15/M1",
+      "zoneId": "TJL1-1797934500-3585.8179999999998",
+      "zoneName": "TJL1",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    },
+    {
+      "reason": "NO_OPPOSING_TARGET",
+      "time": 1797949080,
+      "route": "M15/M1",
+      "zoneId": "TJL2-1797938100-3595.17",
+      "zoneName": "TJL2",
+      "direction": "SELL",
+      "engulfingType": "T1"
+    }
+  ]
+}

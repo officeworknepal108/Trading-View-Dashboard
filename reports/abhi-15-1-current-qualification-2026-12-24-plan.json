@@ -1,0 +1,102 @@
+{
+  "createdUTC": "2026-12-24T10:14:30.193Z",
+  "source": "reports/gold-zone-market-data-2026-12-23.json",
+  "sourceSHA256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a",
+  "sourceFiles": {
+    "src/services/mtf.ts": "3efd647f4cab9f08ccb8adfb1b3a71d83baac3e32d806fce852cb0586edd78f3",
+    "src/services/goldScalping.ts": "a60b44aa1fb5a6fe34bd50a10f47799cc9a824e5aaa6d326a70621b7fce5004c",
+    "src/services/marketStructure.ts": "02cf000c1f4b2a862aebe7c31472a7589e099ec34a9e49fa8ba49ac654d5cf45",
+    "src/services/tradeLevels.ts": "8e4638c94754266a5e96cc2cdea9a9cc9f37e45ef4bdaf1a1fbc9630de99f94b",
+    "src/services/swingFib.ts": "9f4885cadefc94781b206a93ef78ca22d0b060710bc8bd306566233108da436b",
+    "src/services/swingFibConfluence.ts": "236be92a5580a0376db2a0c4f557426899045bf89d00a4b63f5c48f793bac9f6",
+    "src/services/dayFib.ts": "011cc2c80f8dfc2b1e795a5ff43f6652ff9298de22124bfd1bb0ea4a60fd358b",
+    "src/services/dayFibConfluence.ts": "207cf6200fb570951e5e139b7a470104d803cb9f0f9985f529859e9c8f64c1f4",
+    "src/services/zoneConfluence.ts": "833680d6f27363bb22d998c1f8607669683764d28e94c32810038d578a295a13",
+    "src/services/tradingTime.ts": "9bf8841582e5019db3aa437fa7566ffa4d242e70cdd401115217a844100222a4",
+    "reports/backtest-abhi-15-1-current-qualification-2026-12-24.ts": "80f2d30f32a26022a74841bd8d6ce82aa4e704edc3e7d89e010e8415ee4ceb17"
+  },
+  "periodNepal": "2026-09-23 00:00 inclusive through 2026-12-23 00:00 exclusive (last full Nepal day: December 22)",
+  "fromUTC": "2026-09-22T18:15:00.000Z",
+  "untilExclusiveUTC": "2026-12-22T18:15:00.000Z",
+  "selectedRiskUSD": 50,
+  "fullRiskUSD": 50,
+  "otherZoneRiskUSD": 25,
+  "mode": "STAGED_1R_3R_ZONE",
+  "routes": [
+    "M15/M1",
+    "H1/M5"
+  ],
+  "paths": [
+    "HL",
+    "LH"
+  ],
+  "gapPolicies": [
+    "OBSERVED_BARS",
+    "STRICT_GAP_STOP"
+  ],
+  "pendingExpiryMinutes": 240,
+  "riskAllocation": "TJL2, QML grades and ISS L4 use full selected risk; other eligible zones use full risk with numerical Fib confluence, otherwise half. Extreme A+ selects lower BUY / higher SELL structural TJL2 within 50 pips; Internal zones are disabled for entries, including CHOCH retests, but valid Internal opposing zones remain targets.",
+  "qualification": "Current production direct/CHOCH engulfing finder and entry/SL/risk-allocation functions. CHOCH fallback on zones wider than 100 pips, exact MTF source pair, derived-zone midpoint retest, no Fib entry filter. Closed H1 bias, 60% body, valid zone depth and existing zone opportunity guards. No separate sweep. Entry planning calls STAGED_1R_3R_ZONE with all same-timeframe opposing zones and H1 context.",
+  "structure": "Rolling 1500 FULLY CLOSED native bars. Same source/confirmation mappings, higher-timeframe VIP support on BOTH zone and lower confirmation structure, structure/Swing/Day/H1-swing Fib as server; no future bars or current completed HTF extrema.",
+  "firstSignal": "First qualifying signal per zone. Earlier qualifying signals returned by production finder retire later entries. Seven calendar days before study initialize used/first-signal state; portfolios reset flat at study start.",
+  "portfolio": "Both routes together, one position or pending reservation at a time; one attempt per zone. Overlapping valid H1 areas suppress M15. Same-time unrelated candidates choose H1 then zone ID. No outcome-based selection.",
+  "exits": "Maximum 50-pip initial entry/SL distance on both routes, otherwise limit. Nearest active valid opposing same-timeframe zone facing edge must offer at least 3R. Close 50% of original at 1R and move the remainder SL to entry; close another 30% of original at 3R (80% cumulatively); final 20% at the opposing zone. Exactly 3R final zone closes all remaining volume there. Minimum 3R clearance retained to make these stages possible. Legacy exits are replayed on the same candidates and independently rescheduled as a comparison. Frozen planned targets. Cancel unfilled limits at final opposing target or current session expiry.",
+  "gapStudy": "OBSERVED_BARS carries positions through missing observed intervals, flags all affected rows and applies adverse opening-stop gaps at observed open. STRICT_GAP_STOP leaves outcomes unresolved at the first missing M1 minute and conservatively reserves the portfolio through study end. Neither reconstructs unseen prices.",
+  "replay": "All executions resolved on observed M1 bid OHLC, including H1/M5 entries. Separate monotone O-H-L-C and O-L-H-C scenarios and independent portfolio schedules. Carry across observed price gaps; adverse opening gaps fill stop at opening price. No assumed ticks inside gaps. Gap-exposed outcomes disclosed separately.",
+  "costs": "Gross USD before measured costs. Separate assumed 0.20 and 0.50 price-unit round-trip cost sensitivities. Fractional lot sizing, fixed dollars, no compounding. No actual spread, commissions, slippage distribution or broker volume-step enforcement.",
+  "limits": "Core strategy research, not broker-execution replication: historical news calendar, daily-loss cap, live spread/freshness/volatility/repeat-area broker guards are not reconstructed. Current broker UTC offset applied across history; historical DST not independently verified. No profitability filter optimization.",
+  "sessionsNepal": [
+    {
+      "startMinute": 345,
+      "endMinute": 495,
+      "label": "5:45 AM–8:15 AM"
+    },
+    {
+      "startMinute": 705,
+      "endMinute": 885,
+      "label": "11:45 AM–2:45 PM"
+    },
+    {
+      "startMinute": 1065,
+      "endMinute": 1245,
+      "label": "5:45 PM–8:45 PM"
+    }
+  ],
+  "coverage": {
+    "M1": {
+      "bars": 98886,
+      "firstUTC": "2026-09-11T20:10:00.000Z",
+      "lastUTC": "2026-12-22T18:14:00.000Z"
+    },
+    "M5": {
+      "bars": 34977,
+      "firstUTC": "2026-06-26T11:05:00.000Z",
+      "lastUTC": "2026-12-22T18:10:00.000Z"
+    },
+    "M15": {
+      "bars": 19992,
+      "firstUTC": "2026-02-18T16:30:00.000Z",
+      "lastUTC": "2026-12-22T18:00:00.000Z"
+    },
+    "M30": {
+      "bars": 11995,
+      "firstUTC": "2025-12-16T21:00:00.000Z",
+      "lastUTC": "2026-12-22T17:30:00.000Z"
+    },
+    "H1": {
+      "bars": 14997,
+      "firstUTC": "2024-06-11T11:00:00.000Z",
+      "lastUTC": "2026-12-22T17:00:00.000Z"
+    },
+    "H4": {
+      "bars": 5999,
+      "firstUTC": "2023-02-07T10:00:00.000Z",
+      "lastUTC": "2026-12-22T14:00:00.000Z"
+    },
+    "D": {
+      "bars": 1806,
+      "firstUTC": "2019-12-22T22:00:00.000Z",
+      "lastUTC": "2026-12-20T22:00:00.000Z"
+    }
+  }
+}

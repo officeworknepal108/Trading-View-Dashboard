@@ -1,0 +1,542 @@
+[
+  {
+    "name": "2026-10-28 19:24:00 SELL",
+    "zone": {
+      "id": "TJL2-1793129400-4055.3018",
+      "name": "SBR",
+      "category": "mg",
+      "isBuy": false,
+      "bottom": 4054.33,
+      "top": 4055.3018,
+      "startTime": 1793129400,
+      "activeFromTime": 1793156400,
+      "endTime": 1793195640,
+      "active": true,
+      "status": "valid",
+      "fibStatus": "a-plus",
+      "fibBand": "0.5-0.618",
+      "fibSourceTime": 1793129400,
+      "fibZeroTime": 1793129400
+    },
+    "target": {
+      "id": "Internal TJL1-1793029500-4026.81",
+      "name": "Internal TJL1",
+      "category": "internal",
+      "isBuy": true,
+      "bottom": 4023.2288999999996,
+      "top": 4026.81,
+      "startTime": 0,
+      "activeFromTime": 0,
+      "endTime": 1793195640,
+      "active": true,
+      "status": "valid"
+    },
+    "candles": [
+      {
+        "time": 1793193360,
+        "open": 4052.74,
+        "high": 4053.61,
+        "low": 4052.58,
+        "close": 4053.48,
+        "volume": 453,
+        "complete": true
+      },
+      {
+        "time": 1793193420,
+        "open": 4053.48,
+        "high": 4056.0,
+        "low": 4053.32,
+        "close": 4055.54,
+        "volume": 572,
+        "complete": true
+      },
+      {
+        "time": 1793193480,
+        "open": 4055.54,
+        "high": 4057.11,
+        "low": 4055.19,
+        "close": 4056.83,
+        "volume": 602,
+        "complete": true
+      },
+      {
+        "time": 1793193540,
+        "open": 4056.82,
+        "high": 4058.0,
+        "low": 4056.4,
+        "close": 4056.69,
+        "volume": 557,
+        "complete": true
+      },
+      {
+        "time": 1793193600,
+        "open": 4056.69,
+        "high": 4058.9,
+        "low": 4056.18,
+        "close": 4056.63,
+        "volume": 862,
+        "complete": true
+      },
+      {
+        "time": 1793193660,
+        "open": 4056.63,
+        "high": 4058.11,
+        "low": 4056.41,
+        "close": 4057.59,
+        "volume": 436,
+        "complete": true
+      },
+      {
+        "time": 1793193720,
+        "open": 4057.54,
+        "high": 4057.99,
+        "low": 4056.0,
+        "close": 4056.28,
+        "volume": 757,
+        "complete": true
+      },
+      {
+        "time": 1793193780,
+        "open": 4056.28,
+        "high": 4060.23,
+        "low": 4056.28,
+        "close": 4058.79,
+        "volume": 688,
+        "complete": true
+      },
+      {
+        "time": 1793193840,
+        "open": 4058.76,
+        "high": 4058.76,
+        "low": 4057.47,
+        "close": 4058.42,
+        "volume": 530,
+        "complete": true
+      },
+      {
+        "time": 1793193900,
+        "open": 4058.42,
+        "high": 4060.11,
+        "low": 4057.86,
+        "close": 4059.54,
+        "volume": 761,
+        "complete": true
+      },
+      {
+        "time": 1793193960,
+        "open": 4059.53,
+        "high": 4059.64,
+        "low": 4058.3,
+        "close": 4059.49,
+        "volume": 642,
+        "complete": true
+      },
+      {
+        "time": 1793194020,
+        "open": 4059.48,
+        "high": 4059.48,
+        "low": 4056.0,
+        "close": 4056.0,
+        "volume": 642,
+        "complete": true
+      },
+      {
+        "time": 1793194080,
+        "open": 4055.92,
+        "high": 4056.96,
+        "low": 4055.65,
+        "close": 4056.58,
+        "volume": 541,
+        "complete": true
+      },
+      {
+        "time": 1793194140,
+        "open": 4056.59,
+        "high": 4058.15,
+        "low": 4055.74,
+        "close": 4056.77,
+        "volume": 564,
+        "complete": true
+      },
+      {
+        "time": 1793194200,
+        "open": 4056.77,
+        "high": 4056.82,
+        "low": 4053.69,
+        "close": 4054.53,
+        "volume": 624,
+        "complete": true
+      },
+      {
+        "time": 1793194260,
+        "open": 4054.52,
+        "high": 4056.33,
+        "low": 4054.51,
+        "close": 4055.4,
+        "volume": 613,
+        "complete": true
+      },
+      {
+        "time": 1793194320,
+        "open": 4055.41,
+        "high": 4055.69,
+        "low": 4054.9,
+        "close": 4055.23,
+        "volume": 481,
+        "complete": true
+      },
+      {
+        "time": 1793194380,
+        "open": 4055.23,
+        "high": 4055.56,
+        "low": 4054.38,
+        "close": 4054.67,
+        "volume": 602,
+        "complete": true
+      },
+      {
+        "time": 1793194440,
+        "open": 4054.67,
+        "high": 4054.82,
+        "low": 4053.35,
+        "close": 4054.7,
+        "volume": 680,
+        "complete": true
+      },
+      {
+        "time": 1793194500,
+        "open": 4054.7,
+        "high": 4055.32,
+        "low": 4053.84,
+        "close": 4054.2,
+        "volume": 530,
+        "complete": true
+      },
+      {
+        "time": 1793194560,
+        "open": 4054.2,
+        "high": 4055.42,
+        "low": 4053.9,
+        "close": 4055.35,
+        "volume": 525,
+        "complete": true
+      },
+      {
+        "time": 1793194620,
+        "open": 4055.33,
+        "high": 4057.1,
+        "low": 4055.14,
+        "close": 4056.41,
+        "volume": 725,
+        "complete": true
+      },
+      {
+        "time": 1793194680,
+        "open": 4056.41,
+        "high": 4056.82,
+        "low": 4054.9,
+        "close": 4055.02,
+        "volume": 645,
+        "complete": true
+      },
+      {
+        "time": 1793194740,
+        "open": 4055.02,
+        "high": 4055.02,
+        "low": 4055.02,
+        "close": 4055.02,
+        "volume": 468,
+        "complete": false
+      }
+    ],
+    "signal": {
+      "time": 1793194680,
+      "timeframe": "M1",
+      "type": "T1",
+      "candleCount": 2,
+      "direction": "bearish"
+    },
+    "expected": {
+      "entry": 4055.73,
+      "stopLoss": 4060.73,
+      "takeProfit": 4026.81,
+      "riskPips": 50,
+      "pendingAtCreation": true,
+      "zoneRiskMultiplier": 1,
+      "wickPrice": 4060.23,
+      "wickTime": 1793193780,
+      "rangeStartTime": 1793193420,
+      "rangeCandleCount": 22
+    }
+  },
+  {
+    "name": "2026-11-30 12:26:00 BUY",
+    "zone": {
+      "id": "TJL1-1795757400-3666.74",
+      "name": "QML A+",
+      "category": "mg",
+      "isBuy": true,
+      "bottom": 3653.3887999999997,
+      "top": 3666.74,
+      "startTime": 1795757400,
+      "activeFromTime": 1795995900,
+      "endTime": 1796021760,
+      "active": true,
+      "status": "valid",
+      "fibStatus": "a-plus",
+      "fibBand": "0.5-0.618",
+      "fibSourceTime": 1795757400,
+      "fibZeroTime": 1795757400
+    },
+    "target": {
+      "id": "TJL2-1795109400-3692.36",
+      "name": "TJL1",
+      "category": "mg",
+      "isBuy": false,
+      "bottom": 3687.7579,
+      "top": 3692.36,
+      "startTime": 0,
+      "activeFromTime": 0,
+      "endTime": 1796021760,
+      "active": true,
+      "status": "valid"
+    },
+    "candles": [
+      {
+        "time": 1796019480,
+        "open": 3668.75,
+        "high": 3669.36,
+        "low": 3667.06,
+        "close": 3668.23,
+        "volume": 862,
+        "complete": true
+      },
+      {
+        "time": 1796019540,
+        "open": 3668.23,
+        "high": 3668.8,
+        "low": 3665.55,
+        "close": 3665.61,
+        "volume": 706,
+        "complete": true
+      },
+      {
+        "time": 1796019600,
+        "open": 3665.58,
+        "high": 3666.67,
+        "low": 3664.9,
+        "close": 3666.17,
+        "volume": 810,
+        "complete": true
+      },
+      {
+        "time": 1796019660,
+        "open": 3666.2,
+        "high": 3667.99,
+        "low": 3665.96,
+        "close": 3666.69,
+        "volume": 660,
+        "complete": true
+      },
+      {
+        "time": 1796019720,
+        "open": 3666.69,
+        "high": 3667.51,
+        "low": 3663.98,
+        "close": 3664.02,
+        "volume": 760,
+        "complete": true
+      },
+      {
+        "time": 1796019780,
+        "open": 3664.02,
+        "high": 3664.45,
+        "low": 3661.79,
+        "close": 3662.2,
+        "volume": 773,
+        "complete": true
+      },
+      {
+        "time": 1796019840,
+        "open": 3662.2,
+        "high": 3662.66,
+        "low": 3661.33,
+        "close": 3662.22,
+        "volume": 603,
+        "complete": true
+      },
+      {
+        "time": 1796019900,
+        "open": 3662.22,
+        "high": 3663.74,
+        "low": 3661.25,
+        "close": 3662.52,
+        "volume": 701,
+        "complete": true
+      },
+      {
+        "time": 1796019960,
+        "open": 3662.52,
+        "high": 3663.23,
+        "low": 3662.24,
+        "close": 3663.07,
+        "volume": 663,
+        "complete": true
+      },
+      {
+        "time": 1796020020,
+        "open": 3663.05,
+        "high": 3663.37,
+        "low": 3662.0,
+        "close": 3663.01,
+        "volume": 762,
+        "complete": true
+      },
+      {
+        "time": 1796020080,
+        "open": 3663.01,
+        "high": 3663.16,
+        "low": 3660.85,
+        "close": 3662.0,
+        "volume": 626,
+        "complete": true
+      },
+      {
+        "time": 1796020140,
+        "open": 3662.0,
+        "high": 3662.01,
+        "low": 3660.59,
+        "close": 3661.41,
+        "volume": 594,
+        "complete": true
+      },
+      {
+        "time": 1796020200,
+        "open": 3661.38,
+        "high": 3662.02,
+        "low": 3659.46,
+        "close": 3659.61,
+        "volume": 1319,
+        "complete": true
+      },
+      {
+        "time": 1796020260,
+        "open": 3659.57,
+        "high": 3660.31,
+        "low": 3657.85,
+        "close": 3659.91,
+        "volume": 1337,
+        "complete": true
+      },
+      {
+        "time": 1796020320,
+        "open": 3659.91,
+        "high": 3660.64,
+        "low": 3658.8,
+        "close": 3659.29,
+        "volume": 780,
+        "complete": true
+      },
+      {
+        "time": 1796020380,
+        "open": 3659.27,
+        "high": 3659.57,
+        "low": 3658.82,
+        "close": 3659.5,
+        "volume": 489,
+        "complete": true
+      },
+      {
+        "time": 1796020440,
+        "open": 3659.47,
+        "high": 3659.49,
+        "low": 3653.61,
+        "close": 3654.25,
+        "volume": 1173,
+        "complete": true
+      },
+      {
+        "time": 1796020500,
+        "open": 3654.25,
+        "high": 3655.97,
+        "low": 3653.62,
+        "close": 3654.12,
+        "volume": 876,
+        "complete": true
+      },
+      {
+        "time": 1796020560,
+        "open": 3654.09,
+        "high": 3655.28,
+        "low": 3652.77,
+        "close": 3654.39,
+        "volume": 913,
+        "complete": true
+      },
+      {
+        "time": 1796020620,
+        "open": 3654.39,
+        "high": 3655.67,
+        "low": 3653.86,
+        "close": 3654.42,
+        "volume": 920,
+        "complete": true
+      },
+      {
+        "time": 1796020680,
+        "open": 3654.42,
+        "high": 3654.94,
+        "low": 3653.27,
+        "close": 3654.07,
+        "volume": 759,
+        "complete": true
+      },
+      {
+        "time": 1796020740,
+        "open": 3654.07,
+        "high": 3654.53,
+        "low": 3653.13,
+        "close": 3653.86,
+        "volume": 682,
+        "complete": true
+      },
+      {
+        "time": 1796020800,
+        "open": 3653.86,
+        "high": 3656.15,
+        "low": 3653.38,
+        "close": 3655.67,
+        "volume": 770,
+        "complete": true
+      },
+      {
+        "time": 1796020860,
+        "open": 3655.67,
+        "high": 3655.67,
+        "low": 3655.67,
+        "close": 3655.67,
+        "volume": 641,
+        "complete": false
+      }
+    ],
+    "signal": {
+      "time": 1796020800,
+      "timeframe": "M1",
+      "type": "T1",
+      "candleCount": 2,
+      "direction": "bullish"
+    },
+    "expected": {
+      "entry": 3655.67,
+      "stopLoss": 3652.27,
+      "takeProfit": 3687.7579,
+      "riskPips": 34,
+      "pendingAtCreation": false,
+      "zoneRiskMultiplier": 1,
+      "wickPrice": 3652.77,
+      "wickTime": 1796020560,
+      "rangeStartTime": 1796019540,
+      "rangeCandleCount": 22
+    }
+  }
+]

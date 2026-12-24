@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "candidatesChecked": 103,
+  "scenarioRowsIndependentlyReplayed": 380,
+  "stopRangeBoundaryAndArbitraryWickIndependentlyChecked": true,
+  "stopBufferAndEveryTestedTotalCapChecked": true,
+  "RFSeparatedFromWinsAndLosses": true,
+  "entryPatternStopsAndNearestTargetsChecked": true,
+  "independentPortfolioSchedulingChecked": true,
+  "sourceAndCodeHashesVerified": true,
+  "limitation": "Numerical range/replay is independent; qualification uses production structure and signal detectors. Cap grid is exploratory on reused historical data; no independent holdout."
+}

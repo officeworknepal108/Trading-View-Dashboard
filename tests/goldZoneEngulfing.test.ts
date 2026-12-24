@@ -5,24 +5,112 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:net';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { seedDashboardSession } from './helpers/dashboardSession';
 import { tradeToMt5Signal, applySignalOppositePositionTarget } from '../src/services/mt5Automation';
 import { analyzeMarketStructure, type StructureCandle as Bar, type StructureZone } from '../src/services/marketStructure';
 import { findGoldScalpingCandleSignal, goldScalpingRiskAllocation, goldScalpingEntryLevels,
-  goldScalpingH1TrendAt, selectGoldScalpingPortfolio, resolveGoldScalpingTrade } from '../src/services/goldScalping';
+  goldScalpingH1TrendAt, goldScalpingSetupWick, selectGoldScalpingPortfolio, resolveGoldScalpingTrade } from '../src/services/goldScalping';
 
 const SESSION = Date.UTC(2026, 11, 23) / 1000;
 const bar = (offset: number, open: number, high: number, low: number, close: number): Bar =>
   ({ time: SESSION + offset, open, high, low, close, complete: true });
 const zone = (updates: Partial<StructureZone> = {}): StructureZone => ({
   id: 'zone-a', name: 'TJL2', category: 'mg', isBuy: true, startTime: 0,
-  activeFromTime: 0, endTime: 90000, bottom: 100, top: 103, active: true, status: 'valid', ...updates,
+  activeFromTime: SESSION + 60, endTime: 90000, bottom: 100, top: 103, active: true, status: 'valid', ...updates,
 });
 // Confirmation does not sweep the first low. Type 1 must still qualify.
 const t1 = [bar(60, 102, 102.2, 100.5, 101), bar(120, 100.9, 103.1, 100.7, 102.9)];
 const mirror = (bars: Bar[]) => bars.map(b => ({ ...b,
   open: 203 - b.open, close: 203 - b.close, high: 203 - b.low, low: 203 - b.high }));
+
+const visitSellZone = () => zone({ isBuy: false, bottom: 100, top: 105, activeFromTime: SESSION });
+const visitCandles = () => [bar(0, 104, 110, 100, 105), bar(60, 108, 118, 106, 109),
+  bar(120, 105, 111, 104, 110), bar(180, 110, 110.5, 100, 101), bar(240, 101, 101, 101, 101)];
+const visitSignal = () => ({ time: SESSION + 180, timeframe: 'M1' as const,
+  type: 'T1' as const, candleCount: 2, direction: 'bearish' as const });
+
+test('Abhi 15/1 uses an arbitrary earlier wick including stop-side overshoot, with buffer inside the 50-pip cap', () => {
+  const candles = visitCandles(), source = visitSellZone(), signal = visitSignal();
+  assert.equal(findGoldScalpingCandleSignal(source, 'M15', candles)?.time, signal.time);
+  const wick = goldScalpingSetupWick(source, candles, signal)!;
+  assert.equal(wick.price, 118);
+  assert.equal(wick.time, SESSION + 60, 'the extreme belongs to a non-engulfing candle without a structure label');
+  assert.equal(wick.rangeStartTime, SESSION);
+  assert.equal(wick.rangeEndTime, signal.time);
+  assert.equal(wick.candleCount, 4);
+  const sell = goldScalpingEntryLevels(source, 'M15', candles, signal)!;
+  assert.equal(sell.stopLoss, 118.5);
+  assert.equal(sell.entry, 113.5);
+  assert.equal(sell.riskPips, 50);
+  assert.equal(sell.pendingAtCreation, true);
+  const buyZone = zone({ isBuy: true, bottom: 98, top: 103, activeFromTime: SESSION });
+  const buySignal = { ...signal, direction: 'bullish' as const };
+  const buy = goldScalpingEntryLevels(buyZone, 'M15', mirror(candles), buySignal)!;
+  assert.equal(buy.stopLoss, 84.5);
+  assert.equal(buy.entry, 89.5);
+  assert.equal(buy.riskPips, 50);
+  assert.equal(buy.pendingAtCreation, true);
+});
+
+test('Abhi 15/1 resets a finished visit but never cuts the engulfing formation or reads future candles', () => {
+  const source = visitSellZone(), signal = visitSignal();
+  const candles = [bar(0, 104, 118, 102, 106), bar(60, 98, 99, 96, 97),
+    bar(120, 102, 108, 101, 107), bar(180, 107, 107, 98, 99)];
+  const fresh = goldScalpingSetupWick(source, candles, signal)!;
+  assert.equal(fresh.price, 108);
+  assert.equal(fresh.visitStartTime, SESSION + 120);
+  assert.deepEqual(goldScalpingSetupWick(source, [...candles, bar(240, 999, 1000, 1, 2)], signal), fresh);
+  const formation = goldScalpingSetupWick(source, candles, { ...signal, type: 'T3', candleCount: 3 })!;
+  assert.equal(formation.price, 118, 'an away candle inside the complete formation does not reset its range');
+  assert.equal(formation.candleCount, 4);
+});
+
+test('Abhi 15/1 rejects unknown, gapped and forming ranges and recovers after a known fresh visit', () => {
+  const source = visitSellZone(), candles = visitCandles(), signal = visitSignal();
+  const oldZone = { ...source, activeFromTime: SESSION - 600 };
+  assert.equal(goldScalpingSetupWick(oldZone, candles, signal), undefined);
+  assert.equal(goldScalpingEntryLevels(oldZone, 'M15', candles, signal), undefined);
+  const observed = [bar(-60, 98, 99, 97, 98), ...candles];
+  assert.equal(goldScalpingSetupWick(oldZone, observed, signal)?.price, 118);
+  const gapped = [candles[0], { ...candles[1], time: SESSION + 120 },
+    { ...candles[2], time: SESSION + 180 }, { ...candles[3], time: SESSION + 240 }];
+  assert.equal(goldScalpingSetupWick(source, gapped, { ...signal, time: SESSION + 240 }), undefined,
+    'a missing minute before the valid two-candle pattern can hide the setup extreme');
+  assert.equal(goldScalpingSetupWick(source,
+    candles.map((c, i) => i === 1 ? { ...c, complete: false } : c), signal), undefined);
+  assert.equal(goldScalpingSetupWick(source, candles, { ...signal, time: SESSION + 999 }), undefined);
+});
+
+test('H1/M5 keeps its existing pattern-only wick stop', () => {
+  const candles = visitCandles().map(c => ({ ...c, time: SESSION + (c.time - SESSION) * 5 }));
+  const trade = goldScalpingEntryLevels(visitSellZone(), 'H1', candles,
+    { ...visitSignal(), time: SESSION + 900, timeframe: 'M5' })!;
+  assert.equal(trade.stopLoss, 111.8);
+  assert.ok(Math.abs(trade.entry - 106.8) < 1e-8);
+  assert.equal(trade.riskPips, 50);
+});
+
+test('Abhi 15/1 reproduces the audited October SELL and November BUY wick-range plans', () => {
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/abhi-15-1-wick-sl.json', import.meta.url), 'utf8'));
+  for (const sample of cases) {
+    const { expected } = sample;
+    const wick = goldScalpingSetupWick(sample.zone, sample.candles, sample.signal)!;
+    assert.ok(wick, sample.name);
+    assert.equal(wick.price, expected.wickPrice);
+    assert.equal(wick.time, expected.wickTime);
+    assert.equal(wick.rangeStartTime, expected.rangeStartTime);
+    assert.equal(wick.candleCount, expected.rangeCandleCount);
+    const trade = goldScalpingEntryLevels(sample.zone, 'M15', sample.candles, sample.signal,
+      'STAGED_1R_3R_ZONE', { opposingZones: [sample.target], h1Zones: [] })!;
+    assert.ok(trade, sample.name);
+    for (const key of ['entry', 'stopLoss', 'takeProfit', 'riskPips'] as const)
+      assert.ok(Math.abs(trade[key] - expected[key]) < 1e-7, `${sample.name}: ${key}`);
+    assert.equal(trade.pendingAtCreation, expected.pendingAtCreation);
+    assert.equal(trade.zoneRiskMultiplier, expected.zoneRiskMultiplier);
+  }
+});
 
 test('preferred zones use full risk; DB/DT and liquidity labels alone do not count as Fib', () => {
   for (const name of ['TJL2', 'QML', 'QML A+', 'QML A++', 'ISS L4'] as const)

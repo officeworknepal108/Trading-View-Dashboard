@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "candidatesChecked": 29,
+  "scenarioRowsIndependentlyReplayed": 108,
+  "stopRangeBoundaryAndArbitraryWickIndependentlyChecked": true,
+  "stopBufferAnd50PipTotalCapChecked": true,
+  "RFSeparatedFromWinsAndLosses": true,
+  "entryPatternStopsAndNearestTargetsChecked": true,
+  "independentPortfolioSchedulingChecked": true,
+  "sourceAndCodeHashesVerified": true,
+  "limitation": "Numerical range/replay is independent; qualification uses production structure and signal detectors. Range boundary remains a research definition."
+}

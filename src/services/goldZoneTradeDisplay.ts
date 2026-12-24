@@ -1,5 +1,5 @@
 import { isGoldZoneTargetExitMode } from './tradeLevels';
-import type { StructureZone } from './marketStructure';
+import type { StructureCandle, StructureZone } from './marketStructure';
 import type { TradeLevels, TradeTimeframe } from './tradeLevels';
 import { goldZoneAuditedBacktestRows as goldZoneBacktestRows } from '../studyAssets/goldZoneAuditedBacktest20261223';
 
@@ -21,6 +21,52 @@ export interface GoldZoneTradeDisplay extends GoldZoneDisplayInput {
 }
 
 export const GOLD_ZONE_ARROW = { fill: '#16a34a', border: '#facc15', strokeWidth: 2 } as const;
+
+export function isAbhi15OneDisplay(item: GoldZoneDisplayInput): boolean {
+  return item.zoneTimeframe === 'M15' && item.trade.signal.timeframe === 'M1';
+}
+
+export interface GoldZoneDisplayTouch { at: number; statusLabel: string }
+
+/** Display-only touches never change broker executions or performance results. */
+export function goldZoneTradeVisibility(item: GoldZoneTradeDisplay,
+  chartCandles: readonly StructureCandle[], timeframe: TradeTimeframe, asOf: number,
+  entryCandles: readonly StructureCandle[] = [], live = false, observedTouch?: GoldZoneDisplayTouch,
+): { drawing: boolean; table: boolean; statusLabel: string; touch?: GoldZoneDisplayTouch } {
+  if (!isAbhi15OneDisplay(item)) return { drawing: true, table: true, statusLabel: item.statusLabel };
+  const { trade } = item;
+  const final = trade.result !== undefined || trade.status === 'closed';
+  let touch = live && observedTouch && observedTouch.at <= asOf ? observedTouch : undefined;
+  let exitAt = final ? trade.resolvedAt ?? item.resultKnownAt : touch?.at;
+  let statusLabel = !final && touch ? touch.statusLabel : item.statusLabel;
+  if (!final && exitAt === undefined && live && item.origin !== 'BACKTEST' && trade.filledAt !== undefined) {
+    const buy = trade.signal.direction === 'bullish';
+    for (const candle of entryCandles) {
+      if (candle.time + 60 <= trade.filledAt || candle.time > asOf) continue;
+      if (candle.complete !== false && candle.time + 60 > asOf) continue;
+      // A broker fill can occur partway through a candle. Its earlier wick is
+      // not post-entry evidence; only the latest forming-candle quote is safe.
+      const partialFillBar = candle.time < trade.filledAt;
+      if (partialFillBar && candle.complete !== false) continue;
+      const low = partialFillBar ? candle.close : candle.low;
+      const high = partialFillBar ? candle.close : candle.high;
+      const sl = buy ? low <= trade.stopLoss : high >= trade.stopLoss;
+      const tp2 = buy ? high >= trade.takeProfit : low <= trade.takeProfit;
+      if (!sl && !tp2) continue;
+      exitAt = candle.time;
+      statusLabel = sl && tp2 ? 'SL / TP2 TOUCHED · ORDER UNKNOWN' : sl ? 'SL TOUCHED' : 'TP2 TOUCHED';
+      touch = { at: exitAt, statusLabel };
+      break;
+    }
+  }
+  if (!final && exitAt === undefined) return { drawing: true, table: true, statusLabel };
+  const seconds = timeframe === 'D' ? 86400
+    : Number(timeframe.slice(1)) * (timeframe.startsWith('H') ? 3600 : 60);
+  const completedBars = exitAt === undefined ? 0 : new Set(chartCandles.filter(candle =>
+    candle.time > exitAt! && candle.complete !== false && candle.time + seconds <= asOf,
+  ).map(candle => candle.time)).size;
+  return { drawing: false, table: completedBars < 5, statusLabel, ...(touch ? { touch } : {}) };
+}
 
 /** Use replay-filtered execution evidence, never the current quote or return. */
 export function goldZoneCompletedLevels(trade: TradeLevels) {
