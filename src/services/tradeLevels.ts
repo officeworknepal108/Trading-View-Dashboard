@@ -120,7 +120,7 @@ export type EngulfingVolumeStatus = 'not-applicable' | 'unavailable' | 'failed' 
 export interface DirectEntryPolicyDecision {
   allowed: boolean;
   reason: 'unchanged' | 'volume-confirmed' | 'volume-failed'
-    | 'volume-unavailable' | 'volume-not-applicable' | 'outside-trading-time' | 'zone-used';
+    | 'volume-unavailable' | 'volume-not-applicable' | 'outside-trading-time' | 'zone-used' | 'countertrend-choch';
   rule?: TradeRule;
   volume: EngulfingVolumeAssessment;
 }
@@ -134,7 +134,10 @@ export interface TradeLevels extends TradeExitMetadata {
   zoneRiskMultiplier?: 1 | 0.5;
   zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE' | 'STAGED_1R_3R_ZONE';
   zoneEntry?: { id: string; name: string; timeframe: TradeTimeframe; bottom: number; top: number; startTime: number; knownAt: number; choch?: EngulfingTradeSignal['choch'] };
-  zoneTarget?: { id: string; timeframe: TradeTimeframe; bottom: number; top: number; price: number; knownAt: number };
+  zoneTarget?: { id: string; timeframe: TradeTimeframe; bottom: number; top: number; price: number; knownAt: number;
+    kind?: 'zone' | 'price-low' | 'price-high';
+    candle?: Pick<StructureCandle, 'time' | 'open' | 'high' | 'low' | 'close' | 'complete'>;
+    confirmationCandle?: Pick<StructureCandle, 'time' | 'open' | 'high' | 'low' | 'close' | 'complete'> };
   zoneOutcomeUncertain?: boolean;
   /** Display-only reference; Intraday executes its two derived limits. */
   intradayReference?: boolean;

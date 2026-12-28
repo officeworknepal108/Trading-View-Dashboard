@@ -18,15 +18,25 @@ const goldSessionClock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', hourCycle: 'h23',
 });
 
+// OANDA's published Christmas 2026 metals closure, rounded inward to missing
+// candle slots. Do not extrapolate holiday dates to other years.
+// https://www.oanda.com/uk-en/trading/holiday-trading-hours/
+const goldHolidayClosures = [
+  [Date.parse('2026-12-24T18:45:00Z') / 1000, Date.parse('2026-12-27T23:00:00Z') / 1000],
+] as const;
+
 /** Only bridge fully closed intraday slots; a missing trading candle remains unknown. */
 function scheduledGoldBreak(symbol: string, from: number, to: number, seconds: number): boolean {
-  if (symbol !== 'XAUUSD' || seconds > 3600 || to - from > 3600) return false;
+  if (symbol !== 'XAUUSD' || seconds > 3600 || to - from > 7 * 86400) return false;
   for (let time = from; time < to; time += seconds) {
     for (const instant of [time, Math.min(time + seconds, to) - 1]) {
+      if (goldHolidayClosures.some(([start, end]) => instant >= start && instant < end)) continue;
       const parts = goldSessionClock.formatToParts(new Date(instant * 1000));
       const weekday = parts.find(part => part.type === 'weekday')?.value;
       const hour = parts.find(part => part.type === 'hour')?.value;
-      if (!['Mon', 'Tue', 'Wed', 'Thu'].includes(weekday ?? '') || hour !== '17') return false;
+      const weekend = weekday === 'Sat' || weekday === 'Fri' && Number(hour) >= 17
+        || weekday === 'Sun' && Number(hour) < 18;
+      if (!weekend && (!['Mon', 'Tue', 'Wed', 'Thu'].includes(weekday ?? '') || hour !== '17')) return false;
     }
   }
   return true;
@@ -53,7 +63,7 @@ export function chartPullbackState(signal: Mt5SignalInput, candles: readonly Str
   let paths: Path[] = [{ mask: immediate ? 1 : 0, exit: 0, filledAt: immediate ? signal.calculatedAt : undefined }];
   let previousTime: number | undefined;
   for (const bar of bars) {
-    // Filled positions survive the scheduled daily closure. Other gaps cannot
+    // Filled positions survive scheduled market closures. Other gaps cannot
     // establish a new fill or which exit happened first.
     if (previousTime !== undefined && bar.time > previousTime + seconds && paths.some(path => !path.exit)
       && !(paths.every(path => path.mask)
@@ -91,7 +101,7 @@ export function chartExecutionStatus(chart: ChartPullbackState, executed: boolea
   const level = chart.outcome?.level ?? chart.beforeEntryExit?.level;
   const name = level === 'tp' ? 'TP' : level === 'sl' ? 'SL' : 'SL/TP';
   const state = chart.outcome ? `${name} HIT` : chart.beforeEntryExit ? `${name} reached before entry`
-    : chart.status === 'filled' ? 'Filled' : chart.status === 'waiting' ? 'Waiting'
+    : chart.status === 'filled' ? chart.continuityLost ? 'Entry filled · outcome uncertain' : 'Filled' : chart.status === 'waiting' ? 'Waiting'
       : chart.status === 'expired' ? 'Entry expired' : chart.status === 'ambiguous' ? 'Fill uncertain' : 'Waiting for candle data';
   if (replay) return `REPLAY: ${state}`;
   const broker = executed ? brokerStatus === 'CLOSED' ? 'Closed'

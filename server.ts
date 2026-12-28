@@ -6,6 +6,7 @@ import 'dotenv/config';
 import { buildScalpOneToOneSignals } from './src/services/scalpOneToOne';
 import { abhiScalpM15FibDecision } from './src/services/abhiScalpM15Fib';
 import { buildPullbackChartSetups } from './src/services/pullbackChartSetup';
+import { createGoldCountertrendGuard, enforceGoldCountertrendQueue } from './src/services/goldCountertrend';
 import { pullbackTelegramAlerts } from './src/services/pullbackTelegram';
 import { recoverDailyTradeHistory } from './src/services/dailyTradeRecovery';
 import { buildIntradayPullbackSignals, intradayPullbackSignalError, sameIntradayPullbackSetup } from './src/services/intradayPullback';
@@ -26,7 +27,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer as createViteServer } from 'vite';
 import { fetchTradingViewCandles } from './src/services/tradingViewDatafeed';
-import { controlledTradeStyle, normalizeScalpingTimeframes } from './src/services/scalpingControls';
+import { isAbhi15OneTrade, controlledTradeStyle, normalizeScalpingTimeframes } from './src/services/scalpingControls';
 import { intradaySetupRiskAllocation } from './src/services/mt5Automation';
 import {
   reserveTelegramTradeNumber, bindTelegramAlertAliases, telegramSignalKey, mergeTelegramAlertHistories,
@@ -153,6 +154,8 @@ const DEFAULT_MT5_CONFIG: Mt5AutomationConfig = {
   telegramMessagesEnabled: true,
   dryRun: true,
   scalpingEnabled: true,
+  abhi15OneEnabled: true,
+  abhi15OneRiskPercent: MT5_DEFAULT_RISK_SETTINGS.scalpingRiskPercent,
   intradayEnabled: true,
   scalpOneToOneEnabled: false,
   bollingerM5Enabled: false,
@@ -172,6 +175,17 @@ const DEFAULT_MT5_CONFIG: Mt5AutomationConfig = {
 const AUTOMATION_TIMEFRAMES: TradeTimeframe[] = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D'];
 const AUTOMATION_DIRECT_TIMEFRAMES: TradeTimeframe[] = ['M15', 'H1'];
 const oandaAutomationCandles = new Map<TradeTimeframe, { candles: StructureCandle[]; fetchedAt: number }>();
+let countertrendSources: Array<StructureCandle[] | undefined> = [];
+let countertrendGuard = createGoldCountertrendGuard({});
+function goldCountertrendGuardFromCache() {
+  const timeframes = ['D', 'H4', 'H1', 'M15'] as const;
+  const sources = timeframes.map(tf => oandaAutomationCandles.get(tf)?.candles);
+  if (sources.some((source, i) => source !== countertrendSources[i])) {
+    countertrendSources = sources;
+    countertrendGuard = createGoldCountertrendGuard(Object.fromEntries(timeframes.map((tf, i) => [tf, sources[i]])));
+  }
+  return countertrendGuard;
+}
 const oandaAutomationFetches = new Map<TradeTimeframe, Promise<StructureCandle[] | undefined>>();
 const oandaAutomationRetryAfter = new Map<TradeTimeframe, number>();
 let lastOandaAutomationErrorAt = 0;
@@ -307,7 +321,7 @@ let configWriteQueue: Promise<unknown> = Promise.resolve();
 // One delivery queue for the Telegram group, independent of terminal count.
 let telegramAlertQueue: Promise<unknown> = Promise.resolve();
 let sharedFibProfitAnalysis: { key: string; zones: OpposingFibProfitZone[]; at: number } | undefined;
-const sharedStrategyFields = ['tradingTimeEnabled', 'telegramMessagesEnabled', 'scalpingEnabled',
+const sharedStrategyFields = ['tradingTimeEnabled', 'telegramMessagesEnabled', 'scalpingEnabled', 'abhi15OneEnabled',
   'scalpingEngulfingTimeframes', 'scalpingMtfTimeframes', 'zoneEngulfingExitMode',
   'intradayEnabled', 'scalpOneToOneEnabled', 'mtfLtfFibRequired', 'enabledTimeframes', 'maximumSpreadPoints',
   'signalMaxAgeSeconds', 'pendingExpiryMinutes', 'moveStopToBreakEvenAtR'] as const;
@@ -481,6 +495,9 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
       zoneEngulfingExitMode: 'STAGED_1R_3R_ZONE',
       telegramMessagesEnabled: parsed?.telegramMessagesEnabled !== false,
       scalpingEnabled: parsed?.scalpingEnabled !== false,
+      abhi15OneEnabled: parsed?.abhi15OneEnabled === undefined
+        ? parsed?.scalpingEnabled !== false && normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes).includes('M1')
+        : parsed.abhi15OneEnabled === true,
       scalpingEngulfingTimeframes: normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes),
       scalpingMtfTimeframes: normalizeScalpingTimeframes(parsed?.scalpingMtfTimeframes),
       intradayEnabled: parsed?.intradayEnabled !== false,
@@ -496,6 +513,8 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
       riskPercent: normalizeMt5RiskPercent(parsed?.riskPercent, DEFAULT_MT5_CONFIG.riskPercent),
       intradayRiskPercent: normalizeMt5RiskPercent(parsed?.intradayRiskPercent, normalizeMt5RiskPercent(parsed?.riskPercent, MT5_DEFAULT_RISK_SETTINGS.intradayRiskPercent)),
       scalpingRiskPercent: normalizeMt5RiskPercent(parsed?.scalpingRiskPercent, normalizeMt5RiskPercent(parsed?.riskPercent, MT5_DEFAULT_RISK_SETTINGS.scalpingRiskPercent)),
+      abhi15OneRiskPercent: normalizeMt5RiskPercent(parsed?.abhi15OneRiskPercent,
+        normalizeMt5RiskPercent(parsed?.scalpingRiskPercent, normalizeMt5RiskPercent(parsed?.riskPercent, MT5_DEFAULT_RISK_SETTINGS.scalpingRiskPercent))),
       maximumDailyLossPercent: normalizeMt5DailyLossPercent(parsed?.maximumDailyLossPercent, DEFAULT_MT5_CONFIG.maximumDailyLossPercent),
     };
   } catch (error) {
@@ -651,6 +670,8 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
       ? current.telegramMessagesEnabled : candidate.telegramMessagesEnabled !== false,
     dryRun: candidate?.dryRun === undefined ? current.dryRun : candidate.dryRun !== false,
     scalpingEnabled: candidate?.scalpingEnabled === undefined ? current.scalpingEnabled : candidate.scalpingEnabled !== false,
+    abhi15OneEnabled: candidate?.abhi15OneEnabled === undefined
+      ? current.abhi15OneEnabled ?? current.scalpingEnabled : candidate.abhi15OneEnabled === true,
     scalpingEngulfingTimeframes: normalizeScalpingTimeframes(candidate?.scalpingEngulfingTimeframes, current.scalpingEngulfingTimeframes),
     scalpingMtfTimeframes: normalizeScalpingTimeframes(candidate?.scalpingMtfTimeframes, current.scalpingMtfTimeframes),
     intradayEnabled: candidate?.intradayEnabled === undefined ? current.intradayEnabled : candidate.intradayEnabled !== false,
@@ -672,6 +693,7 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
     riskPercent: normalizeMt5RiskPercent(candidate?.riskPercent, current.riskPercent),
     intradayRiskPercent: normalizeMt5RiskPercent(candidate?.intradayRiskPercent, current.intradayRiskPercent ?? current.riskPercent),
     scalpingRiskPercent: normalizeMt5RiskPercent(candidate?.scalpingRiskPercent, current.scalpingRiskPercent ?? current.riskPercent),
+    abhi15OneRiskPercent: normalizeMt5RiskPercent(candidate?.abhi15OneRiskPercent, mt5StrategyRiskPercent(current, 'ABHI_15_1')),
     maximumOpenTrades: Math.round(clamp(candidate?.maximumOpenTrades, current.maximumOpenTrades, 1, 10)),
     maximumDailyLossPercent: normalizeMt5DailyLossPercent(candidate?.maximumDailyLossPercent, current.maximumDailyLossPercent),
     maximumSpreadPoints: Math.round(clamp(candidate?.maximumSpreadPoints, current.maximumSpreadPoints, 1, 1000)),
@@ -730,6 +752,10 @@ async function enqueueMt5Signal(
   }
   if (candidate.signalAt > now + 5 || candidate.calculatedAt > now + 5) {
     throw new Error('Future-dated signals cannot be executed.');
+  }
+  if (candidate.symbol === 'XAUUSD' && candidate.tradeStyle !== 'BOLLINGER_M5' && candidate.source !== 'BOLLINGER') {
+    const countertrend = (await loadGoldCountertrendGuard())(candidate);
+    if (countertrend.blocked) throw new Error(countertrend.reason);
   }
   return serializeMt5Mutation(async () => {
     if (!mt5ExecutionFeedIsFresh() || !mt5ConnectionMatches(executionConnection, mt5Context().mt5BridgeHeartbeat ?? {})) {
@@ -791,7 +817,7 @@ async function enqueueMt5Signal(
       throw new Error('Intraday setup already closed; remaining entries are cancelled.');
     }
     const intradayRisk = intradaySetupRiskAllocation(candidate, signals, executionConnection,
-      mt5StrategyRiskPercent(config, controlledTradeStyle(candidate)));
+      mt5StrategyRiskPercent(config, isAbhi15OneTrade(candidate) ? 'ABHI_15_1' : controlledTradeStyle(candidate)));
     const { intradaySetupRiskBudget } = intradayRisk;
     if (candidate.intradayEntry && !(Number.isFinite(intradaySetupRiskBudget) && intradaySetupRiskBudget! > 0)) {
       throw new Error('Unable to freeze the Intraday setup risk budget.');
@@ -1035,6 +1061,11 @@ async function loadOandaAutomationCandles(timeframe: TradeTimeframe, liveAlerts 
   }).finally(() => { oandaAutomationFetches.delete(timeframe); });
   oandaAutomationFetches.set(timeframe, request);
   return request;
+}
+
+async function loadGoldCountertrendGuard() {
+  await Promise.all((['D', 'H4', 'H1', 'M15'] as const).map(tf => loadOandaAutomationCandles(tf)));
+  return goldCountertrendGuardFromCache();
 }
 
 async function loadGoldOpposingZones(): Promise<StructureZone[] | undefined> {
@@ -1295,7 +1326,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
       const scalpTimeframe = goldScalpingCandleTimeframe(
         zoneTimeframe, goldScalpingZoneWidthPips(zone),
       );
-      if (scalpTimeframe && config.scalpingEnabled && config.zoneEngulfingExitMode) {
+      if (scalpTimeframe && (zoneTimeframe === 'M15' ? config.abhi15OneEnabled : config.scalpingEnabled) && config.zoneEngulfingExitMode) {
         const scalpSignal = findGoldZoneEntrySignal(
           zone, zoneTimeframe, candles[scalpTimeframe], structures[scalpTimeframe]?.zones ?? [], zoneH1TrendAt, zones,
         );
@@ -1305,7 +1336,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
         )) {
           const scalpClose = scalpSignal.time + AUTOMATION_SECONDS[scalpTimeframe];
           const scalpTrade = goldScalpingEntryLevels(zone, zoneTimeframe, candles[scalpTimeframe], scalpSignal,
-            config.zoneEngulfingExitMode, { opposingZones: zones, h1Zones: structures.H1?.zones ?? [] });
+            config.zoneEngulfingExitMode, { opposingZones: zones, h1Zones: structures.H1?.zones ?? [], m15Candles: candles.M15 });
           if (scalpTrade && isExecutableTrade(scalpTrade)
             && (!config.tradingTimeEnabled || scalpTrade.filledAt === undefined
               || isNepalTradingTime(scalpTrade.filledAt))) {
@@ -1531,6 +1562,8 @@ async function scanMt5AutomationSignals(): Promise<number> {
     const disabled = mt5SignalDisabledReason(config, candidate);
     if (disabled) { explainCandidate(candidate, 'DISABLED', [disabled]); continue; }
     const waiting: string[] = [];
+    const countertrend = goldCountertrendGuardFromCache()(candidate);
+    if (countertrend.blocked) waiting.push(countertrend.reason!);
     if (goldAutomationCountertrendBlocked(candidate)) waiting.push('TREND ALIGNMENT');
     if (goldAutomationFastMoveBlocked(candidate)) waiting.push('VOLATILITY TO SETTLE');
     if (goldAutomationOpposingZoneBlocked(candidate, opposingZones)) waiting.push('OPPOSING ZONE CLEARANCE');
@@ -2047,6 +2080,7 @@ async function startServer() {
         account: heartbeat?.account, server: heartbeat?.server, equity: heartbeat?.equity,
         enabled: config.enabled, dryRun: config.dryRun, riskPercent: config.riskPercent,
         intradayRiskPercent: config.intradayRiskPercent, scalpingRiskPercent: config.scalpingRiskPercent,
+        abhi15OneRiskPercent: mt5StrategyRiskPercent(config, 'ABHI_15_1'),
         scalpOneToOneRiskPercent: config.scalpOneToOneRiskPercent,
         bollingerM5RiskPercent: config.bollingerM5RiskPercent,
         maximumDailyLossPercent: config.maximumDailyLossPercent };
@@ -2119,7 +2153,7 @@ async function startServer() {
       const [config, signals] = await Promise.all([readMt5Config(), readMt5Signals()]);
       if (res.locals.dashboardUser?.role === 'client') {
         return res.json({ ok: true, config: {
-          enabled: false, dryRun: true, scalpingEnabled: config.scalpingEnabled,
+          enabled: false, dryRun: true, scalpingEnabled: config.scalpingEnabled, abhi15OneEnabled: config.abhi15OneEnabled,
           scalpingEngulfingTimeframes: config.scalpingEngulfingTimeframes,
           scalpingMtfTimeframes: config.scalpingMtfTimeframes,
           intradayEnabled: config.intradayEnabled, tradingTimeEnabled: config.tradingTimeEnabled,
@@ -2480,6 +2514,9 @@ async function startServer() {
       if (!mt5DailyRiskAllowsEntry(mt5Context().mt5BridgeHeartbeat?.dailyRisk)) return res.json({ ok: true, signal: null, config });
       const now = Math.floor(Date.now() / 1000);
       if (await goldNewsPauseUntil(now) !== undefined) return res.json({ ok: true, signal: null, config });
+      const needsCountertrendHistory = (await readMt5Signals()).some(item => item.status === 'QUEUED'
+        && item.symbol === 'XAUUSD' && item.tradeStyle !== 'BOLLINGER_M5' && item.source !== 'BOLLINGER');
+      const countertrendGuard = needsCountertrendHistory ? await loadGoldCountertrendGuard() : goldCountertrendGuardFromCache();
       const signal = await serializeMt5Mutation(async () => {
         const signals = await readMt5Signals();
         if (!mt5ConnectionMatches(mt5Context().mt5BridgeHeartbeat, req.body) || !mt5ExecutionFeedIsFresh()
@@ -2527,6 +2564,7 @@ async function startServer() {
             ));
           }
         }
+        for (const id of enforceGoldCountertrendQueue(signals, countertrendGuard, now)) awaitingScalpFibHistory.add(id);
         enforceGoldEntryPolicy(signals, now);
         const next = signals.find((item) => (
           item.status === 'QUEUED'

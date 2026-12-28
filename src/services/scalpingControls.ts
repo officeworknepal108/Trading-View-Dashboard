@@ -2,6 +2,7 @@ import type { TradeTimeframe } from './tradeLevels';
 
 export type ScalpingEntryTimeframe = 'M1' | 'M5';
 export interface ScalpingControls {
+  abhi15OneEnabled?: boolean;
   scalpingEngulfingTimeframes?: readonly ScalpingEntryTimeframe[];
   scalpingMtfTimeframes?: readonly ScalpingEntryTimeframe[];
 }
@@ -11,6 +12,12 @@ export interface ControlledTrade {
   tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5';
   zoneTimeframe?: TradeTimeframe;
   signalTimeframe?: TradeTimeframe;
+}
+
+/** Dedicated Abhi 15/1 controls apply only to the Gold M15/M1 engulfing route. */
+export function isAbhi15OneTrade(trade: ControlledTrade): boolean {
+  return trade.symbol === 'XAUUSD' && trade.tradeStyle === 'SCALPING'
+    && trade.source === 'ENGULFING' && trade.zoneTimeframe === 'M15' && trade.signalTimeframe === 'M1';
 }
 
 /** H1/M5 retains its original execution model; category and risk belong to Scalping. */

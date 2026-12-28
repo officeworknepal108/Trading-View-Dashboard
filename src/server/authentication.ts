@@ -350,7 +350,7 @@ export class DashboardAuth {
       if (!['GET', 'HEAD'].includes(req.method)) {
         const target = req.path;
         const changes = target === '/mt5/config' ? Object.fromEntries([
-          'enabled', 'dryRun', 'tradingTimeEnabled', 'telegramMessagesEnabled', 'scalpingEnabled',
+          'enabled', 'dryRun', 'tradingTimeEnabled', 'telegramMessagesEnabled', 'scalpingEnabled', 'abhi15OneEnabled', 'abhi15OneRiskPercent',
           'intradayEnabled', 'scalpOneToOneEnabled', 'scalpOneToOneRiskPercent', 'bollingerM5Enabled', 'bollingerM5RiskPercent', 'intradayRiskPercent', 'scalpingRiskPercent', 'mtfLtfFibRequired', 'riskPercent', 'maximumOpenTrades',
           'maximumDailyLossPercent', 'maximumSpreadPoints', 'signalMaxAgeSeconds',
           'pendingExpiryMinutes', 'moveStopToBreakEvenAtR',

@@ -1,6 +1,6 @@
 import { pullbackExpirySeconds } from './pullbackExpiry';
 import { nepalTradingSessionEnd } from './tradingTime';
-import { controlledTradeStyle, scalpingRouteEnabled, type ScalpingControls, type ControlledTrade } from './scalpingControls';
+import { isAbhi15OneTrade, controlledTradeStyle, scalpingRouteEnabled, type ScalpingControls, type ControlledTrade } from './scalpingControls';
 import { BOLLINGER_M5_MAX_SL_PIPS } from './bollingerM5';
 import {
   hasOppositeOpenPosition,
@@ -219,6 +219,8 @@ export function isTradeStyleEnabled(
 ): boolean {
   const style = controlledTradeStyle(trade)
     ?? (trade.zoneTimeframe === 'M1' || trade.zoneTimeframe === 'M5' ? 'SCALPING' : 'INTRADAY');
+  if (isAbhi15OneTrade(trade)) return config.abhi15OneEnabled
+    ?? (config.scalpingEnabled && scalpingRouteEnabled(config, trade));
   if (style === 'SCALP_1_1') return config.scalpOneToOneEnabled === true;
   if (style === 'BOLLINGER_M5') return config.bollingerM5Enabled === true;
   return style === 'SCALPING' ? config.scalpingEnabled && scalpingRouteEnabled(config, trade) : config.intradayEnabled;
@@ -263,6 +265,7 @@ export function mt5SignalDisabledReason(
     }
     return undefined;
   }
+  if (isAbhi15OneTrade(signal)) return 'Abhi 15/1 Strategy automatic trading is disabled.';
   if (signal.tradeStyle === 'SCALP_1_1') return 'Scalp 1:1 automatic trading is disabled.';
   if (signal.tradeStyle === 'BOLLINGER_M5') return 'Bollinger M5 automatic trading is disabled.';
   const scalping = controlledTradeStyle(signal) === 'SCALPING' || (signal.tradeStyle === undefined
@@ -342,6 +345,7 @@ export interface Mt5AutomationConfig extends ScalpingControls {
   bollingerM5RiskPercent?: number;
   intradayRiskPercent?: number;
   scalpingRiskPercent?: number;
+  abhi15OneRiskPercent?: number;
   mtfLtfFibRequired: boolean;
   symbol: string;
   brokerSymbol: string;
@@ -359,8 +363,10 @@ export interface Mt5AutomationConfig extends ScalpingControls {
 
 /** Legacy shared risk initializes each new strategy field independently. */
 export function mt5StrategyRiskPercent(config: Partial<Pick<Mt5AutomationConfig,
-  'riskPercent' | 'intradayRiskPercent' | 'scalpingRiskPercent' | 'scalpOneToOneRiskPercent' | 'bollingerM5RiskPercent'>>,
-  style?: Mt5SignalInput['tradeStyle']): number {
+  'riskPercent' | 'intradayRiskPercent' | 'scalpingRiskPercent' | 'abhi15OneRiskPercent' | 'scalpOneToOneRiskPercent' | 'bollingerM5RiskPercent'>>,
+  style?: Mt5SignalInput['tradeStyle'] | 'ABHI_15_1'): number {
+  if (style === 'ABHI_15_1') return normalizeMt5RiskPercent(config.abhi15OneRiskPercent,
+    mt5StrategyRiskPercent(config, 'SCALPING'));
   if (style === 'SCALP_1_1') return normalizeScalpOneToOneRisk(config.scalpOneToOneRiskPercent);
   if (style === 'BOLLINGER_M5') return normalizeMt5RiskPercent(config.bollingerM5RiskPercent, MT5_DEFAULT_RISK_SETTINGS.bollingerM5RiskPercent);
   const value = style === 'INTRADAY' ? config.intradayRiskPercent

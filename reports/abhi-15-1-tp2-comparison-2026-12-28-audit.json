@@ -1,0 +1,12 @@
+{
+  "baselineReproduced": true,
+  "scenarios": 4,
+  "oldCandidateCount": 11,
+  "newCandidateCount": 26,
+  "completedUTC": "2026-12-28T16:22:27.069Z",
+  "elapsedSeconds": 298,
+  "independentAuditPassed": true,
+  "checkedCandidates": 37,
+  "independentlyReplayedPortfolioRows": 140,
+  "auditorSHA256": "f97b52392423063abc0e5c0a2b73118277443bf843a11c53484aac69f9ec323e"
+}

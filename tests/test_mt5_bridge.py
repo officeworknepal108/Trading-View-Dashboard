@@ -125,6 +125,53 @@ class StrategyRiskTests(BridgeTestCase):
             self.assertFalse(bridge.pending_order_passed_one_and_half_r(signal, SimpleNamespace(bid=120, ask=120.1)))
             self.assertTrue(bridge.pending_order_passed_one_and_half_r(signal, SimpleNamespace(bid=130, ask=130.1)))
 
+    def test_abhi_tp2_accepts_only_matching_completed_m15_price_evidence_beyond_three_r(self):
+        epoch = 1800000000
+        for buy in (True, False):
+            price = lambda p: p if buy else 203 - p
+            convert = lambda b: {**b, 'open': price(b['open']), 'close': price(b['close']),
+                                 'high': price(b['high'] if buy else b['low']),
+                                 'low': price(b['low'] if buy else b['high'])}
+            bars = [convert({'time': epoch + 60, 'open': 102, 'high': 102.2, 'low': 100.5, 'close': 101}),
+                    convert({'time': epoch + 120, 'open': 100.9, 'high': 103.1, 'low': 100.7, 'close': 102.9})]
+            target_candle = convert({'time': epoch - 1800, 'open': 113.2, 'high': 114,
+                                     'low': 113, 'close': 113.8, 'complete': True})
+            confirmation = convert({'time': epoch - 900, 'open': 112.8, 'high': 112.9,
+                                    'low': 111, 'close': 112, 'complete': True})
+            target = {'id': 'm15-price-level', 'timeframe': 'M15', 'bottom': price(114), 'top': price(114),
+                      'price': price(114), 'knownAt': epoch + 180,
+                      'kind': 'price-high' if buy else 'price-low', 'candle': target_candle,
+                      'confirmationCandle': confirmation}
+            signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING', 'zoneTimeframe': 'M15',
+                      'signalTimeframe': 'M1', 'zoneName': 'TJL2', 'zoneRiskMultiplier': 1,
+                      'zoneExitMode': 'STAGED_1R_3R_ZONE', 'engulfingType': 'T1', 'orderType': 'MARKET',
+                      'direction': 'BUY' if buy else 'SELL', 'signalAt': epoch + 120, 'calculatedAt': epoch + 180,
+                      'entry': price(103), 'stopLoss': price(100), 'takeProfit': price(114), 'zoneTarget': target,
+                      'journalContext': {'biasAtEntry': {'H1': 'bullish' if buy else 'bearish'},
+                                         'entrySnapshotCandles': bars}}
+            config = {'zoneEngulfingExitMode': 'STAGED_1R_3R_ZONE'}
+            with patch.object(bridge, 'is_nepal_trading_time', return_value=True):
+                bridge.validate_zone_engulfing(signal, config)
+                for update in [{'confirmationCandle': None},
+                               {'confirmationCandle': {**confirmation, 'complete': False}},
+                               {'confirmationCandle': {**confirmation, 'time': epoch}},
+                               {'confirmationCandle': {**confirmation, 'time': target_candle['time']}},
+                               {'confirmationCandle': {**confirmation, 'close': price(113)}},
+                               {'candle': None}, {'candle': 'invalid'}, {'kind': 'unknown'},
+                               {'kind': 'price-low' if buy else 'price-high'},
+                               {'candle': {**target_candle, 'complete': False}},
+                               {'candle': {**target_candle, 'time': epoch + 180 - 899}},
+                               {'candle': {**target_candle, 'high' if buy else 'low': price(115)}},
+                               {'candle': {**target_candle, 'low': float('nan')}}]:
+                    with self.assertRaises(RuntimeError):
+                        bridge.validate_zone_engulfing({**signal, 'zoneTarget': {**target, **update}}, config)
+                exact_three = {**target, 'price': price(112), 'top': price(112), 'bottom': price(112)}
+                with self.assertRaisesRegex(RuntimeError, 'beyond 3R'):
+                    bridge.validate_zone_engulfing({**signal, 'takeProfit': price(112), 'zoneTarget': exact_three}, config)
+                with self.assertRaisesRegex(RuntimeError, 'beyond 3R'):
+                    bridge.checked_live_entry_price({**signal, 'takeProfit': price(112)}, {},
+                        SimpleNamespace(name='XAUUSD'), SimpleNamespace(ask=price(103), bid=price(103)), .01)
+
     def test_new_zone_live_quote_cannot_break_cap_or_minimum_target_space(self):
         signal = {'direction': 'BUY', 'orderType': 'MARKET', 'entry': 104, 'stopLoss': 100,
                   'takeProfit': 130, 'zoneExitMode': 'HALF_3R_ZONE'}
@@ -134,6 +181,26 @@ class StrategyRiskTests(BridgeTestCase):
         with self.assertRaisesRegex(RuntimeError, '3R'):
             bridge.checked_live_entry_price({**signal, 'takeProfit': 115}, {}, info,
                                             SimpleNamespace(ask=104.01, bid=104), .01)
+
+    def test_abhi_15_one_has_independent_selection_and_risk(self):
+        signal = {'symbol': 'XAUUSD', 'tradeStyle': 'SCALPING', 'source': 'ENGULFING',
+                  'zoneTimeframe': 'M15', 'signalTimeframe': 'M1', 'zoneRiskMultiplier': 1}
+        config = {'scalpingEnabled': False, 'abhi15OneEnabled': True,
+                  'scalpingEngulfingTimeframes': [], 'scalpingRiskPercent': 3,
+                  'abhi15OneRiskPercent': .5}
+        bridge.check_strategy_selection(signal, config)
+        self.assertEqual(bridge.signal_risk_percent(signal, config), .5)
+        self.assertEqual(bridge.signal_risk_percent({**signal, 'zoneRiskMultiplier': .5}, config), .25)
+        self.assertEqual(bridge.signal_risk_money(signal, config, 10000), 50)
+        with self.assertRaisesRegex(RuntimeError, 'Abhi 15/1'):
+            bridge.check_strategy_selection(signal, {**config, 'scalpingEnabled': True, 'abhi15OneEnabled': False})
+        other = {**signal, 'zoneTimeframe': 'H1', 'signalTimeframe': 'M5'}
+        with self.assertRaisesRegex(RuntimeError, 'Scalping automatic trading is disabled'):
+            bridge.check_strategy_selection(other, config)
+        self.assertEqual(bridge.signal_risk_percent(other, config), 3)
+        self.assertEqual(bridge.signal_risk_percent(signal, {'scalpingRiskPercent': 1.5}), 1.5)
+        with self.assertRaisesRegex(RuntimeError, 'Abhi 15/1'):
+            bridge.check_strategy_selection(signal, {'scalpingEnabled': False})
 
     def test_new_zone_partial_is_at_three_r_and_never_moves_stop_or_repeats(self):
         position = SimpleNamespace(price_open=100, sl=99, tp=105, symbol='XAUUSD', ticket=7,

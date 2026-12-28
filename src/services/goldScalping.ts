@@ -297,6 +297,59 @@ export function goldScalpingOpposingTarget(zone: StructureZone, zoneTimeframe: T
     .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry) || a.id.localeCompare(b.id))[0];
 }
 
+/** Alternating M15 turns, confirmed by a later close through the extreme
+ * candle's opposite edge. Inside candles and unconfirmed wicks are not turns. */
+export function abhi15OneM15Turns(candles: readonly StructureCandle[], at: number) {
+  const known = [...new Map(candles.filter(c => c.complete !== false && c.time + 900 <= at)
+    .map(c => [c.time, c])).values()].sort((a, b) => a.time - b.time);
+  const turns: { kind: 'price-low' | 'price-high'; candle: StructureCandle; confirmationCandle: StructureCandle }[] = [];
+  let low: StructureCandle | undefined, high: StructureCandle | undefined;
+  let leg: 'up' | 'down' | undefined;
+  for (const c of known) {
+    if (![c.time, c.open, c.high, c.low, c.close].every(Number.isFinite)
+      || c.time <= 0 || c.low <= 0 || c.high < Math.max(c.open, c.close, c.low)
+      || c.low > Math.min(c.open, c.close, c.high)) {
+      low = high = undefined; leg = undefined; continue;
+    }
+    // Equal extremes retain the latest candle of the base.
+    if (!low || c.low <= low.low) low = c;
+    if (!high || c.high >= high.high) high = c;
+    if (leg !== 'up' && c.time > low.time && c.close > low.high) {
+      turns.push({ kind: 'price-low', candle: low, confirmationCandle: c });
+      leg = 'up'; high = c;
+    } else if (leg !== 'down' && c.time > high.time && c.close < high.low) {
+      turns.push({ kind: 'price-high', candle: high, confirmationCandle: c });
+      leg = 'down'; low = c;
+    }
+  }
+  return turns;
+}
+
+/** Nearest confirmed M15 turn or opposing zone strictly beyond 3R. */
+export function abhi15OneTp2Target(zone: StructureZone, zones: readonly StructureZone[],
+  m15Candles: readonly StructureCandle[], entry: number, stopLoss: number, at: number): TradeLevels['zoneTarget'] {
+  const sign = zone.isBuy ? 1 : -1, risk = sign * (entry - stopLoss);
+  if (!(risk > 0) || !Number.isFinite(risk) || !Number.isFinite(entry) || !Number.isFinite(at)) return;
+  const eligible = (price: number) => Number.isFinite(price) && price > 0
+    && sign * (price - entry) - 3 * risk > 1e-8;
+  const targets: NonNullable<TradeLevels['zoneTarget']>[] = zones.filter(z => z.id !== zone.id
+    && z.isBuy !== zone.isBuy && goldZoneAvailableAt(z, at))
+    .map(z => ({ id: z.id, timeframe: 'M15' as const, bottom: z.bottom, top: z.top,
+      price: zone.isBuy ? z.bottom : z.top, knownAt: at, kind: 'zone' as const }))
+    .filter(target => eligible(target.price));
+  for (const { candle, confirmationCandle, kind } of abhi15OneM15Turns(m15Candles, at)) {
+    if (kind !== (zone.isBuy ? 'price-high' : 'price-low')) continue;
+    const price = zone.isBuy ? candle.high : candle.low;
+    if (!eligible(price)) continue;
+    targets.push({ id: `M15:${kind}:${candle.time}:${price}`, timeframe: 'M15',
+      bottom: price, top: price, price, knownAt: at, kind,
+      candle: { ...candle, complete: true }, confirmationCandle: { ...confirmationCandle, complete: true } });
+  }
+  return targets.sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry)
+    || Number(a.kind !== 'zone') - Number(b.kind !== 'zone')
+    || (b.candle?.time ?? 0) - (a.candle?.time ?? 0) || a.id.localeCompare(b.id))[0];
+}
+
 export interface GoldScalpingSetupWick {
   price: number;
   time: number;
@@ -366,7 +419,8 @@ export function goldScalpingSetupWick(
 export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: TradeTimeframe,
   candles: StructureCandle[], signal: EngulfingTradeSignal,
   exitMode?: TradeLevels['zoneExitMode'],
-  context?: { opposingZones: readonly StructureZone[]; h1Zones: readonly StructureZone[] }): TradeLevels | undefined {
+  context?: { opposingZones: readonly StructureZone[]; h1Zones: readonly StructureZone[];
+    m15Candles?: readonly StructureCandle[] }): TradeLevels | undefined {
   if (!isGoldScalpingEntryZoneAllowed(zone)
     || signal.choch && !isGoldScalpingEntryZoneAllowed({ name: signal.choch.zoneName })) return;
   const rule = goldScalpingTradeRule(zoneTimeframe, signal.timeframe as 'M1' | 'M5');
@@ -395,6 +449,10 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
     if (!context || goldScalpingHigherZoneOverlap(zone, zoneTimeframe, context.h1Zones, next.time)) return;
     zoneTarget = goldScalpingOpposingTarget(zone, zoneTimeframe, context.opposingZones, price, next.time);
     if (!zoneTarget || sign * (zoneTarget.price - price) + 1e-8 < 3 * risk) return;
+    // TP2 selection must never expand or suppress the original entry qualification.
+    if (abhi15One && context.m15Candles !== undefined) {
+      zoneTarget = abhi15OneTp2Target(zone, context.opposingZones, context.m15Candles, price, stop, next.time) ?? zoneTarget;
+    }
     target = zoneTarget.price;
   }
   const trade: TradeLevels = { entry: price, stopLoss: stop, takeProfit: target,

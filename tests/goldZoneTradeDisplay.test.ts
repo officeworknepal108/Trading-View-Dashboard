@@ -89,7 +89,7 @@ test('Abhi 15/1 completed table rows retain levels without offering to restore t
   const render = (drawingVisible: boolean) => renderToStaticMarkup(createElement(GoldZoneTableRows,
     { item, replay: false, drawingVisible, onFit: () => {} }));
   const active = render(true);
-  assert.match(active, /Abhi 15\/1 Stratgy/);
+  assert.match(active, /Abhi 15\/1 Strategy/);
   assert.match(active, /gold-zone-fit-drawing/);
   const completed = render(false);
   assert.match(completed, /gold-zone-trade-details/);

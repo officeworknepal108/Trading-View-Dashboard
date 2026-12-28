@@ -1,5 +1,5 @@
 import React from 'react';
-import { TRADE_STRATEGIES, type TradeStrategy } from '../services/tradeRecordFilters';
+import { TRADE_STRATEGIES, tradeHistoryStrategyLabel, type TradeStrategy } from '../services/tradeRecordFilters';
 
 export const TradeStrategyCheckboxes: React.FC<{
   label: string;
@@ -12,7 +12,7 @@ export const TradeStrategyCheckboxes: React.FC<{
         <input type="checkbox" checked={selected.includes(strategy)} onChange={event => onChange(
           event.target.checked ? [...selected, strategy] : selected.filter(value => value !== strategy),
         )} />
-        {strategy === 'BOLLINGER_M5' ? 'Bollinger M5' : strategy === 'SCALP_1_1' ? 'Abhi Scalp Logic' : strategy === 'SCALPING' ? 'Scalping' : 'Intraday'}
+        {tradeHistoryStrategyLabel(strategy)}
       </label>
     ))}
   </fieldset>

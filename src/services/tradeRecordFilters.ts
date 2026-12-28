@@ -1,3 +1,6 @@
+import { matchesTradeStrategies, tradeHistoryStrategy } from './tradeHistoryStrategy';
+export { TRADE_STRATEGIES, matchesTradeStrategies, tradeHistoryStrategy, tradeHistoryStrategyLabel, type TradeStrategy } from './tradeHistoryStrategy';
+import type { TradeStrategy } from './tradeHistoryStrategy';
 import type { ChartTimeZone } from './chartTime';
 import { controlledTradeStyle } from './scalpingControls';
 import { isSkippedChartEntry } from './tradeOverlayIdentity';
@@ -57,13 +60,6 @@ export interface FilterableTradeRecord {
 }
 
 export type TradeDatePeriod = 'DAY' | 'WEEK' | 'MONTH';
-export type TradeStrategy = 'SCALPING' | 'SCALP_1_1' | 'INTRADAY' | 'BOLLINGER_M5';
-export const TRADE_STRATEGIES: TradeStrategy[] = ['SCALPING', 'SCALP_1_1', 'INTRADAY', 'BOLLINGER_M5'];
-
-export function matchesTradeStrategies(style: string | undefined, selected: readonly TradeStrategy[]): boolean {
-  return selected.includes((style === 'ALL' ? 'INTRADAY' : style ?? 'INTRADAY') as TradeStrategy);
-}
-
 /** Count logical setups while keeping every filled entry leg as its own trade row. */
 export function countTradeSetups(records: readonly {
   id: string; setupId?: string; symbol?: string; source?: string;
@@ -203,8 +199,8 @@ export function filterTradeRecords<T extends FilterableTradeRecord>(
     && (filters.zones === 'ALL' || filters.zones.includes(record.zoneName))
     && (!filters.tradeStyle || filters.tradeStyle === 'ALL'
       || (Array.isArray(filters.tradeStyle)
-        ? matchesTradeStrategies(controlledTradeStyle(record as Parameters<typeof controlledTradeStyle>[0]), filters.tradeStyle)
-        : controlledTradeStyle(record as Parameters<typeof controlledTradeStyle>[0]) === filters.tradeStyle))
+        ? matchesTradeStrategies(record, filters.tradeStyle)
+        : tradeHistoryStrategy(record) === filters.tradeStyle))
     && (!filters.tradingTime || filters.tradingTime === 'ALL'
       || tradeRecordOutsideTradingTime(record) === (filters.tradingTime === 'NON_TRADING'))
   ));

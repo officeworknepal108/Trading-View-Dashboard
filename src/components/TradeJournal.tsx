@@ -1,3 +1,5 @@
+import { abhi15OneHistoryOutcome } from '../services/abhi15OneHistory';
+import { tradeHistoryStrategy, tradeHistoryStrategyLabel } from '../services/tradeHistoryStrategy';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -148,7 +150,7 @@ const RESULT_LABELS: Record<JournalTradeRecord['result'], string> = {
 };
 
 export function journalResultLabel(trade: JournalTradeRecord): string {
-  return tradeExitLabel(trade) ?? RESULT_LABELS[trade.result];
+  return abhi15OneHistoryOutcome(trade)?.label ?? tradeExitLabel(trade) ?? RESULT_LABELS[trade.result];
 }
 const VOLUME_STATUS_LABELS: Record<EngulfingVolumeStatus, string> = {
   'not-applicable': 'N/A',
@@ -921,6 +923,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
         'R:R': `1:${trade.rewardRisk}`,
         Result: journalResultLabel(trade),
         Exit: trade.closePrice ?? '',
+        Strategy: tradeHistoryStrategyLabel(trade),
+        'TP1': tradeHistoryStrategy(trade) === 'ABHI_15_1' ? trade.entry + (trade.direction === 'bullish' ? 1 : -1) * 3 * Math.abs(trade.entry - trade.stopLoss) : '',
+        'TP2': tradeHistoryStrategy(trade) === 'ABHI_15_1' ? trade.takeProfit : '',
         'Net R': tradeResultR(trade) ?? '',
         'Bias M1': trendLabel(trade.biasAtEntry?.M1),
         'Bias M5': trendLabel(trade.biasAtEntry?.M5),
@@ -1194,7 +1199,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
                   const resultR = tradeResultR(trade);
                   return <tr key={trade.id} onClick={() => { setSelectedId(trade.id); setActiveView('history'); }} className="cursor-pointer border-t border-slate-100 hover:bg-indigo-50">
                     <td className="whitespace-nowrap px-3 py-2">{formatJournalDate(trade.completedAt, timeZone)}</td>
-                    <td className="px-3 py-2 font-black">{displayTimeframe(trade.zoneTimeframe)} {trade.zoneName}</td>
+                    <td className="px-3 py-2 font-black">{tradeHistoryStrategy(trade) === 'ABHI_15_1' && <div className="text-[8px] text-indigo-700">{tradeHistoryStrategyLabel(trade)}</div>}{displayTimeframe(trade.zoneTimeframe)} {trade.zoneName}</td>
                     <td className={`px-3 py-2 font-black ${trade.direction === 'bullish' ? 'text-emerald-700' : 'text-rose-700'}`}>{trade.direction === 'bullish' ? 'BUY' : 'SELL'}</td>
                     <td className="px-3 py-2">{trade.volume ?? '—'}</td>
                     <td className="px-3 py-2">{formatPrice(trade.entry)}</td>
@@ -1284,7 +1289,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
                   <td className="px-2 py-1.5">{formatJournalTime(trade.completedAt, timeZone)}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 font-bold">{trade.session || inferTradingSession(trade.completedAt)}</td>
                   <td className="px-2 py-1.5 font-bold">{displayTimeframe(trade.zoneTimeframe)}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-left font-bold">{trade.scalpEntry?.version === 4 ? 'Abhi Scalp Logic' : trade.zoneName}
+                  <td className="whitespace-nowrap px-2 py-1.5 text-left font-bold">{tradeHistoryStrategy(trade) === 'ABHI_15_1' && <div className="text-[8px] text-indigo-700">{tradeHistoryStrategyLabel(trade)}</div>}{trade.scalpEntry?.version === 4 ? 'Abhi Scalp Logic' : trade.zoneName}
                     {trade.setupEntries && <div className="text-[8px] text-slate-500">Combined entries · weighted prices</div>}
                     {!trade.setupEntries && trade.intradayEntry && <div className="text-[8px] text-slate-500">
                       {trade.intradayEntry.leg}% pullback / {Math.round(trade.intradayEntry.riskShare * 100)}% setup risk
@@ -1300,7 +1305,10 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({ records, timeframe, 
                   <td className="px-2 py-1.5">{trade.volume ?? '—'}</td>
                   <td className="px-2 py-1.5">{formatPrice(trade.entry)}</td>
                   <td className="px-2 py-1.5">{trade.closePrice === undefined ? '—' : formatPrice(trade.closePrice)}</td>
-                  <td className="px-2 py-1.5">{formatPrice(trade.stopLoss)}</td><td className="px-2 py-1.5">{formatPrice(trade.takeProfit)}</td>
+                  <td className="px-2 py-1.5">{formatPrice(trade.stopLoss)}</td><td className="px-2 py-1.5">{tradeHistoryStrategy(trade) === 'ABHI_15_1' ? <>
+                    <div>TP1 {formatPrice(trade.entry + (trade.direction === 'bullish' ? 1 : -1) * 3 * Math.abs(trade.entry - trade.stopLoss))}</div>
+                    <div>TP2 {formatPrice(trade.takeProfit)}</div>
+                  </> : formatPrice(trade.takeProfit)}</td>
                   <td className="px-2 py-1.5 font-bold">1:{trade.rewardRisk}</td>
                   <td className={`px-2 py-1.5 font-black ${journalResultColor(trade)}`}>
                     {journalNetResultLabel(trade)}

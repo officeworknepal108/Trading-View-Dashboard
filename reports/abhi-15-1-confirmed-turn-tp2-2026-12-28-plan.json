@@ -1,0 +1,75 @@
+{
+  "createdUTC": "2026-12-28T17:43:35.442Z",
+  "source": "reports/gold-zone-market-data-2026-12-23.json",
+  "sourceSHA256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a",
+  "sourceFiles": {
+    "src/services/goldScalping.ts": "71396a6679cb00249f242ed451043193fdb2517577578d51714146d1cf97c9fc",
+    "src/services/goldCountertrend.ts": "381f61f3b203f5f759dfd0a8ac84575c28466ce93ab6856b4ed4160e5c110f27",
+    "src/services/marketStructure.ts": "02cf000c1f4b2a862aebe7c31472a7589e099ec34a9e49fa8ba49ac654d5cf45",
+    "src/services/mtf.ts": "3efd647f4cab9f08ccb8adfb1b3a71d83baac3e32d806fce852cb0586edd78f3",
+    "src/services/tradeLevels.ts": "31c160e4a96070ff130ea25ff7ef2158261fb0641380f59f7d0973cc6e000d5e",
+    "src/services/swingFib.ts": "9f4885cadefc94781b206a93ef78ca22d0b060710bc8bd306566233108da436b",
+    "src/services/swingFibConfluence.ts": "236be92a5580a0376db2a0c4f557426899045bf89d00a4b63f5c48f793bac9f6",
+    "src/services/dayFib.ts": "011cc2c80f8dfc2b1e795a5ff43f6652ff9298de22124bfd1bb0ea4a60fd358b",
+    "src/services/dayFibConfluence.ts": "207cf6200fb570951e5e139b7a470104d803cb9f0f9985f529859e9c8f64c1f4",
+    "src/services/zoneConfluence.ts": "833680d6f27363bb22d998c1f8607669683764d28e94c32810038d578a295a13",
+    "src/services/tradingTime.ts": "9bf8841582e5019db3aa437fa7566ffa4d242e70cdd401115217a844100222a4",
+    "reports/backtest-abhi-15-1-confirmed-turn-tp2-2026-12-28.ts": "4650c173114eb6b94f68c1e5bae025180a6e4d1f7cf4499cad504f7b1028c7eb"
+  },
+  "periodNepal": "2026-09-23 inclusive through 2026-12-23 exclusive; last full Nepal day December 22",
+  "fromUTC": "2026-09-22T18:15:00.000Z",
+  "untilExclusiveUTC": "2026-12-22T18:15:00.000Z",
+  "fullRiskUSD": 50,
+  "halfRiskUSD": 25,
+  "sizing": "Fixed USD setup risk, no compounding. Continuous fractional lots; broker volume-step constraints not simulated.",
+  "modes": {
+    "OLD_ZONE_ONLY": "Nearest active valid opposing M15 zone. Reject setup if nearest zone offers less than 3R or no zone exists.",
+    "NEW_LEVEL_OR_ZONE": "Production abhi15OneTp2Target: nearest eligible confirmed alternating M15 turning low/high or opposing M15 zone strictly beyond 3R. Turns require a later completed close through the extreme candle opposite edge, known before entry. Original nearest opposing-zone qualification is preserved; its target is retained if no beyond-3R alternative exists. Equal-price zones take priority."
+  },
+  "targetHistory": "Last 5000 completed native M15 candles at planning, matching current live M15 request size. Frozen target and source evidence; no future M15 extremes or turn confirmations.",
+  "qualification": "Fresh complete chronological scan, M15/M1 only. Both modes share first eligible confirmation, closed H1 direction, source/derived-zone rules, H1 overlap, Extreme A+, sessions, current-visit SL plus 5-pip buffer, total 50-pip cap, risk allocation, and new countertrend guard.",
+  "structure": "Same rolling 1500 completed bars and VIP/Fib mappings as the archived audited study, to isolate TP2. This research window is not a full live-feed/broker replication.",
+  "exits": "Original risk fractions: 50% at 1R then break-even stop, another 30% at 3R, final 20% at frozen TP2. RF/BE final exits are neutral classifications but partial cash profits remain included.",
+  "portfolio": "Each mode independently reserves one position/pending order at a time and one attempt per zone. Same-time zone ID tie-break. Paired-exit comparison separately fixes the old admitted entries.",
+  "execution": "Native observed M1 bid OHLC, separate O-H-L-C and O-L-H-C scenario paths. LIMIT entries cannot fill after expiry/session. Adverse opening-stop gaps use observed opening price.",
+  "gaps": "OBSERVED_BARS carries through missing periods and flags exposure. STRICT_GAP_STOP keeps first-gap outcomes unresolved and reserves portfolio to study end. Neither invents missing ticks.",
+  "costs": "Gross USD before actual spread/commission/slippage. Separate assumed 0.20 and 0.50 price-unit round-trip cost scenarios, charged on filled notional. These are sensitivities, not measured broker costs.",
+  "limits": "Reused three-month sample, no independent holdout. Archive broker-to-UTC conversion not independently checked for historical DST. Historical news, daily loss limits, spread/freshness, broker fills/volume steps and all live guards are not replicated.",
+  "coverage": {
+    "M1": {
+      "bars": 98886,
+      "firstUTC": "2026-09-11T20:10:00.000Z",
+      "lastUTC": "2026-12-22T18:14:00.000Z"
+    },
+    "M5": {
+      "bars": 34977,
+      "firstUTC": "2026-06-26T11:05:00.000Z",
+      "lastUTC": "2026-12-22T18:10:00.000Z"
+    },
+    "M15": {
+      "bars": 19992,
+      "firstUTC": "2026-02-18T16:30:00.000Z",
+      "lastUTC": "2026-12-22T18:00:00.000Z"
+    },
+    "M30": {
+      "bars": 11995,
+      "firstUTC": "2025-12-16T21:00:00.000Z",
+      "lastUTC": "2026-12-22T17:30:00.000Z"
+    },
+    "H1": {
+      "bars": 14997,
+      "firstUTC": "2024-06-11T11:00:00.000Z",
+      "lastUTC": "2026-12-22T17:00:00.000Z"
+    },
+    "H4": {
+      "bars": 5999,
+      "firstUTC": "2023-02-07T10:00:00.000Z",
+      "lastUTC": "2026-12-22T14:00:00.000Z"
+    },
+    "D": {
+      "bars": 1806,
+      "firstUTC": "2019-12-22T22:00:00.000Z",
+      "lastUTC": "2026-12-20T22:00:00.000Z"
+    }
+  }
+}

@@ -197,6 +197,35 @@ test('future candle OHLC and missing window data cannot prove chart fills', () =
 test('a data gap preserves a proven fill without inventing a later winning outcome', () => {
   const chart = chartPullbackState(signal, [chartBar, { ...chartBar, time: 3600, high: 3051 }], 4500);
   assert.equal(chart.status, 'filled'); assert.equal(chart.filledAt, 1800); assert.equal(chart.outcome, undefined);
+  assert.equal(chartExecutionStatus(chart, false), 'CHART: Entry filled · outcome uncertain · MT5: Not executed');
+});
+
+for (const [lastDate, reopenDate] of [
+  ['2026-12-24T18:30:00Z', '2026-12-27T23:00:00Z'],
+  ['2026-11-20T21:45:00Z', '2026-11-22T23:00:00Z'],
+  ['2026-07-17T20:45:00Z', '2026-07-19T22:00:00Z'],
+]) test(`confirmed fills resolve across the scheduled gold closure ${lastDate}`, () => {
+  const start = Date.parse(lastDate) / 1000, reopen = Date.parse(reopenDate) / 1000;
+  const s = { ...signal, calculatedAt: start, signalAt: start - 900, expiresAt: start + 900 };
+  const filled = { ...chartBar, time: start };
+  for (const [level, high, low] of [['tp', 3051, 3010], ['sl', 3015, 2989], ['both', 3051, 2989]] as const) {
+    const after = { ...chartBar, time: reopen, high, low };
+    const result = chartPullbackState(s, [filled, after], reopen + 900);
+    assert.deepEqual(result.outcome, { level, at: reopen });
+    assert.equal(result.continuityLost, false);
+    assert.equal(chartPullbackState(s, [filled, after], reopen).outcome, undefined, 'future OHLC stays hidden');
+    assert.equal(chartPullbackState(s, [{ ...filled, low: 3009.5 }, after], reopen + 900).filledAt,
+      undefined, 'closures cannot invent an in-window pending fill');
+    for (const bars of [[{ ...filled, time: start - 900 }, after], [filled, { ...after, time: reopen + 900 }]]) {
+      const early = bars[0].time;
+      const missing = chartPullbackState({ ...s, calculatedAt: early, signalAt: early - 900, expiresAt: early + 900 },
+        bars, reopen + 1800);
+      assert.equal(missing.continuityLost, true, 'missing trading slots next to a closure stay uncertain');
+      assert.equal(missing.outcome, undefined);
+    }
+    assert.equal(chartPullbackState({ ...s, symbol: 'EURUSD' }, [filled, after], reopen + 900).outcome,
+      undefined, 'gold closures do not apply to forex');
+  }
 });
 
 test('legacy single-entry market setup resolves its chart exit despite MT5 rejection', () => {

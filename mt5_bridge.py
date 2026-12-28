@@ -414,9 +414,19 @@ def controlled_trade_style(signal: dict[str, Any]) -> str | None:
     return signal.get('tradeStyle')
 
 
+def is_abhi_15_one(signal: dict[str, Any]) -> bool:
+    return (signal.get('symbol') == 'XAUUSD' and signal.get('tradeStyle') == 'SCALPING'
+            and signal.get('source') == 'ENGULFING' and signal.get('zoneTimeframe') == 'M15'
+            and signal.get('signalTimeframe') == 'M1')
+
+
 def check_strategy_selection(signal: dict[str, Any], config: dict[str, Any]) -> None:
     style = controlled_trade_style(signal)
-    if style == 'SCALPING':
+    if is_abhi_15_one(signal):
+        legacy = config.get('scalpingEnabled', True) and 'M1' in config.get('scalpingEngulfingTimeframes', ['M1', 'M5'])
+        if not config.get('abhi15OneEnabled', legacy):
+            raise RuntimeError('Abhi 15/1 Strategy automatic trading is disabled.')
+    elif style == 'SCALPING':
         if not config.get('scalpingEnabled', True):
             raise RuntimeError('Scalping automatic trading is disabled.')
         if signal.get('symbol', 'XAUUSD') == 'XAUUSD':
@@ -451,7 +461,8 @@ def signal_risk_percent(signal: dict[str, Any], config: dict[str, Any]) -> float
             raise RuntimeError('Missing scalp outcome evidence for half-risk Intraday entry.')
         value *= multiplier
     elif controlled_trade_style(signal) == 'SCALPING':
-        value = float(config.get('scalpingRiskPercent', config.get('riskPercent', .25)))
+        value = float(config.get('abhi15OneRiskPercent', config.get('scalpingRiskPercent', config.get('riskPercent', .25)))
+                      if is_abhi_15_one(signal) else config.get('scalpingRiskPercent', config.get('riskPercent', .25)))
         multiplier = signal.get('zoneRiskMultiplier', 1)
         if isinstance(multiplier, bool) or multiplier not in (1, .5):
             raise RuntimeError('Invalid Gold zone risk allocation.')
@@ -669,6 +680,9 @@ def checked_live_entry_price(signal: dict[str, Any], config: dict[str, Any],
         risk = abs(price - stop)
         if risk > 5 + 1e-8 or (float(signal['takeProfit']) - price) * (1 if buy else -1) + 1e-6 < 3 * risk:
             raise RuntimeError('Live Gold zone entry exceeds 50 pips or leaves less than 3R to its frozen target.')
+        if (signal.get('zoneTarget') or {}).get('kind') is not None \
+                and (float(signal['takeProfit']) - price) * (1 if buy else -1) - 3 * risk <= 1e-8:
+            raise RuntimeError('Live Abhi 15/1 TP2 must remain beyond 3R of the executable entry.')
     if not is_limit:
         spread = float(tick.ask) - float(tick.bid)
         if not math.isfinite(spread) or spread < 0:
@@ -999,6 +1013,39 @@ def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> N
                 or abs(float(signal['takeProfit']) - target['price']) > 1e-6
                 or sign * (target['price'] - float(signal['entry'])) + 1e-6 < 3 * risk):
             raise RuntimeError('Gold zone requires maximum 50-pip risk and the nearest same-timeframe opposing target at least 3R away.')
+        target_kind = target.get('kind')
+        if target_kind not in (None, 'zone', 'price-low', 'price-high'):
+            raise RuntimeError('Unknown Abhi 15/1 TP2 target type.')
+        if target_kind is not None and sign * (target['price'] - float(signal['entry'])) - 3 * risk <= 1e-8:
+            raise RuntimeError('Abhi 15/1 TP2 must be beyond 3R.')
+        if target_kind in ('price-low', 'price-high'):
+            candle = target.get('candle') or {}
+            if not isinstance(candle, dict):
+                raise RuntimeError('Abhi 15/1 price-level TP2 requires M15 candle evidence.')
+            side = 'high' if buy else 'low'
+            if (pair != ('M15', 'M1') or target_kind != ('price-high' if buy else 'price-low')
+                    or candle.get('complete') is not True
+                    or not all(type(candle.get(k)) in (int, float) and math.isfinite(candle[k])
+                               for k in ('time', 'open', 'high', 'low', 'close'))
+                    or candle['time'] <= 0 or candle['time'] + 900 > float(signal['calculatedAt'])
+                    or candle['low'] <= 0 or candle['high'] < max(candle['open'], candle['close'], candle['low'])
+                    or candle['low'] > min(candle['open'], candle['close'], candle['high'])
+                    or abs(target['price'] - candle[side]) > 1e-6
+                    or abs(target['bottom'] - target['price']) > 1e-6
+                    or abs(target['top'] - target['price']) > 1e-6):
+                raise RuntimeError('Abhi 15/1 price-level TP2 requires the matching completed M15 wick known at entry.')
+            confirmation = target.get('confirmationCandle')
+            if (not isinstance(confirmation, dict) or confirmation.get('complete') is not True
+                    or not all(type(confirmation.get(k)) in (int, float) and math.isfinite(confirmation[k])
+                               for k in ('time', 'open', 'high', 'low', 'close'))
+                    or confirmation['time'] < candle['time'] + 900
+                    or confirmation['time'] + 900 > float(signal['calculatedAt'])
+                    or confirmation['low'] <= 0
+                    or confirmation['high'] < max(confirmation['open'], confirmation['close'], confirmation['low'])
+                    or confirmation['low'] > min(confirmation['open'], confirmation['close'], confirmation['high'])
+                    or (buy and (confirmation['close'] >= candle['low'] or confirmation['high'] >= candle['high']))
+                    or (not buy and (confirmation['close'] <= candle['high'] or confirmation['low'] <= candle['low']))):
+                raise RuntimeError('Abhi 15/1 TP2 requires a later completed M15 turn confirmation known at entry.')
     elif abs(float(signal['takeProfit']) - (float(signal['entry']) + (1 if buy else -1) * 3 * risk)) > 1e-6:
         raise RuntimeError('Gold zone final target must remain at 3R of original risk.')
     preferred = signal.get('zoneName') in ('TJL2', 'QML', 'QML+', 'QML++', 'QML A+', 'QML A++', 'ISS L4')
@@ -1389,7 +1436,7 @@ def manage_staged_zone_partial(position: Any, record: dict[str, Any], signal_id:
         record.update(details)
         record['status'] = 'RISK_FREE'
         update_status(signal_id, 'RISK_FREE', **details,
-                      message='80% total closed: 50% at 1R and another 30% at 3R; final 20% targets the opposing zone.')
+                      message='80% total closed: 50% at 1R and another 30% at 3R; final 20% targets the frozen TP2.')
     return True
 
 
@@ -1421,7 +1468,7 @@ def manage_zone_target_partial(position: Any, record: dict[str, Any], signal_id:
     record.update(details)
     record['status'] = 'ACTIVE'
     update_status(signal_id, 'ACTIVE', **details,
-                  message='50% closed at 3R; remaining volume keeps its original SL and opposing-zone TP.')
+                  message='50% closed at 3R; remaining volume keeps its original SL and frozen TP2.')
     return True
 
 
@@ -2006,7 +2053,7 @@ def manage_open_signals(
                         continue
                     update_status(
                         signal_id, "CANCELLED",
-                        message=("Pending zone order cancelled at its opposing-zone target before entry."
+                        message=("Pending zone order cancelled at its frozen TP2 before entry."
                                  if record.get("zoneExitMode") in ("HALF_3R_ZONE", "STAGED_1R_3R_ZONE") else "Pending order cancelled at the original 1R target before entry."
                                  if record.get("tradeStyle") == "SCALP_1_1"
                                  else "Pending order cancelled after price moved beyond 1.5R before entry."),

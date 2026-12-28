@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { seedDashboardSession } from './helpers/dashboardSession';
+import { countertrendFeedPreload } from './helpers/countertrendFeed';
 import { buildIntradayPullbackSignals } from '../src/services/intradayPullback';
 import type { Mt5SignalInput } from '../src/services/mt5Automation';
 
@@ -48,7 +49,8 @@ test('MT5 account handshake resets old candles and queues while preserving autom
   `)}`;
   let output = '';
   const launch = () => {
-    const launched = spawn(process.execPath, ['--import', tsxPath, '--import', calendarFixture, serverPath], {
+    const launched = spawn(process.execPath, ['--import', tsxPath, '--import', calendarFixture,
+      '--import', countertrendFeedPreload(), serverPath], {
       cwd: workspace, windowsHide: true,
       env: { ...process.env, PORT: String(port), NODE_ENV: 'production', MT5_BRIDGE_TOKEN: 'isolated-test-token', AUTH_PUBLIC_URL: `http://127.0.0.1:${port}` },
       stdio: ['ignore', 'pipe', 'pipe'],

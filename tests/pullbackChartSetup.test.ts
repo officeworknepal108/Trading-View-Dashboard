@@ -69,7 +69,7 @@ test('live Abhi rows retain both proven chart fills after previews expire, witho
     signals: rows, style: 'SCALP_1_1', asOf: options.asOf, entryCandles: {}, timeZone: 'UTC',
   }));
   assert.match(html, /SCALP 1:1/);
-  assert.match(html, /CHART: Filled · MT5: Not executed/);
+  assert.match(html, /CHART: Entry filled · outcome uncertain · MT5: Not executed/);
   assert.equal((html.match(/<tr /g) ?? []).length, 2, 'one setup row and its entry details');
   assert.equal(buildLiveScalpTableSignals({ ...options, asOf: 2699 }).length, 0,
     'a forming fill candle cannot create a row');
@@ -314,6 +314,35 @@ test('old fills survive data gaps as arrows without creating chart-wide active b
   assert.equal(missingMiddle.drawing, false); assert.equal(missingMiddle.alwaysVisible, false);
   const [staleTail] = build([first, second], [candle(1800, 3007)], 100000);
   assert.equal(staleTail.markerTime, 1800); assert.equal(staleTail.drawing, false);
+  const html = renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals: [first, second], style: 'INTRADAY', asOf: 6300,
+    entryCandles: { M15: gap }, timeZone: 'UTC',
+  }));
+  assert.match(html, /Entry filled · outcome uncertain/);
+  assert.doesNotMatch(html, /CHART: Filled|TP HIT|SL HIT/);
+});
+
+for (const style of ['INTRADAY', 'SCALP_1_1'] as const) test(`${style}: Christmas exits retire drawings and table rows`, () => {
+  const start = Date.parse('2026-12-24T18:30:00Z') / 1000;
+  const reopen = Date.parse('2026-12-27T23:00:00Z') / 1000;
+  const signals = [first, second].map(s => ({ ...s, tradeStyle: style,
+    calculatedAt: start, signalAt: start - 900, expiresAt: start + 900,
+    ...(style === 'SCALP_1_1' ? { intradayEntry: undefined,
+      scalpEntry: { ...s.intradayEntry!, version: 4 as const, confirmationClose: 3010 } } : {}),
+  }));
+  const bars = [candle(start, 3007), candle(reopen, 3008, 3051),
+    candle(reopen + 900, 3008), candle(reopen + 1800, 3008)];
+  const [closed] = build(signals, bars, reopen + 900);
+  assert.equal(closed.trade.result, 'tp');
+  assert.equal(closed.trade.resolvedAt, reopen);
+  assert.equal(closed.drawing, false);
+  assert.ok(closed.legs.every(leg => !leg.executed && leg.chartOutcome === 'tp'));
+  const render = (asOf: number) => renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals, style, asOf, entryCandles: { M15: bars }, timeZone: 'UTC',
+  }));
+  assert.match(render(reopen + 900), /CHART: TP HIT · MT5: Not executed/);
+  assert.match(render(reopen + 2699), /TP HIT/);
+  assert.equal(render(reopen + 2700), '', 'remove the result after two completed candles following the exit');
 });
 
 for (const date of ['2026-11-16T21:45:00Z', '2026-07-13T20:45:00Z']) {
