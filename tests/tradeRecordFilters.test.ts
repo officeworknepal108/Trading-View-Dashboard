@@ -361,6 +361,18 @@ test('M15 accuracy includes its M1/M5 scalps and intraday results, with matching
   assert.equal(JSON.stringify(history), before);
 });
 
+test('M15 accuracy includes completed Bollinger M5 results without changing their M5 entry timeframe', () => {
+  const { scalp } = synchronizedFixture();
+  const bollinger = { ...scalp, id: 'bollinger-m5-result', tradeStyle: 'BOLLINGER_M5' as const,
+    signalTimeframe: 'M5' as const, source: 'BOLLINGER' as const };
+  const filters: TradeRecordFilters = { ...DEFAULT_TRADE_RECORD_FILTERS, timeframes: ['M15'],
+    tradeStyle: ['BOLLINGER_M5'] };
+  assert.deepEqual(filterAccuracyTradeRecords([bollinger], filters, 'Asia/Kathmandu', 'XAUUSD'), [bollinger]);
+  assert.deepEqual(filterAccuracyTradeRecords([bollinger], { ...filters, timeframes: ['M5'] },
+    'Asia/Kathmandu', 'XAUUSD'), [bollinger]);
+  assert.deepEqual(filterAccuracyTradeRecords([bollinger], filters, 'Asia/Kathmandu', 'EURUSD'), []);
+});
+
 test('Gold Intraday history includes supported setup timeframes and H1 projections without duplicates', () => {
   const { intraday } = synchronizedFixture();
   const rows = [

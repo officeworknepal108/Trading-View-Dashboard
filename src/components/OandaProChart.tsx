@@ -2947,7 +2947,7 @@ export const EngulfingAccuracyTable: React.FC<{
                 {(() => { const rows = summaryRecords.filter((record) => tradeHistoryStrategy({ ...record, symbol: marketSymbol }) === 'SCALPING'); return resultRow('SCALPING', accuracyCounts(rows), rows); })()}
                 {(() => { const rows = summaryRecords.filter((record) => record.tradeStyle === 'SCALP_1_1'); return resultRow('ABHI SCALP', accuracyCounts(rows), rows); })()}
                 {(() => { const rows = summaryRecords.filter((record) => tradeHistoryStrategy({ ...record, symbol: marketSymbol }) === 'ABHI_15_1'); return resultRow(tradeHistoryStrategyLabel('ABHI_15_1'), accuracyCounts(rows), rows); })()}
-                {(() => { const rows = summaryRecords.filter(record => record.tradeStyle === 'BOLLINGER_M5' && (record.mt5Managed || record.brokerTicket !== undefined)); return resultRow('BB M5 MT5 FILLS', accuracyCounts(rows), rows); })()}
+                {(() => { const rows = summaryRecords.filter(record => record.tradeStyle === 'BOLLINGER_M5'); return resultRow('BOLLINGER M5', accuracyCounts(rows), rows); })()}
               </>}
               {header('Trade source')}
               {resultRow('ENGULFING', accuracyCounts(
@@ -5099,6 +5099,8 @@ export const OandaProChart: React.FC<{
   const [rawScalpOneToOnePreview, setScalpOneToOnePreview] = useState<Mt5SignalInput[]>([]);
   const [rawScalpOneToOneChartRecords, setScalpOneToOneChartRecords] = useState<JournalTradeRecord[]>([]);
   const [rawScalpOneToOneChartFills, setScalpOneToOneChartFills] = useState<ScalpOneToOneChartFill[]>([]);
+  const scalpHistoryStagedResultsRef = useRef<{ taskId: number; records: JournalTradeRecord[];
+    fills: ScalpOneToOneChartFill[] } | null>(null);
   const scalpOneToOnePreview = useMemo(() => rawScalpOneToOnePreview.filter(signal => !goldCountertrendGuard(signal).blocked),
     [rawScalpOneToOnePreview, goldCountertrendGuard]);
   const scalpOneToOneChartRecords = useMemo(() => rawScalpOneToOneChartRecords.filter(record => record.signalAt !== undefined
@@ -5129,8 +5131,10 @@ export const OandaProChart: React.FC<{
     pendingExpiryMinutes: mt5Status?.config.pendingExpiryMinutes ?? 240, requireLtfFib: mt5Status?.config.mtfLtfFibRequired === true }),
     [scalpOneToOneHistoryRequested, tableTimeframeData, scalpOneToOneScanTime, mt5Status?.config.pendingExpiryMinutes, mt5Status?.config.mtfLtfFibRequired]);
   useEffect(() => {
-    setScalpOneToOnePreview([]); setScalpOneToOneChartRecords([]); setScalpOneToOneChartFills([]);
+    setScalpOneToOnePreview([]);
+    scalpHistoryStagedResultsRef.current = null;
     if (!scalpOneToOneHistoryRequested) {
+      setScalpOneToOneChartRecords([]); setScalpOneToOneChartFills([]);
       setScalpOneToOneHistoryStatus(''); return;
     }
     setScalpOneToOneHistoryStatus('Loading Abhi Scalp Logic chart results...');
@@ -5141,7 +5145,15 @@ export const OandaProChart: React.FC<{
       fills?: ScalpOneToOneChartFill[]; error?: string; progress?: number;
       taskId: number; now: number; done?: boolean }>) => {
       if (!queue.accepts(event.data.taskId)) return;
-      if (event.data.done) { queue.complete(event.data.taskId); return; }
+      if (event.data.done) {
+        const staged = scalpHistoryStagedResultsRef.current;
+        if (staged?.taskId === event.data.taskId) {
+          setScalpOneToOneChartRecords(staged.records);
+          setScalpOneToOneChartFills(staged.fills);
+          scalpHistoryStagedResultsRef.current = null;
+        }
+        queue.complete(event.data.taskId); return;
+      }
       // A scan may finish after rewind. Never publish its future evidence.
       if (event.data.now > scalpScanTimeRef.current) return;
       // Progress is presentation only. Hidden or rapid progress messages must
@@ -5153,8 +5165,15 @@ export const OandaProChart: React.FC<{
         lastHistoryProgressAtRef.current = now;
       }
       if (event.data.signals) setScalpOneToOnePreview(event.data.signals);
-      if (event.data.records) setScalpOneToOneChartRecords(event.data.records);
-      if (event.data.fills) setScalpOneToOneChartFills(event.data.fills);
+      if (!event.data.error && (event.data.records || event.data.fills)) {
+        const previous = scalpHistoryStagedResultsRef.current?.taskId === event.data.taskId
+          ? scalpHistoryStagedResultsRef.current : undefined;
+        scalpHistoryStagedResultsRef.current = {
+          taskId: event.data.taskId,
+          records: event.data.records ?? previous?.records ?? [],
+          fills: event.data.fills ?? previous?.fills ?? [],
+        };
+      }
       setScalpOneToOneHistoryStatus(event.data.error ?? (event.data.progress !== undefined
         ? `Loading Abhi Scalp Logic chart results... ${event.data.progress}%`
         : `Abhi Scalp Logic: ${event.data.fills?.length ?? 0} confirmed historical entry fills. Chart results include opposing Fib exits; MT5 executions remain separate.`));

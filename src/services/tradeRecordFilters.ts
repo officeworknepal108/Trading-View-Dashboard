@@ -225,6 +225,8 @@ export function filterAccuracyTradeRecords<T extends FilterableTradeRecord & { z
       && (record.signalTimeframe === 'M1' || record.signalTimeframe === 'M5')
       && (record.zoneTimeframe === 'M15' || record.zoneTimeframe === 'H1')
       && filters.timeframes.includes(record.zoneTimeframe))
+    || (marketSymbol === 'XAUUSD' && record.tradeStyle === 'BOLLINGER_M5'
+      && record.signalTimeframe === 'M5' && filters.timeframes.includes('M15'))
     || (marketSymbol === 'XAUUSD' && (record.tradeStyle ?? 'INTRADAY') === 'INTRADAY'
       && (record.source === 'ENGULFING'
         ? isGoldIntradayCandleRoute(record.zoneTimeframe, record.signalTimeframe)

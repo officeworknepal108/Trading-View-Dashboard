@@ -101,8 +101,10 @@ export function BollingerStudy(props: Props) {
     h4: (props.candles.H4 ?? []).filter(b => b.complete !== false && b.time + 14400 <= props.cutoff),
     cutoff: Math.floor(props.cutoff / 300) * 300 }), [props.enabled, props.candles, props.cutoff]);
   useEffect(() => {
-    setLiveHistory(null); props.onRecords([]);
-    if (!props.enabled || props.symbol !== 'XAUUSD') return;
+    if (!props.enabled || props.symbol !== 'XAUUSD') {
+      setLiveHistory(null); props.onRecords([]);
+      return;
+    }
     const data = JSON.parse(historyKey);
     if (!data.m5.length || !data.h4.length) return;
     const task = new Worker(new URL('../services/bollingerM5.worker.ts', import.meta.url), { type: 'module' });
