@@ -20,6 +20,7 @@ import {
   goldAutomationOpposingZoneBlocked,
   goldOpposingZoneBeforeOneR,
   prepareGoldOpposingZones,
+  GoldOpposingConfirmationCache,
   goldOpposingZoneBlockLabel,
   sanitizeMt5FibProfitEvents,
   mt5FibProfitEventLabel,
@@ -316,7 +317,7 @@ test('opposing profit zones require current explicit Fibonacci alignment', () =>
     'a bare DT label is not proof of Fib alignment');
 });
 import type { Mt5SignalInput, Mt5StoredSignal, GoldOpposingZone } from '../src/services/mt5Automation';
-import type { StructureLine, StructureZone } from '../src/services/marketStructure';
+import { createEngulfingPatternDetector, isZoneEligibleForEngulfingEntry, type StructureCandle, type StructureLine, type StructureZone } from '../src/services/marketStructure';
 import type { TradeLevels } from '../src/services/tradeLevels';
 
 test('Fib exit snapshots carry only completed engulfing confirmation for the same aligned zone', () => {
@@ -848,6 +849,55 @@ test('opposing QML blocks only after its own completed, direction-matching engul
   assert.equal(goldOpposingZoneBeforeOneR(sell,
     prepareGoldOpposingZones([zone], 'H4', { M15: candles })), undefined,
   'a bare M15 engulfing cannot confirm H4 without the MTF CHoCH setup');
+});
+
+test('earliest opposing confirmation matches the exhaustive search for every route, tie and input order', () => {
+  const source: StructureCandle[] = Array.from({ length: 180 }, (_, index) => {
+    const open = 100 + 8 * Math.sin(index / 2);
+    const close = 100 + 8 * Math.sin((index + 1) / 2);
+    return { time: index * 900, open, close, high: Math.max(open, close) + .1,
+      low: Math.min(open, close) - .1, complete: index !== 179 };
+  });
+  const exhaustive = (zone: StructureZone, tf: 'M15' | 'H1', feeds: Partial<Record<'M15' | 'M30' | 'H1', StructureCandle[]>>) => {
+    const seconds = { M15: 900, M30: 1800, H1: 3600 };
+    const validFrom = Math.max(zone.startTime, zone.activeFromTime ?? zone.startTime, zone.confirmationTime ?? zone.startTime);
+    let selected: { time: number; timeframe: 'M15' | 'M30' | 'H1'; type: string } | undefined;
+    for (const timeframe of (tf === 'M15' ? ['M15', 'M30'] : ['H1', 'M15', 'M30']) as Array<'M15' | 'M30' | 'H1'>) {
+      const candles = feeds[timeframe] ?? [];
+      const patternAt = createEngulfingPatternDetector(candles, { zone });
+      for (let index = 0; index < candles.length; index++) {
+        if (candles[index].complete === false || candles[index].time < validFrom) continue;
+        const pattern = patternAt(index);
+        if (!pattern || pattern.direction !== (zone.isBuy ? 'bullish' : 'bearish')) continue;
+        const touches = candles.slice(pattern.startIndex, pattern.endIndex + 1).some(c =>
+          c.time > zone.startTime && c.time >= validFrom && c.high >= zone.bottom && c.low <= zone.top);
+        const time = candles[index].time + seconds[timeframe];
+        if (touches && (!selected || time < selected.time)) selected = { time, timeframe, type: pattern.type };
+      }
+    }
+    return selected;
+  };
+  const replayCache = new GoldOpposingConfirmationCache();
+  for (const input of [source.slice(0, 90), source.slice(0, 91), source.slice(0, 92), source,
+    source.map((c, i) => i === 20 ? { ...c, high: c.high + 10 } : c), source.slice(0, 120),
+    source.map((c, i) => i === 179 ? { ...c, complete: true } : c),
+    [...source].reverse(), [...source.slice(50), ...source.slice(0, 50)],
+    [...source.slice(0, 80), { ...source[79] }, ...source.slice(80)]]) {
+    for (const tf of ['M15', 'H1'] as const) for (const isBuy of [true, false]) for (const startTime of [-1, 30 * 900, 110 * 900]) {
+      const zone = { id: 'search-comparison', name: 'QML', category: 'mg', isBuy,
+        bottom: 95, top: 105, startTime, endTime: 200_000, active: true,
+        status: 'valid', tradeable: true, fibStatus: 'a-plus', fibBand: '0.5-0.618', fibLevel50: 100 } as StructureZone;
+      assert.ok(isZoneEligibleForEngulfingEntry(zone));
+      const feeds = { M15: input, M30: input.map(c => ({ ...c, time: c.time - 900 })), H1: input };
+      const expected = exhaustive(zone, tf, feeds);
+      const result = prepareGoldOpposingZones([zone], tf, feeds)[0];
+      assert.equal(result.opposingEngulfingConfirmedAt, expected?.time);
+      assert.equal(result.opposingEngulfingTimeframe, expected?.timeframe);
+      assert.equal(result.opposingEngulfingType, expected?.type);
+      const cached = prepareGoldOpposingZones([zone], tf, feeds, { confirmationCache: replayCache })[0];
+      assert.deepEqual(cached, result, 'persistent cache preserves append, correction, rewind and unordered results');
+    }
+  }
 });
 
 test('table close labels use actual broker volume and reject inconsistent exit telemetry', () => {

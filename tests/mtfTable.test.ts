@@ -17,7 +17,7 @@ import type { JournalTradeRecord } from '../src/components/TradeJournal';
 import type { MtfRow } from '../src/services/mtf';
 import type { StructureZone } from '../src/services/marketStructure';
 import type { TradeLevels } from '../src/services/tradeLevels';
-import { tradeExitDisplayPrice, sanitizeTradeExitMetadata, tradeExitLabel } from '../src/services/tradeLevels';
+import { tradeExitDisplayPrice, sanitizeTradeExitMetadata, tradeExitLabel, tradeExitMarkerText } from '../src/services/tradeLevels';
 
 const bar = (time: number, complete = true) => ({ time, open: 100, high: 102, low: 99, close: 101, volume: 1, complete });
 
@@ -141,6 +141,11 @@ test('Fib closure labels use the actual exit price and respect replay time', () 
   assert.equal(zoneTableCompletedStatus(drawing), 'FIB EXIT · BREAKEVEN');
   assert.equal(tradeDrawingExpired(drawing, candles, 6300), true);
   assert.equal(tradeExitLabel({ ...record, result: 'open' }), undefined, 'no future exit label before closure');
+  assert.equal(tradeExitMarkerText({ result: 'tp' }), 'TP');
+  assert.equal(tradeExitMarkerText({ result: 'sl' }), 'SL');
+  assert.equal(tradeExitMarkerText({ result: 'closed', exitReason: 'FIB_TOUCH' }), 'FIB EXIT');
+  assert.equal(tradeExitMarkerText({ result: 'rf', exitReason: 'SL' }), 'BE');
+  assert.equal(tradeExitMarkerText({ result: 'open' }), undefined);
   const html = renderToStaticMarkup(React.createElement(CompletedTradeRow, { name: 'Abhi Scalp', trade: drawing,
     candles, asOf: 1001, colSpan: 5 }));
   assert.ok(html.includes('FIB EXIT'));

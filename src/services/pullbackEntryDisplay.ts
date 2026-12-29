@@ -1,4 +1,5 @@
 import type { JournalTradeRecord } from '../components/TradeJournal';
+import { sanitizeTradeExitMetadata, type TradeExitMetadata } from './tradeLevels';
 import { scalpPullbackSignalError, type Mt5AutomationStatus, type Mt5SignalInput, type Mt5StoredSignal } from './mt5Automation';
 import { intradayPullbackSignalError } from './intradayPullback';
 import { scalpPullbackBarStates } from './scalpOneToOne';
@@ -111,7 +112,7 @@ export function chartExecutionStatus(chart: ChartPullbackState, executed: boolea
 
 type Positions = readonly Mt5AutomationStatus['positions'][number][];
 export type PullbackTableSignal = Mt5StoredSignal & { preview?: boolean; simulatedFill?: boolean;
-  chartEvidence?: { observedAt: number; outcome: 'active' | 'tp' | 'sl' | 'uncertain'; resolvedAt?: number; outcomeObservedAt?: number };
+  chartEvidence?: { observedAt: number; outcome: 'active' | 'tp' | 'sl' | 'closed' | 'uncertain'; resolvedAt?: number; outcomeObservedAt?: number; exit?: TradeExitMetadata };
   displayPlan?: { previousEntry: number; expired: boolean; error?: string } };
 
 /** Display projection only. Never enqueue it or overwrite a broker execution record. */
@@ -160,7 +161,7 @@ export function groupPullbackTableSignals(signals: readonly PullbackTableSignal[
     const compatible = other && selected.entry === other.entry && selected.expiresAt === other.expiresAt
       && (selected.intradayEntry ?? selected.scalpEntry)?.version === (other.intradayEntry ?? other.scalpEntry)?.version;
     const evidence = compatible ? [selected.chartEvidence, other.chartEvidence].filter(e => e !== undefined)
-      .sort((a, b) => (b.outcome === 'tp' || b.outcome === 'sl' ? 1 : 0) - (a.outcome === 'tp' || a.outcome === 'sl' ? 1 : 0)
+      .sort((a, b) => (['tp', 'sl', 'closed'].includes(b.outcome) ? 1 : 0) - (['tp', 'sl', 'closed'].includes(a.outcome) ? 1 : 0)
         || (b.outcomeObservedAt ?? b.observedAt) - (a.outcomeObservedAt ?? a.observedAt))[0] : selected.chartEvidence;
     entries.set(slot, evidence ? { ...selected, chartEvidence: evidence,
       openedAt: selected.openedAt ?? other?.openedAt } : selected);
@@ -218,15 +219,19 @@ export function scalpReplayTableSignals(records: readonly JournalTradeRecord[], 
   Array<Mt5StoredSignal & { preview: true; simulatedFill: true }> {
   return records.filter(record => record.tradeStyle === 'SCALP_1_1' && !record.mt5Managed
     && record.brokerTicket === undefined && record.signalAt !== undefined && record.openedAt !== undefined
-    && record.openedAt <= asOf).map(record => {
-    const closed = ['tp', 'sl'].includes(record.result) && record.completedAt <= asOf;
-    return { id: record.id, setupId: record.setupId, symbol: 'XAUUSD', source: 'ENGULFING',
+    && record.openedAt + (record.scalpEntry?.version === 4 ? 900 : 0) <= asOf).map(record => {
+    const observedDelay = record.scalpEntry?.version === 4 ? 900 : 0;
+    const closed = ['tp', 'sl', 'closed'].includes(record.result) && record.completedAt + observedDelay <= asOf;
+    const metadata = sanitizeTradeExitMetadata(record);
+    return { ...metadata, id: record.id, setupId: record.setupId, symbol: 'XAUUSD', source: 'ENGULFING',
       tradeStyle: 'SCALP_1_1', zoneName: record.zoneName, zoneTimeframe: record.zoneTimeframe,
       signalTimeframe: record.signalTimeframe, signalAt: record.signalAt!, calculatedAt: record.signalAt! + 900,
       direction: record.direction === 'bullish' ? 'BUY' : 'SELL', engulfingType: record.engulfingType,
       orderType: 'LIMIT', entry: record.entry, stopLoss: record.stopLoss, takeProfit: record.takeProfit,
       riskFree: record.takeProfit, riskPips: record.riskPips, rewardRisk: record.rewardRisk, scalpEntry: record.scalpEntry, pullbackFallback: record.pullbackFallback,
-      expiresAt: record.signalAt! + 900 + pullbackExpirySeconds(record.scalpEntry?.version ?? 1, 900), status: closed ? record.result === 'tp' ? 'TP' : 'SL' : 'ACTIVE',
+      expiresAt: record.signalAt! + 900 + pullbackExpirySeconds(record.scalpEntry?.version ?? 1, 900), status: closed ? record.result === 'closed' ? 'CLOSED' : record.result === 'tp' ? 'TP' : 'SL' : 'ACTIVE',
+      chartEvidence: observedDelay ? { observedAt: record.openedAt! + 900, outcome: closed ? record.result as 'tp' | 'sl' | 'closed' : 'active',
+        resolvedAt: closed ? record.completedAt : undefined, outcomeObservedAt: closed ? record.completedAt + 900 : undefined, exit: metadata } : undefined,
       openedAt: record.openedAt, closedAt: closed ? record.completedAt : undefined,
       createdAt: record.signalAt! + 900, updatedAt: closed ? record.completedAt : record.openedAt!,
       preview: true, simulatedFill: true };

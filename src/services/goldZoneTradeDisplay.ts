@@ -1,6 +1,7 @@
 import { isGoldZoneTargetExitMode } from './tradeLevels';
 import type { StructureCandle, StructureZone } from './marketStructure';
 import type { TradeLevels, TradeTimeframe } from './tradeLevels';
+import { isAbhi15OneRoute } from './scalpingControls';
 import { goldZoneAuditedBacktestRows as goldZoneBacktestRows } from '../studyAssets/goldZoneAuditedBacktest20261223';
 
 export interface GoldZoneDisplayInput {
@@ -23,7 +24,7 @@ export interface GoldZoneTradeDisplay extends GoldZoneDisplayInput {
 export const GOLD_ZONE_ARROW = { fill: '#16a34a', border: '#facc15', strokeWidth: 2 } as const;
 
 export function isAbhi15OneDisplay(item: GoldZoneDisplayInput): boolean {
-  return item.zoneTimeframe === 'M15' && item.trade.signal.timeframe === 'M1';
+  return isAbhi15OneRoute(item.zoneTimeframe, item.trade.signal.timeframe);
 }
 
 export interface GoldZoneDisplayTouch { at: number; statusLabel: string }
@@ -41,9 +42,10 @@ export function goldZoneTradeVisibility(item: GoldZoneTradeDisplay,
   let statusLabel = !final && touch ? touch.statusLabel : item.statusLabel;
   if (!final && exitAt === undefined && live && item.origin !== 'BACKTEST' && trade.filledAt !== undefined) {
     const buy = trade.signal.direction === 'bullish';
+    const entrySeconds = trade.signal.timeframe === 'M1' ? 60 : 300;
     for (const candle of entryCandles) {
-      if (candle.time + 60 <= trade.filledAt || candle.time > asOf) continue;
-      if (candle.complete !== false && candle.time + 60 > asOf) continue;
+      if (candle.time + entrySeconds <= trade.filledAt || candle.time > asOf) continue;
+      if (candle.complete !== false && candle.time + entrySeconds > asOf) continue;
       // A broker fill can occur partway through a candle. Its earlier wick is
       // not post-entry evidence; only the latest forming-candle quote is safe.
       const partialFillBar = candle.time < trade.filledAt;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildGoldZoneTradeDisplays, goldZoneBacktestInputs, goldZoneCompletedLevels, goldZoneStageFromVolumes, goldZoneTradeVisibility, type GoldZoneTradeDisplay } from '../src/services/goldZoneTradeDisplay';
+import { buildGoldZoneTradeDisplays, goldZoneBacktestInputs, goldZoneCompletedLevels, goldZoneStageFromVolumes, goldZoneTradeVisibility, isAbhi15OneDisplay, type GoldZoneTradeDisplay } from '../src/services/goldZoneTradeDisplay';
 import type { StructureCandle } from '../src/services/marketStructure';
 import type { TradeTimeframe } from '../src/services/tradeLevels';
 
@@ -9,11 +9,21 @@ const archive = goldZoneBacktestInputs();
 const displayBar = (time: number, changes: Partial<StructureCandle> = {}): StructureCandle => ({
   time, open: 100, high: 101, low: 99, close: 100, complete: true, ...changes,
 });
-const abhiDisplay = (changes: Partial<GoldZoneTradeDisplay['trade']> = {}): GoldZoneTradeDisplay => ({
-  id: 'abhi-15-1', origin: 'CHART', zoneTimeframe: 'M15', zoneName: 'QML', statusLabel: 'ACTIVE',
+const abhiDisplay = (changes: Partial<GoldZoneTradeDisplay['trade']> = {},
+  zoneTimeframe: 'M15' | 'H1' = 'M15', entryTimeframe: 'M1' | 'M5' = 'M1'): GoldZoneTradeDisplay => ({
+  id: 'abhi-15-1', origin: 'CHART', zoneTimeframe, zoneName: 'QML', statusLabel: 'ACTIVE',
   trade: { entry: 100, stopLoss: 95, takeProfit: 120, riskFree: 105, riskPips: 50, rewardRisk: 4,
     zoneExitMode: 'HALF_3R_ZONE', calculatedAt: 60, filledAt: 60, status: 'active', pendingAtCreation: false,
-    signal: { time: 0, timeframe: 'M1', type: 'T1', candleCount: 2, direction: 'bullish' }, ...changes },
+    signal: { time: 0, timeframe: entryTimeframe, type: 'T1', candleCount: 2, direction: 'bullish' }, ...changes },
+});
+
+test('H1/M5 uses the same Abhi 15/1 display route and M5 candle timing', () => {
+  const item = abhiDisplay({}, 'H1', 'M5');
+  assert.equal(isAbhi15OneDisplay(item), true);
+  const liveBar = displayBar(300, { low: 94, high: 100, close: 95, complete: false });
+  const state = goldZoneTradeVisibility(item, [liveBar], 'M5', 305, [liveBar], true);
+  assert.equal(state.drawing, false);
+  assert.equal(state.statusLabel, 'SL TOUCHED');
 });
 
 test('Abhi 15/1 keeps old active trades and TP1 stages visible without a tap-age limit', () => {
@@ -78,7 +88,7 @@ test('Abhi 15/1 handles ambiguous touches and ignores pre-fill wicks and other r
   assert.equal(goldZoneTradeVisibility({ ...item, origin: 'BACKTEST' }, [both], 'M1', 125, [both], true).drawing, true);
   assert.deepEqual(goldZoneTradeVisibility({ ...item, zoneTimeframe: 'H1', trade: { ...item.trade,
     result: 'tp', resolvedAt: 120, signal: { ...item.trade.signal, timeframe: 'M5' } } }, [], 'H1', 100000),
-  { drawing: true, table: true, statusLabel: 'ACTIVE' });
+  { drawing: false, table: true, statusLabel: 'ACTIVE' });
 });
 
 test('Abhi 15/1 completed table rows retain levels without offering to restore the drawing', async () => {

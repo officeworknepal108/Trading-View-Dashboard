@@ -195,9 +195,10 @@ class StrategyRiskTests(BridgeTestCase):
         with self.assertRaisesRegex(RuntimeError, 'Abhi 15/1'):
             bridge.check_strategy_selection(signal, {**config, 'scalpingEnabled': True, 'abhi15OneEnabled': False})
         other = {**signal, 'zoneTimeframe': 'H1', 'signalTimeframe': 'M5'}
-        with self.assertRaisesRegex(RuntimeError, 'Scalping automatic trading is disabled'):
-            bridge.check_strategy_selection(other, config)
-        self.assertEqual(bridge.signal_risk_percent(other, config), 3)
+        bridge.check_strategy_selection(other, config)
+        self.assertEqual(bridge.signal_risk_percent(other, config), .5)
+        with self.assertRaisesRegex(RuntimeError, 'Abhi 15/1'):
+            bridge.check_strategy_selection(other, {**config, 'abhi15OneEnabled': False})
         self.assertEqual(bridge.signal_risk_percent(signal, {'scalpingRiskPercent': 1.5}), 1.5)
         with self.assertRaisesRegex(RuntimeError, 'Abhi 15/1'):
             bridge.check_strategy_selection(signal, {'scalpingEnabled': False})
@@ -1657,6 +1658,22 @@ class TerminalProfileTests(unittest.TestCase):
 
 
 class OpposingFibProfitTests(BridgeTestCase):
+    def test_candle_publication_failure_does_not_skip_independently_validated_fib_exits(self):
+        record = self.automated_record('SCALP_1_1')
+        self.payload['recentSignals'] = []
+        self.tick.bid = 110
+        self.tick.ask = 110.1
+        state = {'scalp': record}
+        with patch.object(bridge, 'publish_mt5_market_data',
+                          side_effect=bridge.BrokerMarketDataUnavailable('Missing unrelated candle history.')), \
+             patch.object(bridge, 'heartbeat'), patch.object(bridge, 'save_state'), \
+             patch.object(bridge, 'manage_open_signals') as manage, patch.object(bridge, 'api') as api:
+            bridge.process_bridge_cycle(self.payload, state, 0)
+        self.assertEqual(self.position.volume, .01)
+        self.assertEqual(self.send.call_args.args[0]['volume'], .04)
+        manage.assert_not_called()
+        api.assert_not_called()
+
     def setUp(self):
         super().setUp()
         temporary = tempfile.TemporaryDirectory(prefix='mt5-fib-profit-test-')

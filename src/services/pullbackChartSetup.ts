@@ -19,9 +19,9 @@ export interface PullbackChartLeg extends TradeExitMetadata {
   takeProfit?: number; riskShare?: number;
   filled: boolean; filledAt?: number; uncertain: boolean; executed: boolean;
   chartConfirmed?: boolean;
-  chartOutcome?: 'tp' | 'sl' | 'both';
+  chartOutcome?: 'tp' | 'sl' | 'both' | 'closed';
   chartResolvedAt?: number;
-  outcome?: 'tp' | 'sl' | 'both';
+  outcome?: 'tp' | 'sl' | 'both' | 'closed';
 }
 export interface PullbackChartSetup {
   intradaySetupRiskMultiplier?: 1 | 0.5;
@@ -47,7 +47,7 @@ export function retireFibExitedPullbackSetups(setups: readonly PullbackChartSetu
       signalTimeframe: setup.trade.signal.timeframe, direction: setup.trade.signal.direction };
     if (gate.blocks(identity)) return [];
     const legs = setup.legs.filter(leg => !gate.blocks({ ...identity, leg: leg.leg })
-      && (leg.brokerRunning || leg.outcome !== 'tp' && leg.outcome !== 'sl'));
+      && (leg.brokerRunning || leg.outcome !== 'tp' && leg.outcome !== 'sl' && leg.outcome !== 'closed'));
     if (!legs.length) return [];
     if (legs.length === setup.legs.length) return [setup];
     const first = legs.find(leg => leg.filled) ?? legs[0];
@@ -78,19 +78,21 @@ export function chartSignalFromRecord(record: JournalTradeRecord): PullbackTable
     createdAt: record.signalAt + seconds, updatedAt: record.completedAt,
     preview: simulated, simulatedFill: simulated && record.openedAt !== undefined,
     chartEvidence: simulated && record.openedAt !== undefined ? { observedAt: record.openedAt + seconds,
-      outcome: closed ? record.result as 'tp' | 'sl' : 'active', resolvedAt: closed ? record.completedAt : undefined,
-      outcomeObservedAt: closed ? record.completedAt + seconds : undefined } : undefined };
+      outcome: closed ? record.result as 'tp' | 'sl' | 'closed' : 'active', resolvedAt: closed ? record.completedAt : undefined,
+      outcomeObservedAt: closed ? record.completedAt + seconds : undefined, exit: sanitizeTradeExitMetadata(record) } : undefined };
 }
 
 /** Preserve history outcomes as chart evidence, never as broker executions. */
 export function chartSignalFromHistoryFill(fill: ScalpOneToOneChartFill): PullbackTableSignal | undefined {
   if (!fill.signal || fill.trade.filledAt === undefined) return undefined;
   const seconds = entryTimeframeSeconds(fill.signal.signalTimeframe);
-  return { ...fill.signal, preview: true, simulatedFill: true, status: 'SIMULATED',
+  const metadata = sanitizeTradeExitMetadata(fill.trade);
+  return { ...fill.signal, ...metadata, preview: true, simulatedFill: true, status: fill.outcome === 'closed' ? 'CLOSED' : 'SIMULATED',
+    closedAt: fill.outcome === 'closed' ? fill.trade.resolvedAt : undefined,
     openedAt: fill.trade.filledAt, createdAt: fill.signal.calculatedAt, updatedAt: fill.trade.filledAt,
     chartEvidence: { observedAt: fill.trade.filledAt + seconds, outcome: fill.outcome,
       resolvedAt: fill.trade.resolvedAt,
-      outcomeObservedAt: fill.trade.resolvedAt === undefined ? undefined : fill.trade.resolvedAt + seconds } };
+      outcomeObservedAt: fill.trade.resolvedAt === undefined ? undefined : fill.trade.resolvedAt + seconds, exit: metadata } };
 }
 
 /** Live rows retain chart fills after the entry preview expires, without claiming MT5 execution. */
@@ -121,7 +123,13 @@ export function buildLiveScalpTableSignals(options: {
       rows.set(key(signal), signal);
   }
   // Broker facts own a matching event/leg even when the actual price differs.
-  for (const signal of options.brokerSignals) if (eligible(signal)) rows.set(key(signal), signal);
+  for (const signal of options.brokerSignals) if (eligible(signal)) {
+    const chart = rows.get(key(signal));
+    const compatible = chart && chart.entry === signal.entry && chart.stopLoss === signal.stopLoss
+      && chart.takeProfit === signal.takeProfit && chart.expiresAt === signal.expiresAt;
+    // Keep simulation evidence separate from the broker's execution lifecycle.
+    rows.set(key(signal), compatible ? { ...signal, chartEvidence: chart.chartEvidence } : signal);
+  }
   for (const preview of options.previews) {
     const signal: PullbackTableSignal = { ...preview, status: 'SIMULATED', preview: true,
       createdAt: preview.calculatedAt, updatedAt: preview.calculatedAt };
@@ -164,7 +172,7 @@ export function buildPullbackChartSetups(options: {
       const chart = chartPullbackState(signal, candles, asOf);
       const evidence = saved?.chartEvidence;
       const visibleEvidence = evidence && evidence.observedAt <= asOf ? evidence : undefined;
-      const historyOutcome = visibleEvidence && (visibleEvidence.outcome === 'tp' || visibleEvidence.outcome === 'sl')
+      const historyOutcome = visibleEvidence && (visibleEvidence.outcome === 'tp' || visibleEvidence.outcome === 'sl' || visibleEvidence.outcome === 'closed')
         && visibleEvidence.outcomeObservedAt !== undefined && visibleEvidence.outcomeObservedAt <= asOf
         ? visibleEvidence.outcome : undefined;
       const known = saved?.openedAt !== undefined && saved.openedAt <= asOf
@@ -174,14 +182,17 @@ export function buildPullbackChartSetups(options: {
       const brokerExit = !saved?.preview && saved?.closedAt !== undefined && saved.closedAt <= asOf
         && (saved.status === 'TP' || saved.status === 'SL') ? saved.status.toLowerCase() as 'tp' | 'sl' : undefined;
       const chartOutcome = historyOutcome ?? chart.outcome?.level;
-      return { leg, entry, takeProfit: target, riskShare: scalpEntryRiskShare(meta.version, leg), riskPips: Math.abs(entry - base.stopLoss) * 10, filled,
+      const exitMetadata = historyOutcome ? visibleEvidence?.exit : undefined;
+      return { ...exitMetadata, chartFibPartial: visibleEvidence?.exit?.chartFibPartial
+        && visibleEvidence.exit.chartFibPartial.observedAt <= asOf ? visibleEvidence.exit.chartFibPartial : undefined,
+        leg, entry, takeProfit: target, riskShare: scalpEntryRiskShare(meta.version, leg), riskPips: Math.abs(entry - base.stopLoss) * 10, filled,
         chartConfirmed: !(secondOnly && leg === 10) && (chart.status === 'filled' || !!visibleEvidence),
         chartOutcome, chartResolvedAt: historyOutcome ? visibleEvidence?.resolvedAt : chart.outcome?.at,
         filledAt: filled ? chart.filledAt ?? saved?.openedAt : undefined,
         uncertain: chart.status === 'ambiguous' || chart.status === 'unavailable' || chart.continuityLost === true, executed,
         outcome: chartOutcome ?? brokerExit,
         resolvedAt: historyOutcome ? visibleEvidence?.resolvedAt : chart.outcome?.at ?? (brokerExit ? saved?.closedAt : undefined),
-        chartRunning: chart.status === 'filled' && !chart.outcome && !chart.continuityLost && (chart.observedThrough ?? 0) >= asOf,
+        chartRunning: !historyOutcome && chart.status === 'filled' && !chart.outcome && !chart.continuityLost && (chart.observedThrough ?? 0) >= asOf,
         historyUncertain: visibleEvidence?.outcome === 'uncertain'
           && (visibleEvidence.outcomeObservedAt === undefined || visibleEvidence.outcomeObservedAt <= asOf),
         brokerRunning: !!saved && positions.some(p => p.openedAt <= asOf && p.volume > 0
@@ -194,9 +205,10 @@ export function buildPullbackChartSetups(options: {
     const exits = filled.filter(s => s.outcome);
     const running = filled.some(s => s.brokerRunning || s.chartRunning && !s.historyUncertain);
     const brokerRunning = filled.some(s => s.brokerRunning);
-    const netReturnR = abhi && filled.length && exits.length === filled.length && exits.every(s => s.outcome === 'tp' || s.outcome === 'sl')
-      ? exits.reduce((sum,s)=>sum+(secondOnly ? 1 : s.riskShare)*(s.outcome==='tp'?1.25:-1),0) : undefined;
-    const result = netReturnR !== undefined ? netReturnR >= 0 ? 'tp' : 'sl' : filled.length && exits.length === filled.length && exits.every(s => s.outcome === exits[0].outcome)
+    const netReturnR = abhi && filled.length && exits.length === filled.length && exits.every(s => s.outcome === 'tp' || s.outcome === 'sl' || s.outcome === 'closed')
+      ? exits.reduce((sum,s)=>sum+(secondOnly ? 1 : s.riskShare)*(s.realizedReturnR ?? (s.outcome==='tp'?1.25:-1)),0) : undefined;
+    const fibClosed = exits.some(s => s.outcome === 'closed');
+    const result = netReturnR !== undefined ? fibClosed ? 'closed' : netReturnR >= 0 ? 'tp' : 'sl' : filled.length && exits.length === filled.length && exits.every(s => s.outcome === exits[0].outcome)
       && (exits[0].outcome === 'tp' || exits[0].outcome === 'sl') ? exits[0].outcome : undefined;
     const markerTime = filled.length ? states[0].filledAt ?? Math.min(...filled.map(s => s.filledAt!)) : undefined;
     const entry = states[secondOnly ? 1 : 0].entry, risk = Math.abs(entry - base.stopLoss);
@@ -216,13 +228,15 @@ export function buildPullbackChartSetups(options: {
       referenceOnly: !filled.length, chartFilled: !!filled.length, alwaysVisible: running && (abhi || !exits.length),
       drawing: (abhi ? exits.length < filled.length || !filled.length || states.some(s=>!s.filled&&!s.expired&&asOf<base.expiresAt) : !exits.length) && (brokerRunning || !states.some(s => s.historyUncertain)
         && (running || !filled.length && asOf < base.expiresAt && states.some(s => !s.expired))),
-      markerTime, markerText: result?.toUpperCase() ?? '', label: abhi ? 'ABHI SCALP LOGIC'
+      markerTime, markerText: result === 'closed' ? 'FIB EXIT' : result?.toUpperCase() ?? '', label: abhi ? 'ABHI SCALP LOGIC'
         : controlledTradeStyle(base) === 'SCALPING' ? 'SCALPING · MTF' : '',
-      trade: { entry, stopLoss: base.stopLoss, takeProfit: states[secondOnly ? 1 : 0].takeProfit,
+      trade: { ...(result === 'closed' ? { exitReason: 'FIB_ENGULFING' as const, realizedReturnR: netReturnR,
+        exitZone: exits.find(s => s.outcome === 'closed')?.exitZone } : {}),
+        entry, stopLoss: base.stopLoss, takeProfit: states[secondOnly ? 1 : 0].takeProfit,
         riskFree: states[secondOnly ? 1 : 0].takeProfit, riskFreeEnabled: false, riskPips: risk * 10,
         rewardRisk: Math.abs(states[secondOnly ? 1 : 0].takeProfit - entry) / risk,
         calculatedAt: markerTime ?? base.calculatedAt, filledAt: markerTime,
-        status: result === 'tp' ? 'tp-hit' : result === 'sl' ? 'sl-hit' : filled.length ? 'active' : 'pending',
+        status: result === 'tp' ? 'tp-hit' : result === 'sl' ? 'sl-hit' : result === 'closed' ? 'closed' : filled.length ? 'active' : 'pending',
         pendingAtCreation: true, result, resolvedAt,
         signal: { direction: buy ? 'bullish' : 'bearish', time: base.signalAt, timeframe: base.signalTimeframe,
           type: base.engulfingType as TradeLevels['signal']['type'], candleCount: base.engulfingType === 'T1' ? 2 : 3 } } };

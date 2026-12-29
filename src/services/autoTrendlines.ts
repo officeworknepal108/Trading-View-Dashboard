@@ -1,4 +1,5 @@
 import type { StructureCandle } from './marketStructure';
+import { structureSnapshotsMatch } from './structureAnalysis';
 
 export interface AutoTrendline {
   firstIndex: number;
@@ -10,6 +11,58 @@ export interface AutoTrendline {
   touches: number;
   lastTouchIndex: number;
   thirdTouchIndex?: number;
+}
+
+export interface AutoTrendlineTask {
+  key: string;
+  candles: StructureCandle[];
+  pipSize: number;
+  allowLiveTouches: boolean;
+}
+
+export interface PreparedAutoTrendlines extends AutoTrendlineTask {
+  result: AutoTrendline[];
+}
+
+/** Historical badge queries share candle prefixes, retaining only small line results. */
+export class AutoTrendlineHistoryCache {
+  private frames = new Map<string, { candles: StructureCandle[]; results: Map<string, AutoTrendline[]> }>();
+
+  analyze(frameKey: string, candles: StructureCandle[], pipSize: number, allowLiveTouches = false) {
+    let frame = this.frames.get(frameKey);
+    const overlap = Math.min(frame?.candles.length ?? 0, candles.length);
+    if (!frame || !structureSnapshotsMatch(frame.candles.slice(0, overlap), candles.slice(0, overlap))) {
+      frame = { candles: candles.map(c => ({ ...c })), results: new Map() };
+      this.frames.set(frameKey, frame);
+    } else if (candles.length > frame.candles.length) {
+      frame.candles = candles.map(c => ({ ...c }));
+    }
+    const key = `${candles.length}:${pipSize}:${allowLiveTouches}`;
+    let result = frame.results.get(key);
+    if (!result) {
+      result = detectAutoTrendlines(candles, pipSize, allowLiveTouches);
+      frame.results.set(key, result);
+      if (frame.results.size > 256) frame.results.delete(frame.results.keys().next().value!);
+    }
+    return result;
+  }
+}
+
+export function autoTrendlineTaskMatches(prepared: PreparedAutoTrendlines | undefined, task: AutoTrendlineTask) {
+  return prepared && prepared.pipSize === task.pipSize && prepared.allowLiveTouches === task.allowLiveTouches
+    && structureSnapshotsMatch(prepared.candles, task.candles);
+}
+
+/** Same detector, run before publishing a candle snapshot to the UI. */
+export function prepareAutoTrendlines(tasks: AutoTrendlineTask[], cache = new Map<string, PreparedAutoTrendlines>()) {
+  const updates: PreparedAutoTrendlines[] = [];
+  for (const task of tasks) {
+    if (autoTrendlineTaskMatches(cache.get(task.key), task)) continue;
+    const prepared = { ...task, result: detectAutoTrendlines(task.candles, task.pipSize, task.allowLiveTouches) };
+    cache.set(task.key, prepared);
+    updates.push(prepared);
+  }
+  return updates;
 }
 
 export function detectAutoTrendlines(candles: StructureCandle[], pipSize: number,

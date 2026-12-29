@@ -1,6 +1,8 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { buildScalpOneToOneSignals, scalpOneToOneSignal, scalpOneToOneChartRecord } from '../src/services/scalpOneToOne';
+import { buildScalpOneToOneSignals, scalpOneToOneSignal, scalpOneToOneChartRecord, ScalpQualificationCache } from '../src/services/scalpOneToOne';
+import { runVolumeStudy } from '../src/services/volumeEngulfingStudy';
 import { isGoldTradeRecordRoute } from '../src/services/goldScalping';
 import { buildCanonicalTradeRecords, selectTradeChartRecords } from '../src/services/tradeRecordFilters';
 import { SCALP_ONE_TO_ONE_RISK_OPTIONS, normalizeScalpOneToOneRisk, isTradeStyleEnabled,
@@ -33,6 +35,31 @@ const layeredCandles: StudyCandles = { M15: [
   { time: 1800, open: 100, high: 101, low: 97, close: 100, complete: true },
   { time: 2700, open: 100, high: 111, low: 99, close: 110, complete: true },
 ] };
+
+test('incremental Abhi qualification equals full captured-data scans after advance, correction, rewind and late higher history', () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/abhi-m15-fib-path-2026-11-25.json', import.meta.url), 'utf8')).candles as StudyCandles;
+  const bars = fixture.M15!.slice(-200), cache = new ScalpQualificationCache();
+  const input = (count: number): StudyCandles => ({ ...fixture, M15: [...bars.slice(0, count),
+    { ...bars[count], complete: false, high: bars[count].open, low: bars[count].open, close: bars[count].open }] });
+  const verify = (candles: StudyCandles, count: number) => {
+    const now = bars[count - 1].time + 900;
+    const full = runVolumeStudy({ symbol: 'XAUUSD', timeframe: 'M15', biasTimeframe: 'H4', h4EmaFilter: true,
+      h1TrendlineFilter: true, cutoff: now, lookback: candles.M15!.length, candles }).records
+      .map(r => ({ ...r, outcome: 'active', filledAt: undefined, resolvedAt: undefined, returnR: undefined }));
+    assert.deepEqual(cache.analyze(candles, now), full);
+    return full;
+  };
+  assert.ok(verify(input(180), 180).length > 0);
+  verify(input(181), 181); verify(input(182), 182);
+  const corrected = input(183);
+  corrected.M15 = corrected.M15!.map((c, i) => i === 2 ? { ...c, low: c.low - 5 } : c);
+  verify(corrected, 183);
+  verify(input(179), 179);
+  const late = input(180), now = bars[179].time + 900;
+  late.H1 = late.H1!.filter(c => c.time + 3600 <= now - 3600);
+  verify(late, 180);
+  verify(input(181), 181);
+});
 
 test('60-minute Abhi history admits later fills, blocks fills at expiry, and keeps actual fill candles', () => {
   const quiet = [1800, 2700, 3600, 4500, 5400].map(time => ({ time, open: 100, high: 101, low: 99.5, close: 100, complete: true }));

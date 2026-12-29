@@ -5,6 +5,7 @@ import { sanitizeTradeExitMetadata } from './src/services/tradeLevels';
 import 'dotenv/config';
 import { buildScalpOneToOneSignals } from './src/services/scalpOneToOne';
 import { abhiScalpM15FibDecision } from './src/services/abhiScalpM15Fib';
+import { opposingFibSnapshot } from './src/services/opposingFibSnapshot';
 import { buildPullbackChartSetups } from './src/services/pullbackChartSetup';
 import { createGoldCountertrendGuard, enforceGoldCountertrendQueue } from './src/services/goldCountertrend';
 import { pullbackTelegramAlerts } from './src/services/pullbackTelegram';
@@ -65,7 +66,6 @@ import {
   manualTradeTimeframeKey,
   positionFibExitTimeframe,
   MT5_FIB_EXIT_TIMEFRAMES,
-  opposingFibProfitZones,
   type OpposingFibProfitSnapshot,
   type OpposingFibProfitZone,
   isTradeStyleEnabled,
@@ -261,6 +261,10 @@ interface Mt5BridgeHeartbeat {
   currency?: string;
   brokerSymbol?: string;
   terminalConnected?: boolean;
+  terminalTradeAllowed?: boolean;
+  terminalTradeApiDisabled?: boolean;
+  accountTradeAllowed?: boolean;
+  accountTradeExpert?: boolean;
   symbolResolved?: boolean;
   symbolCandidates?: string[];
   dailyRisk?: Mt5DailyRisk;
@@ -1119,14 +1123,12 @@ async function refreshOpposingFibProfitSnapshot(): Promise<void> {
   try {
     // Use the same OANDA structures and Fib calculations as dashboard entries.
     // Refresh separately from entry permissions, so manual trades are managed with Auto OFF too.
-    const sources: StructureCandle[][] = [];
-    for (const timeframe of timeframes) {
+    const sources = await Promise.all(timeframes.map(async timeframe => {
       const source = await loadOandaAutomationCandles(timeframe);
       if (!source) throw new Error(`Waiting for fresh ${timeframe} opposing Fib zones.`);
-      sources.push(source);
-    }
+      return source;
+    }));
     const candles: Partial<Record<TradeTimeframe, StructureCandle[]>> = {};
-    const raw: Partial<Record<TradeTimeframe, ReturnType<typeof analyzeMarketStructure>>> = {};
     const asOf = Math.floor(Date.now() / 1000);
     for (const [index, timeframe] of timeframes.entries()) {
       const source = sources[index];
@@ -1135,35 +1137,12 @@ async function refreshOpposingFibProfitSnapshot(): Promise<void> {
     }
     // Both accounts use the same chart feed. Analyze it once per completed-bar snapshot.
     const config = await readMt5Config();
-    const inputKey = JSON.stringify([nepalDayStartUtc(asOf), config.mtfLtfFibRequired, timeframes.map(timeframe => [timeframe, candles[timeframe]!.length,
-      candles[timeframe]!.slice(-2).map(candle => [candle.time, candle.open, candle.high, candle.low, candle.close])])]);
+    const inputKey = JSON.stringify([nepalDayStartUtc(asOf), config.mtfLtfFibRequired, timeframes.map(timeframe => [timeframe,
+      candles[timeframe]!.map(candle => [candle.time, candle.open, candle.high, candle.low, candle.close, candle.volume, candle.complete])])]);
     let zones = sharedFibProfitAnalysis?.key === inputKey && Date.now() - sharedFibProfitAnalysis.at < 90_000
       ? sharedFibProfitAnalysis.zones : undefined;
     if (!zones) {
-      for (const timeframe of timeframes) {
-        raw[timeframe] = analyzeMarketStructure(candles[timeframe]!, {
-          allowSupplyDemand: ['H1', 'H4', 'D'].includes(timeframe), sourceBarSeconds: AUTOMATION_SECONDS[timeframe],
-          confirmationBarSeconds: AUTOMATION_CONFIRMATION_SECONDS[timeframe], zoneVisualBars: 30,
-        });
-      }
-      const seed = raw.H4!.lines.filter(line => line.type === 'swing' && line.fromTime !== line.toTime && line.fromPrice !== line.toPrice)
-        .sort((a, b) => a.toTime - b.toTime)[0];
-      const swing = seed ? buildAlternatingSwingFibs(candles.H4!, {
-        sourceTime: seed.fromTime, sourcePrice: seed.fromPrice, zeroTime: seed.toTime, zeroPrice: seed.toPrice,
-      }) : [];
-      const h1Swing = buildOneHourSwingFibs(candles.H1!, raw.H1!.markers);
-      zones = timeframes.flatMap(timeframe => {
-        const source = candles[timeframe]!;
-        let aligned = applySwingFibConfluence(source, analyzeAutomationTimeframe(timeframe, source, raw).zones,
-          isDaySwingFibEntryTimeframe(timeframe) ? swing : undefined).zones;
-        if (timeframe === 'M15' || timeframe === 'M30') {
-          const day = buildDayFibs(source);
-          aligned = applyDayFibConfluence(source, aligned, selectDayFibForTime(day, asOf), 10, asOf).zones;
-        }
-        if (timeframe === 'M15') aligned = applyPostChochH1SwingFibConfluence(source, aligned, raw.M15!.lines, h1Swing);
-        return opposingFibProfitZones(aligned, timeframe, asOf, candles,
-          { m15Structure: raw.M15, requireLtfFib: config.mtfLtfFibRequired });
-      });
+      zones = opposingFibSnapshot(candles, asOf, config.mtfLtfFibRequired);
       sharedFibProfitAnalysis = { key: inputKey, zones, at: Date.now() };
     }
     if (!mt5ConnectionMatches(connection, context.mt5BridgeHeartbeat ?? {})) return;
@@ -1326,7 +1305,9 @@ async function scanMt5AutomationSignals(): Promise<number> {
       const scalpTimeframe = goldScalpingCandleTimeframe(
         zoneTimeframe, goldScalpingZoneWidthPips(zone),
       );
-      if (scalpTimeframe && (zoneTimeframe === 'M15' ? config.abhi15OneEnabled : config.scalpingEnabled) && config.zoneEngulfingExitMode) {
+      const abhi15OneRoute = isAbhi15OneTrade({ symbol: 'XAUUSD', tradeStyle: 'SCALPING',
+        source: 'ENGULFING', zoneTimeframe, signalTimeframe: scalpTimeframe });
+      if (scalpTimeframe && (abhi15OneRoute ? config.abhi15OneEnabled : config.scalpingEnabled) && config.zoneEngulfingExitMode) {
         const scalpSignal = findGoldZoneEntrySignal(
           zone, zoneTimeframe, candles[scalpTimeframe], structures[scalpTimeframe]?.zones ?? [], zoneH1TrendAt, zones,
         );
@@ -2421,6 +2402,8 @@ async function startServer() {
       currency: String(req.body?.currency ?? '').slice(0, 12) || undefined,
       brokerSymbol: String(req.body?.brokerSymbol ?? '').slice(0, 30) || undefined,
       terminalConnected: req.body?.terminalConnected === true,
+      ...Object.fromEntries(['terminalTradeAllowed', 'terminalTradeApiDisabled', 'accountTradeAllowed', 'accountTradeExpert']
+        .filter(key => typeof req.body?.[key] === 'boolean').map(key => [key, req.body[key]])),
       symbolResolved: req.body?.symbolResolved === true,
       symbolCandidates: Array.isArray(req.body?.symbolCandidates)
         ? req.body.symbolCandidates.filter((value: unknown) => typeof value === 'string' && value.length <= 30).slice(0, 100) : [],

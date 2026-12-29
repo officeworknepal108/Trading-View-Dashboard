@@ -14,13 +14,18 @@ export interface ControlledTrade {
   signalTimeframe?: TradeTimeframe;
 }
 
-/** Dedicated Abhi 15/1 controls apply only to the Gold M15/M1 engulfing route. */
-export function isAbhi15OneTrade(trade: ControlledTrade): boolean {
-  return trade.symbol === 'XAUUSD' && trade.tradeStyle === 'SCALPING'
-    && trade.source === 'ENGULFING' && trade.zoneTimeframe === 'M15' && trade.signalTimeframe === 'M1';
+/** Abhi 15/1 uses the paired M15/M1 and H1/M5 Gold engulfing routes. */
+export function isAbhi15OneRoute(zoneTimeframe?: TradeTimeframe, signalTimeframe?: TradeTimeframe): boolean {
+  return zoneTimeframe === 'M15' && signalTimeframe === 'M1'
+    || zoneTimeframe === 'H1' && signalTimeframe === 'M5';
 }
 
-/** H1/M5 retains its original execution model; category and risk belong to Scalping. */
+export function isAbhi15OneTrade(trade: ControlledTrade): boolean {
+  return trade.symbol === 'XAUUSD' && trade.tradeStyle === 'SCALPING'
+    && trade.source === 'ENGULFING' && isAbhi15OneRoute(trade.zoneTimeframe, trade.signalTimeframe);
+}
+
+/** H1/M5 MTF rows remain Scalping; only direct ENGULFING H1/M5 uses Abhi 15/1. */
 export function controlledTradeStyle(trade: ControlledTrade): ControlledTrade['tradeStyle'] {
   if (trade.symbol === 'XAUUSD' && trade.source === 'MTF'
     && trade.zoneTimeframe === 'H1' && trade.signalTimeframe === 'M5'

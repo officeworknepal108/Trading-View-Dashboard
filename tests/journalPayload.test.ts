@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { JournalTradeRecord } from '../src/components/TradeJournal';
-import { journalDashboardTrades, journalPendingImageTrades } from '../src/services/journalPayload';
+import { journalDashboardTrades, journalPendingImageTrades, reuseUnchangedJournalTrades } from '../src/services/journalPayload';
 
 const trade: JournalTradeRecord = {
   id: 'mt5-1', zoneName: 'DB', zoneTimeframe: 'M15', result: 'tp',
@@ -32,4 +32,28 @@ test('image repair requests include only MT5 records with missing entry or close
     { ...trade, id: 'chart', mt5Managed: false },
     { ...trade, id: 'unlinked', mt5SignalId: undefined },
   ]), [missingEntry, missingExit]);
+});
+
+test('identical journal polls reuse state while all changed trade facts are published', () => {
+  const current = [{ ...trade, metadata: { broker: { profit: 125 } } }];
+  const original = structuredClone(current);
+  assert.equal(reuseUnchangedJournalTrades(current, structuredClone(current)), current);
+  const empty: typeof current = [];
+  assert.equal(reuseUnchangedJournalTrades(empty, []), empty);
+  const updates = [
+    [{ ...current[0], realizedProfit: 126 }],
+    [{ ...current[0], lifecycleStatus: 'open' as const }],
+    [{ ...current[0], stopLoss: 98 }],
+    [{ ...current[0], metadata: { broker: { profit: 126 } } }],
+    [{ ...current[0], newBrokerField: true }],
+    [],
+    [...current, { ...current[0], id: 'second' }],
+  ];
+  for (const incoming of updates) {
+    assert.equal(reuseUnchangedJournalTrades(current, incoming), incoming);
+  }
+  const two = [...current, { ...current[0], id: 'second' }];
+  const reordered = [...two].reverse();
+  assert.equal(reuseUnchangedJournalTrades(two, reordered), reordered);
+  assert.deepEqual(current, original, 'poll comparison never mutates trade records');
 });

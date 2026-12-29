@@ -1,4 +1,4 @@
-import { detectAutoTrendlines, type AutoTrendline } from './autoTrendlines';
+import { AutoTrendlineHistoryCache, detectAutoTrendlines, type AutoTrendline } from './autoTrendlines';
 import { analyzeMarketStructure, createEngulfingPatternDetector, hasEngulfingGeometryAt, isZoneEligibleForEngulfingEntry,
   isGoldZoneEntryBlocked, type StructureCandle, type StructureZone } from './marketStructure';
 import { calculateTradeLevels, getDirectTradeRule, isDeepDiscountTradeSignal,
@@ -257,14 +257,15 @@ export function trendlineSupportsBuy(line: Pick<AutoTrendline, 'direction' | 'ki
 
 export function collectStudySupport(candles: Partial<Record<StudyTimeframe, StructureCandle[]>>,
   zoneTimeframe: TradeTimeframe, isBuy: boolean, at: number, pipSize: number,
-  cache = new Map<string, AutoTrendline[]>()): StudySupport[] {
+  cache: Map<string, AutoTrendline[]> | AutoTrendlineHistoryCache = new Map()): StudySupport[] {
   const support: StudySupport[] = [];
   for (const tf of STUDY_TIMEFRAMES.filter(tf => tf !== 'MO'
     && STUDY_SECONDS[tf] >= STUDY_SECONDS[zoneTimeframe])) {
     const history = studyClosedCandles(candles[tf] ?? [], tf, at);
     const key = `${tf}:${history.at(-1)?.time}`;
-    let lines = cache.get(key);
-    if (!lines) { lines = detectAutoTrendlines(history, pipSize); cache.set(key, lines); }
+    let lines = cache instanceof AutoTrendlineHistoryCache ? cache.analyze(tf, history, pipSize) : cache.get(key);
+    if (!lines && cache instanceof Map) { lines = detectAutoTrendlines(history, pipSize); cache.set(key, lines); }
+    lines ??= [];
     for (const line of lines.filter(l => trendlineSupportsBuy(l) === isBuy)) {
       support.push({ timeframe: tf, kind: line.kind, color: isBuy ? 'green' : 'red',
         firstTime: history[line.firstIndex].time, secondTime: history[line.secondIndex].time,

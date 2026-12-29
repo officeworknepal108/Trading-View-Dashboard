@@ -10,6 +10,8 @@ export type TradeStatus = 'pending' | 'active' | 'risk-free' | 'tp-hit' | 'sl-hi
 export type TradeResult = 'sl' | 'rf' | 'tp' | 'closed';
 
 export interface TradeExitMetadata {
+  /** OHLC simulation evidence only; never a broker volume or close instruction. */
+  chartFibPartial?: { at: number; observedAt: number; price: number; fraction: .8; zoneId: string };
   /** Confirmed staged-exit checkpoint; display evidence, not an execution instruction. */
   zoneExitStage?: 'RF' | 'TP1';
   zoneExitStageAt?: number;
@@ -43,9 +45,26 @@ export function tradeExitLabel(trade: TradeExitMetadata & { result?: string; sta
   return outcome ? `${label} · ${outcome.toUpperCase()}` : label;
 }
 
+/** Concise visible outcome text for chart entry arrows. */
+export function tradeExitMarkerText(trade: TradeExitMetadata & { result?: string; status?: string }): string | undefined {
+  if (trade.exitReason === 'FIB_TOUCH' || trade.exitReason === 'FIB_ENGULFING') return 'FIB EXIT';
+  if (trade.exitReason === 'TP' || trade.result === 'tp' || ['TP', 'tp-hit'].includes(trade.status ?? '')) return 'TP';
+  if (trade.result === 'rf' || trade.status === 'RF') return 'BE';
+  if (trade.exitReason === 'SL' || trade.result === 'sl' || ['SL', 'sl-hit'].includes(trade.status ?? '')) return 'SL';
+  if (trade.exitReason === 'MANUAL') return 'MANUAL EXIT';
+  if (trade.result === 'closed' || trade.status === 'CLOSED' || trade.status === 'closed') return 'CLOSED';
+  return undefined;
+}
+
 export function sanitizeTradeExitMetadata(value: unknown): TradeExitMetadata {
   if (!value || typeof value !== 'object') return {};
   const v = value as Record<string, unknown>, result: TradeExitMetadata = {};
+  const partial = v.chartFibPartial as TradeExitMetadata['chartFibPartial'];
+  if (partial && partial.fraction === .8 && typeof partial.zoneId === 'string'
+    && [partial.at, partial.observedAt, partial.price].every(n => typeof n === 'number' && Number.isFinite(n) && n > 0)
+    && partial.observedAt >= partial.at)
+    result.chartFibPartial = { at: partial.at, observedAt: partial.observedAt, price: partial.price,
+      fraction: .8, zoneId: partial.zoneId.slice(0, 200) };
   if (v.zoneExitStage === 'RF' || v.zoneExitStage === 'TP1') result.zoneExitStage = v.zoneExitStage;
   if (typeof v.zoneExitStageAt === 'number' && Number.isFinite(v.zoneExitStageAt) && v.zoneExitStageAt > 0)
     result.zoneExitStageAt = v.zoneExitStageAt;

@@ -14,6 +14,7 @@ import {
 import { createEngulfingPatternDetector, isZoneEligibleForEngulfingEntry, goldZoneMoveLimitPips, findZoneEngulfingPattern,
   type MarketStructureResult, type StructureCandle, type StructureLine, type StructureZone } from './marketStructure';
 import { buildGoldIntradayMtfHistoryRows } from './mtf';
+import { structureSnapshotsMatch } from './structureAnalysis';
 import { intradayPullbackSignalError, sameIntradayPullbackSetup } from './intradayPullback';
 
 export interface GoldOpposingZone extends StructureZone {
@@ -27,6 +28,48 @@ export interface GoldOpposingZone extends StructureZone {
 export interface GoldOpposingConfirmationOptions {
   m15Structure?: MarketStructureResult;
   requireLtfFib?: boolean;
+  confirmationCache?: GoldOpposingConfirmationCache;
+}
+
+interface OpposingConfirmation {
+  confirmedAt: number;
+  timeframe: TradeTimeframe;
+  type: string;
+}
+
+/** Scan-local reference rules are causal. Reuse an already scanned prefix only
+ * after comparing every candle fact; corrected, rewound or unordered feeds rescan.
+ */
+export class GoldOpposingConfirmationCache {
+  private entries = new Map<string, { candles: StructureCandle[]; confirmation?: OpposingConfirmation }>();
+  private snapshots = new WeakMap<StructureCandle[], StructureCandle[]>();
+
+  snapshot(candles: StructureCandle[]) {
+    const previous = this.snapshots.get(candles);
+    if (previous && structureSnapshotsMatch(previous, candles)) return previous;
+    const snapshot = candles.map(candle => ({ ...candle }));
+    this.snapshots.set(candles, snapshot);
+    return snapshot;
+  }
+
+  key(zone: StructureZone, timeframe: TradeTimeframe) {
+    return JSON.stringify([timeframe, zone.isBuy, zone.bottom, zone.top, zone.startTime,
+      zone.activeFromTime, zone.confirmationTime]);
+  }
+
+  resume(key: string, candles: StructureCandle[], ordered: boolean) {
+    const previous = this.entries.get(key);
+    return previous && ordered && candles.length >= previous.candles.length
+      && structureSnapshotsMatch(previous.candles, candles.slice(0, previous.candles.length))
+      ? { fromIndex: previous.candles.length, confirmation: previous.confirmation }
+      : { fromIndex: 0, confirmation: undefined as OpposingConfirmation | undefined };
+  }
+
+  save(key: string, snapshot: StructureCandle[], confirmation: OpposingConfirmation | undefined) {
+    this.entries.delete(key);
+    this.entries.set(key, { candles: snapshot, confirmation });
+    while (this.entries.size > 512) this.entries.delete(this.entries.keys().next().value!);
+  }
 }
 
 const OPPOSING_CONFIRMATION_SECONDS: Record<TradeTimeframe, number> = {
@@ -73,38 +116,48 @@ export function prepareGoldOpposingZones(
     : zoneTimeframe === 'H1' ? ['H1', 'M15', 'M30'] : [zoneTimeframe];
   const eligible = zones.filter(isZoneEligibleForEngulfingEntry);
   if (!eligible.length) return [];
+  const sources = routes.map(timeframe => {
+    const source = candles[timeframe] ?? [];
+    return { timeframe, source, snapshot: options.confirmationCache ? options.confirmationCache.snapshot(source) : source,
+      patternCache: new Map<string, ReturnType<ReturnType<typeof createEngulfingPatternDetector>>>(), ordered: source.every((candle, index) =>
+      index === 0 || candle.time >= source[index - 1].time) };
+  });
   return eligible.map(zone => {
     const validFrom = Math.max(zone.startTime, zone.activeFromTime ?? zone.startTime,
       zone.confirmationTime ?? zone.startTime);
     // Reference resets depend on the touched zone, so a shared list of
     // patterns cannot decide confirmations for every opposing zone.
-    const patterns = routes.flatMap(timeframe => {
-      const source = candles[timeframe] ?? [];
-      const patternAt = createEngulfingPatternDetector(source, { zone });
-      return source.flatMap((candle, index) => {
-        if (candle.complete === false || candle.time < validFrom) return [];
+    let confirmation: OpposingConfirmation | undefined;
+    for (const { timeframe, source, snapshot, ordered, patternCache } of sources) {
+      const cacheKey = options.confirmationCache?.key(zone, timeframe);
+      const resume = cacheKey ? options.confirmationCache!.resume(cacheKey, source, ordered)
+        : { fromIndex: 0, confirmation: undefined as OpposingConfirmation | undefined };
+      let routeConfirmation = resume.confirmation;
+      let patternAt: ReturnType<typeof createEngulfingPatternDetector> | undefined;
+      for (let index = resume.fromIndex; index < source.length; index += 1) {
+        const candle = source[index];
+        // Only the earliest qualified reversal is used. Later ordered bars
+        // cannot replace it; unordered input retains the full original search.
+        const candidateTime = candle.time + OPPOSING_CONFIRMATION_SECONDS[timeframe];
+        if (ordered && routeConfirmation !== undefined && candidateTime >= routeConfirmation.confirmedAt) break;
+        if (candle.complete === false || candle.time < validFrom) continue;
+        if (zone.isBuy ? !(candle.close > candle.open) : !(candle.close < candle.open)) continue;
+        patternAt ??= createEngulfingPatternDetector(source, { zone }, 10, patternCache);
         const pattern = patternAt(index);
-        return pattern ? [{ pattern, source, timeframe,
-          confirmedAt: candle.time + OPPOSING_CONFIRMATION_SECONDS[timeframe] }] : [];
-      });
-    });
-    let confirmedAt: number | undefined;
-    let confirmation: typeof patterns[number] | undefined;
-    for (const candidate of patterns) {
-      const { pattern, source } = candidate;
-      if (pattern.direction !== (zone.isBuy ? 'bullish' : 'bearish')
-        || source[pattern.endIndex].time < validFrom) continue;
-      const touchesZone = source.slice(pattern.startIndex, pattern.endIndex + 1).some(candle => (
-        candle.time > zone.startTime && candle.time >= validFrom
-        && candle.high >= zone.bottom && candle.low <= zone.top
-      ));
-      if (touchesZone && (confirmedAt === undefined || candidate.confirmedAt < confirmedAt)) {
-        confirmedAt = candidate.confirmedAt;
-        confirmation = candidate;
+        if (!pattern || pattern.direction !== (zone.isBuy ? 'bullish' : 'bearish')) continue;
+        const touchesZone = source.slice(pattern.startIndex, pattern.endIndex + 1).some(bar => (
+          bar.time > zone.startTime && bar.time >= validFrom
+          && bar.high >= zone.bottom && bar.low <= zone.top
+        ));
+        if (touchesZone && (!routeConfirmation || candidateTime < routeConfirmation.confirmedAt)) {
+          routeConfirmation = { confirmedAt: candidateTime, timeframe, type: pattern.type };
+        }
       }
+      if (cacheKey) options.confirmationCache!.save(cacheKey, snapshot, routeConfirmation);
+      if (routeConfirmation && (!confirmation || routeConfirmation.confirmedAt < confirmation.confirmedAt)) confirmation = routeConfirmation;
     }
-    return { ...zone, opposingZoneTimeframe: zoneTimeframe, opposingEngulfingConfirmedAt: confirmedAt,
-      opposingEngulfingTimeframe: confirmation?.timeframe, opposingEngulfingType: confirmation?.pattern.type };
+    return { ...zone, opposingZoneTimeframe: zoneTimeframe, opposingEngulfingConfirmedAt: confirmation?.confirmedAt,
+      opposingEngulfingTimeframe: confirmation?.timeframe, opposingEngulfingType: confirmation?.type };
   });
 }
 
@@ -567,17 +620,20 @@ export type OpposingFibProfitSnapshot = { available: false; error: string } | {
 export function opposingFibProfitZones(zones: readonly StructureZone[], timeframe: TradeTimeframe, asOf: number,
   candles: Partial<Record<TradeTimeframe, StructureCandle[]>> = {},
   options: GoldOpposingConfirmationOptions = {}): OpposingFibProfitZone[] {
-  const confirmations = new Map(prepareGoldOpposingZones(zones, timeframe, candles, options)
-    .map(zone => [zone.id, zone]));
-  return zones.filter(zone => zone.active && zone.status === 'valid' && zone.startTime <= asOf
+  const qualified = zones.filter(zone => zone.active && zone.status === 'valid' && zone.startTime <= asOf
     && (zone.activeFromTime === undefined || zone.activeFromTime <= asOf)
     && (zone.invalidatedAt === undefined || zone.invalidatedAt > asOf)
     && ((zone.fibStatus === 'a-plus' && !!zone.fibBand && zone.fibDeepInvalidatedAt === undefined)
       || (zone.swingFibStatus === 'a-plus' && !!zone.swingFibBand)
       || (zone.h1SwingFibStatus === 'aligned' && !!zone.h1SwingFibBand)
       || (zone.dayFibStatus === 'a-plus' && !!zone.dayFibBand))
-    && Number.isFinite(zone.bottom) && Number.isFinite(zone.top) && zone.bottom > 0 && zone.top > zone.bottom)
-    .map(zone => {
+    && Number.isFinite(zone.bottom) && Number.isFinite(zone.top) && zone.bottom > 0 && zone.top > zone.bottom);
+  // Ordinary confirmations are independent per zone. Do not scan dead or
+  // non-Fib zones whose confirmations can never appear in the snapshot.
+  // H4 retains the complete higher-zone context used by the MTF CHoCH route.
+  const confirmations = new Map(prepareGoldOpposingZones(timeframe === 'H4' ? zones : qualified, timeframe, candles, options)
+    .map(zone => [zone.id, zone]));
+  return qualified.map(zone => {
       const confirmation = confirmations.get(zone.id);
       const confirmedAt = confirmation?.opposingEngulfingConfirmedAt;
       const fibQualifications: NonNullable<OpposingFibProfitZone['fibQualifications']> = [];
@@ -1177,6 +1233,10 @@ export interface Mt5AutomationStatus {
     currency?: string;
     brokerSymbol?: string;
     terminalConnected?: boolean;
+    terminalTradeAllowed?: boolean;
+    terminalTradeApiDisabled?: boolean;
+    accountTradeAllowed?: boolean;
+    accountTradeExpert?: boolean;
     symbolResolved?: boolean;
     symbolCandidates?: string[];
     dailyRisk?: Mt5DailyRisk;

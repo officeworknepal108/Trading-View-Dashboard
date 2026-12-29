@@ -6,6 +6,44 @@ import type { JournalTradeRecord } from '../components/TradeJournal';
 import type { StructureCandle } from './marketStructure';
 import { ABHI_SCALP_EXPIRY_SECONDS } from './pullbackExpiry';
 import { abhiScalpM15FibDecision } from './abhiScalpM15Fib';
+import { createOpposingFibSnapshot } from './opposingFibSnapshot';
+import { scalpFibBarPaths, type ScalpFibPath } from './scalpFibExit';
+import { sanitizeTradeExitMetadata } from './tradeLevels';
+import { structureSnapshotsMatch } from './structureAnalysis';
+import { VOLUME_STUDY_MAX_LOOKBACK } from './volumeEngulfingStudy';
+
+/** Cache qualification facts only. Exits are always evaluated separately at the current Replay time. */
+export class ScalpQualificationCache {
+  private previous?: { candles: StudyCandles; now: number; records: VolumeStudyRecord[] };
+
+  analyze(candles: StudyCandles, now: number, progress?: (done: number, total: number) => void): VolumeStudyRecord[] {
+    const seconds = { M15: 900, H1: 3600, H4: 14400 };
+    const frames = ['M15', 'H1', 'H4'] as const;
+    const closed: StudyCandles = Object.fromEntries(frames.map(tf => [tf,
+      (candles[tf] ?? []).filter(c => c.time + seconds[tf] <= now)]));
+    const previous = this.previous;
+    const added = closed.M15!.length - (previous?.candles.M15?.length ?? 0);
+    const compatible = previous && now >= previous.now && added >= 0 && added <= 16 && frames.every(tf => {
+      const before = previous.candles[tf] ?? [], after = closed[tf]!;
+      return after.length >= before.length && structureSnapshotsMatch(before, after.slice(0, before.length))
+        && !after.slice(before.length).some(c => c.time + seconds[tf] <= previous.now);
+    });
+    const lookback = Math.min(VOLUME_STUDY_MAX_LOOKBACK, candles.M15?.length ?? 0);
+    const result = runVolumeStudy({ symbol: 'XAUUSD', timeframe: 'M15', biasTimeframe: 'H4',
+      h4EmaFilter: true, h1TrendlineFilter: true, cutoff: now, lookback: compatible ? Math.min(32, lookback) : lookback,
+      candles }, progress);
+    const startTime = closed.M15![Math.max(1, closed.M15!.length - lookback)]?.time ?? Infinity;
+    const rescannedFrom = closed.M15![Math.max(1, closed.M15!.length - Math.min(32, lookback))]?.time ?? Infinity;
+    const records = new Map((compatible ? previous.records : []).filter(r => r.signal.time >= startTime
+      && r.signal.time < rescannedFrom).map(r => [r.id, r]));
+    for (const record of result.records) records.set(record.id, { ...record, outcome: 'active', filledAt: undefined,
+      resolvedAt: undefined, returnR: undefined });
+    const qualified = [...records.values()].sort((a, b) => a.signal.time - b.signal.time);
+    this.previous = { now, records: qualified,
+      candles: Object.fromEntries(frames.map(tf => [tf, closed[tf]!.map(c => ({ ...c }))])) };
+    return qualified;
+  }
+}
 
 /** Chart results are simulations, never broker fills. Pending/ambiguous rows are not results. */
 export function scalpOneToOneChartRecord(r: VolumeStudyRecord): JournalTradeRecord | undefined {
@@ -124,12 +162,12 @@ export interface ScalpOneToOneChartFill {
   setupId?: string;
   leg: 10 | 25;
   trade: TradeLevels;
-  outcome: 'active' | 'tp' | 'sl' | 'uncertain';
+  outcome: 'active' | 'tp' | 'sl' | 'closed' | 'uncertain';
 }
 
 /** Fill facts survive uncertain exits; only established results enter performance. */
 export function scalpOneToOneChartHistory(r: VolumeStudyRecord, candles: StudyCandles,
-  asOf: number): { records: JournalTradeRecord[]; fills: ScalpOneToOneChartFill[] } {
+  asOf: number, fibSnapshot = createOpposingFibSnapshot(candles)): { records: JournalTradeRecord[]; fills: ScalpOneToOneChartFill[] } {
   const records: JournalTradeRecord[] = [], fills: ScalpOneToOneChartFill[] = [];
   const signals = scalpOneToOnePullbackSignals(r, candles, r.confirmedAt, 15);
   const next = candles.M15?.find(c => c.time === r.confirmedAt);
@@ -139,8 +177,7 @@ export function scalpOneToOneChartHistory(r: VolumeStudyRecord, candles: StudyCa
   if (!base) return { records, fills };
   // Replay each leg independently: the second TP must not close the first leg.
   for (const signal of signals) {
-  type Scenario = { mask: number; exit: number; filledAt?: number; resolvedAt?: number };
-  let states: Scenario[] = [{ mask: 0, exit: 0 }];
+  let states: ScalpFibPath[] = [{ mask: 0, exit: 0 }];
   let expected = next.time;
   for (const bar of (candles.M15 ?? []).filter(c => c.time >= next.time && c.complete !== false && c.time + 900 <= asOf)) {
     if (bar.time !== expected) {
@@ -149,35 +186,34 @@ export function scalpOneToOneChartHistory(r: VolumeStudyRecord, candles: StudyCa
       break;
     }
     expected += 900;
-    const paths = states.flatMap(previous => previous.exit ? [previous]
-      : scalpPullbackBarStates(bar, [signal], previous.mask, bar.time < signal.expiresAt).map(state => {
-        const filledAt = previous.filledAt ?? (state.mask ? bar.time : undefined);
-        return { ...state, filledAt, resolvedAt: state.exit ? bar.time : undefined };
-      }));
-    states = [...new Map(paths.map(state => [`${state.mask}:${state.exit}:${state.filledAt}:${state.resolvedAt}`, state])).values()];
+    const openingZones = fibSnapshot(bar.time), closingZones = fibSnapshot(bar.time + 900);
+    const paths = states.flatMap(previous => scalpFibBarPaths(bar, signal, previous, openingZones, closingZones));
+    states = [...new Map(paths.map(state => [JSON.stringify(state), state])).values()];
     if (states.every(state => state.exit || !state.mask && bar.time + 900 >= signal.expiresAt)) break;
   }
     if (!states.every(state => state.mask !== 0)) continue;
     const possibilities = states.map(state => !state.mask ? 'unfilled'
       : String(state.exit));
-    const established = new Set(possibilities).size === 1 && possibilities[0] !== '2';
+    const established = new Set(possibilities).size === 1 && possibilities[0] !== '2'
+      && new Set(states.map(s => JSON.stringify([s.chartFibPartial, s.exitZone?.id, s.realizedReturnR, s.closePrice]))).size === 1;
     const exit = established ? Number(possibilities[0]) : undefined;
     const filledAt = Math.max(...states.map(state => state.filledAt!));
     const resolvedAt = states.every(state => state.exit !== 0 && state.resolvedAt !== undefined)
       ? Math.max(...states.map(state => state.resolvedAt!)) : undefined;
-    const outcome = exit === 1 ? 'tp' : exit === -1 ? 'sl' : established ? 'active' : 'uncertain';
+    const outcome = exit === 1 ? 'tp' : exit === -1 ? 'sl' : exit === 3 ? 'closed' : established ? 'active' : 'uncertain';
+    const metadata = established ? sanitizeTradeExitMetadata(states[0]) : {};
     fills.push({ id: `SCALP_1_1:FILL:${r.signal.time}:P${signal.scalpEntry!.leg}`,
       setupId: signal.setupId, signal, leg: signal.scalpEntry!.leg, outcome,
-      trade: { entry: signal.entry, stopLoss: signal.stopLoss, takeProfit: signal.takeProfit,
+      trade: { ...metadata, entry: signal.entry, stopLoss: signal.stopLoss, takeProfit: signal.takeProfit,
         riskFree: signal.takeProfit, riskFreeEnabled: false, riskPips: signal.riskPips, rewardRisk: signal.rewardRisk,
-        status: outcome === 'tp' ? 'tp-hit' : outcome === 'sl' ? 'sl-hit' : 'active',
-        result: outcome === 'tp' || outcome === 'sl' ? outcome : undefined,
+        status: outcome === 'tp' ? 'tp-hit' : outcome === 'sl' ? 'sl-hit' : outcome === 'closed' ? 'closed' : 'active',
+        result: outcome === 'tp' || outcome === 'sl' || outcome === 'closed' ? outcome : undefined,
         calculatedAt: filledAt, filledAt, resolvedAt, pendingAtCreation: true,
         signal: { ...r.signal, timeframe: 'M15' } } });
     if (!established) continue;
-    records.push({ ...base, id: `SCALP_1_1:CHART:${r.signal.time}:P${signal.scalpEntry!.leg}`,
+    records.push({ ...base, ...metadata, id: `SCALP_1_1:CHART:${r.signal.time}:P${signal.scalpEntry!.leg}`,
       setupId: signal.setupId, scalpEntry: signal.scalpEntry,
-      result: exit === 1 ? 'tp' as const : exit === -1 ? 'sl' as const : 'open' as const,
+      result: exit === 1 ? 'tp' as const : exit === -1 ? 'sl' as const : exit === 3 ? 'closed' as const : 'open' as const,
       completedAt: resolvedAt ?? filledAt, openedAt: filledAt,
       zoneName: 'Abhi Scalp Logic', entry: signal.entry, takeProfit: signal.takeProfit,
       rewardRisk: signal.rewardRisk, riskPips: signal.riskPips,

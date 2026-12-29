@@ -2,6 +2,24 @@ import { TickMarkType, type Time } from 'lightweight-charts';
 
 export type ChartTimeZone = 'Asia/Kathmandu' | 'Asia/Kolkata' | 'UTC';
 
+/** Index one immutable candle snapshot for repeated table-age queries. Sorting
+ * timestamps preserves counts for unordered feeds, duplicates and market gaps.
+ */
+export function createCandleTimeCounter(candles: readonly { time: number }[]) {
+  const times = candles.map(candle => candle.time).filter(time => !Number.isNaN(time)).sort((a, b) => a - b);
+  const upperBound = (time: number) => {
+    let low = 0, high = times.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (times[middle] <= time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  return (after: number, through = Infinity) => Number.isNaN(after) || Number.isNaN(through)
+    ? 0 : Math.max(0, upperBound(through) - upperBound(after));
+}
+
 // Reuse the ICU formatters while the chart pans and the crosshair moves.
 // Cache formatters, not labels: every timestamp still gets formatted normally.
 const timeFormatters = new Map<ChartTimeZone, Intl.DateTimeFormat>();

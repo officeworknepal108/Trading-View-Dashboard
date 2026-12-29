@@ -3,6 +3,9 @@ import type { StructureCandle } from './marketStructure';
 const NEPAL_UTC_OFFSET_SECONDS = 5 * 3600 + 45 * 60;
 const DAY_SECONDS = 24 * 3600;
 const SESSION_START_SECONDS = 9 * 3600 + 15 * 60;
+const nepalDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit',
+});
 
 export interface DayFibMove {
   sessionDate: string;
@@ -28,12 +31,7 @@ export function selectDayFibForTime(moves: readonly DayFibMove[], asOf: number):
 }
 
 function nepalDateLabel(dayStart: number): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kathmandu',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(dayStart * 1000));
+  return nepalDateFormatter.format(new Date(dayStart * 1000));
 }
 
 /**

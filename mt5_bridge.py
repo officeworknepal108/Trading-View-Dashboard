@@ -222,6 +222,10 @@ def heartbeat(config: dict[str, Any], message: str = "Bridge ready", trades_sync
         "account": CONNECTED_ACCOUNT if connected else "",
         "server": CONNECTED_SERVER if connected else "",
         "terminalConnected": connected,
+        "terminalTradeAllowed": getattr(terminal, "trade_allowed", None),
+        "terminalTradeApiDisabled": getattr(terminal, "tradeapi_disabled", None),
+        "accountTradeAllowed": getattr(account, "trade_allowed", None),
+        "accountTradeExpert": getattr(account, "trade_expert", None),
         "tradeHistorySynchronized": connected and bool(symbol) and trades_synchronized,
         "symbolResolved": connected and bool(symbol),
         "symbolCandidates": SYMBOL_CANDIDATES,
@@ -416,8 +420,8 @@ def controlled_trade_style(signal: dict[str, Any]) -> str | None:
 
 def is_abhi_15_one(signal: dict[str, Any]) -> bool:
     return (signal.get('symbol') == 'XAUUSD' and signal.get('tradeStyle') == 'SCALPING'
-            and signal.get('source') == 'ENGULFING' and signal.get('zoneTimeframe') == 'M15'
-            and signal.get('signalTimeframe') == 'M1')
+            and signal.get('source') == 'ENGULFING'
+            and (signal.get('zoneTimeframe'), signal.get('signalTimeframe')) in (('M15', 'M1'), ('H1', 'M5')))
 
 
 def check_strategy_selection(signal: dict[str, Any], config: dict[str, Any]) -> None:
@@ -1004,6 +1008,7 @@ def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> N
     if mode in ('HALF_3R_ZONE', 'STAGED_1R_3R_ZONE'):
         target = signal.get('zoneTarget') or {}
         sign = 1 if buy else -1
+        target_kind = target.get('kind')
         if (risk > 5 + 1e-8 or (signal['orderType'] == 'LIMIT' and abs(risk - 5) > 1e-6)
                 or target.get('timeframe') != pair[0] or not target.get('id')
                 or abs(float(target.get('knownAt', -1)) - float(signal['calculatedAt'])) > 1e-6
@@ -1013,7 +1018,6 @@ def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> N
                 or abs(float(signal['takeProfit']) - target['price']) > 1e-6
                 or sign * (target['price'] - float(signal['entry'])) + 1e-6 < 3 * risk):
             raise RuntimeError('Gold zone requires maximum 50-pip risk and the nearest same-timeframe opposing target at least 3R away.')
-        target_kind = target.get('kind')
         if target_kind not in (None, 'zone', 'price-low', 'price-high'):
             raise RuntimeError('Unknown Abhi 15/1 TP2 target type.')
         if target_kind is not None and sign * (target['price'] - float(signal['entry'])) - 3 * risk <= 1e-8:
@@ -2239,8 +2243,10 @@ def process_bridge_cycle(
             and server_signal.get("status") in {"PLACED", "ACTIVE", "RISK_FREE"}
         ):
             state.setdefault(server_signal["id"], dict(server_signal))
+    # Exit management validates its own account, snapshot age and executable tick.
+    # An unrelated candle-publication failure must not disable an existing exit.
+    manage_opposing_fib_profit(status_payload, state)
     if market_data_issue is None:
-        manage_opposing_fib_profit(status_payload, state)
         active_state = {key: value for key, value in state.items()
                         if (value.get("account"), value.get("server")) == ACTIVE_ACCOUNT}
         managed_ids = set(active_state)

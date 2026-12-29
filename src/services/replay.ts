@@ -27,3 +27,26 @@ export function findReplayIndexAtOrBefore<T extends TimedValue>(
   }
   return match;
 }
+/** Prepare one replay step at a time. Selection changes cancel pending commits,
+ * and playback cannot build a queue of stale worker jobs or skip candle steps.
+ */
+export class ReplayStepScheduler {
+  private generation = 0;
+  busy = false;
+
+  cancel() { this.generation += 1; this.busy = false; }
+
+  async step(prepare: () => Promise<void>, commit: () => void): Promise<boolean> {
+    if (this.busy) return false;
+    const generation = this.generation;
+    this.busy = true;
+    try {
+      await prepare();
+      if (generation !== this.generation) return false;
+      commit();
+      return true;
+    } finally {
+      if (generation === this.generation) this.busy = false;
+    }
+  }
+}

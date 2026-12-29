@@ -20,9 +20,10 @@ const completed: JournalTradeRecord[] = [abhi,
   { ...abhi, id: 'one-r-be', result: 'rf', zoneExitStage: 'RF', realizedReturnR: .5, realizedProfit: 50 },
   { ...abhi, id: 'sl', result: 'sl', zoneExitStage: undefined, realizedReturnR: -1, realizedProfit: -100 }];
 const scalp: JournalTradeRecord = { ...abhi, id: 'general-scalp', zoneTimeframe: 'H1', signalTimeframe: 'M5',
+  result: undefined, completedAt: undefined, realizedReturnR: undefined, realizedProfit: undefined,
   zoneExitMode: undefined, zoneExitStage: undefined };
 
-test('saved Gold M15/M1 engulfings belong only to Abhi 15/1; execution styles and results remain unchanged', () => {
+test('saved Gold M15/M1 and H1/M5 engulfings belong to Abhi 15/1; execution styles and results remain unchanged', () => {
   const original = structuredClone(abhi);
   assert.equal(tradeHistoryStrategy(abhi), 'ABHI_15_1');
   assert.equal(tradeHistoryStrategy({ ...abhi, symbol: undefined }), 'ABHI_15_1', 'legacy Gold histories default to Gold');
@@ -30,7 +31,9 @@ test('saved Gold M15/M1 engulfings belong only to Abhi 15/1; execution styles an
     'ABHI_15_1', 'the saved Gold ID identifies legacy records without rewriting them');
   assert.equal(matchesTradeStrategies(abhi, ['SCALPING']), false);
   assert.equal(matchesTradeStrategies(abhi, ['ABHI_15_1']), true);
-  assert.equal(tradeHistoryStrategy(scalp), 'SCALPING');
+  assert.equal(tradeHistoryStrategy(scalp), 'ABHI_15_1');
+  assert.equal(matchesTradeStrategies(scalp, ['ABHI_15_1']), true);
+  assert.equal(matchesTradeStrategies(scalp, ['SCALPING']), false);
   assert.equal(tradeHistoryStrategy({ ...scalp, source: 'MTF', tradeStyle: 'INTRADAY' }), 'SCALPING');
   assert.equal(tradeHistoryStrategy({ ...abhi, symbol: 'EURUSD' }), 'SCALPING');
   assert.equal(tradeHistoryStrategy({ ...abhi, source: 'MTF' }), 'SCALPING');

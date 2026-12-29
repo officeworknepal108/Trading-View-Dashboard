@@ -12,20 +12,23 @@ import { seedDashboardSession } from './helpers/dashboardSession';
 
 const abhi = { symbol: 'XAUUSD', tradeStyle: 'SCALPING', source: 'ENGULFING',
   zoneTimeframe: 'M15', signalTimeframe: 'M1' } as const;
+const abhiH1M5 = { ...abhi, zoneTimeframe: 'H1', signalTimeframe: 'M5' } as const;
 
 test('Abhi 15/1 selection is independent of Scalping, while global timeframe restrictions still apply', () => {
   for (const scalpingEnabled of [false, true]) for (const abhi15OneEnabled of [false, true]) {
     const config = { scalpingEnabled, abhi15OneEnabled, intradayEnabled: false,
-      scalpingEngulfingTimeframes: [] as const, enabledTimeframes: ['M1', 'M15'] as const };
+      scalpingEngulfingTimeframes: [] as const, enabledTimeframes: ['M1', 'M15', 'M5', 'H1'] as const };
     assert.equal(isTradeStyleEnabled(config, abhi), abhi15OneEnabled);
     assert.equal(mt5SignalDisabledReason(config, abhi), abhi15OneEnabled ? undefined : 'Abhi 15/1 Strategy automatic trading is disabled.');
     assert.match(mt5SignalDisabledReason({ ...config, enabledTimeframes: ['M15'] }, abhi)!, /M1 entry automatic trading is disabled/);
-    assert.equal(isTradeStyleEnabled({ ...config, scalpingEngulfingTimeframes: ['M5'] },
-      { ...abhi, zoneTimeframe: 'H1', signalTimeframe: 'M5' }), scalpingEnabled);
+    assert.equal(isTradeStyleEnabled(config, abhiH1M5), abhi15OneEnabled);
+    assert.equal(mt5SignalDisabledReason({ ...config, enabledTimeframes: ['H1'] }, abhiH1M5)?.includes('M5 entry'), true);
     assert.equal(isTradeStyleEnabled(config, { ...abhi, tradeStyle: 'SCALP_1_1' }), false);
   }
   assert.equal(isAbhi15OneTrade({ ...abhi, symbol: 'EURUSD' }), false);
   assert.equal(isAbhi15OneTrade({ ...abhi, source: 'MTF' }), false);
+  assert.equal(isAbhi15OneTrade(abhiH1M5), true);
+  assert.equal(isAbhi15OneTrade({ ...abhiH1M5, source: 'MTF' }), false);
   assert.equal(isTradeStyleEnabled({ scalpingEnabled: true, intradayEnabled: false }, abhi), true);
   assert.equal(isTradeStyleEnabled({ scalpingEnabled: false, intradayEnabled: false }, abhi), false);
 });

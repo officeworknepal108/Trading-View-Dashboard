@@ -3,15 +3,15 @@ import { Mt5ConfigSaveQueue, type Mt5ConfigSaveSnapshot } from '../services/mt5C
 import { isGoldZoneTargetExitMode } from '../services/tradeLevels';
 import { buildGoldZoneTradeDisplays, goldZoneCompletedLevels, goldZoneStageFromVolumes, goldZoneTradeVisibility, isAbhi15OneDisplay, GOLD_ZONE_ARROW, type GoldZoneDisplayInput, type GoldZoneTradeDisplay, type GoldZoneDisplayTouch } from '../services/goldZoneTradeDisplay';
 import { telegramAlertEventKey } from '../services/telegramMessages';
-import { isAbhi15OneTrade, controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
-import { intradaySetupRiskAllocation } from '../services/mt5Automation';
-import { createGoldCountertrendGuard, goldCountertrendSignalVisible, GOLD_COUNTERTREND_WAIT, GOLD_COUNTERTREND_DATA_WAIT } from '../services/goldCountertrend';
+import { isAbhi15OneRoute, isAbhi15OneTrade, controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
+import { GoldOpposingConfirmationCache, intradaySetupRiskAllocation } from '../services/mt5Automation';
+import { createGoldCountertrendGuard, GoldCountertrendHistoryCache, goldCountertrendSignalVisible, GOLD_COUNTERTREND_WAIT, GOLD_COUNTERTREND_DATA_WAIT } from '../services/goldCountertrend';
 import { buildChartEntryHistory, buildChartPullbackSetups, buildZoneTablePullbackSetups, chartArrowRecordLinks, chartOnlyTradeRecords, isBrokerChartRecord } from '../services/chartEntryData';
 import { applyConfirmedFibExits, applyFibExitsToSetups, fibExitLegLabel, isCancelledFibSibling } from '../services/fibExitHistory';
 import { reconcileScalpingHistory } from '../services/scalpingHistory';
 import { BollingerStudy } from './BollingerStudy';
 import { CodeUpdateStatus } from './CodeUpdateStatus';
-import { detectAutoTrendlines, type AutoTrendline } from '../services/autoTrendlines';
+import { AutoTrendlineHistoryCache, autoTrendlineTaskMatches, detectAutoTrendlines, type AutoTrendline, type AutoTrendlineTask, type PreparedAutoTrendlines } from '../services/autoTrendlines';
 import { buildIntradayPullbackSignals, intradayPullbackChartRecords } from '../services/intradayPullback';
 import { tradeToMt5Signal } from '../services/mt5Automation';
 import { buildScalpChartDisplays, closedTradeTableExpired, scalpDisplayOutcome, scalpHistoryFillDisplays, scalpOutcomeExpired, scalpPositionSignal, type ScalpChartDisplay, type ScalpDisplayOutcome } from '../services/scalpChartDisplay';
@@ -21,11 +21,9 @@ import { pullbackTelegramAlerts } from '../services/pullbackTelegram';
 import { chartExecutionStatus, chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, filledPullbackLegs, groupPullbackTableSignals, scalpReplayTableSignals, type PullbackFillEvidence, type PullbackTableSignal } from '../services/pullbackEntryDisplay';
 import { LatestWorkerTask } from '../services/latestWorkerTask';
 export { detectAutoTrendlines } from '../services/autoTrendlines';
-import { TrendlineStudy } from './TrendlineStudy';
-import { VolumeEngulfingStudy } from './VolumeEngulfingStudy';
 import { Mt5CapitalPanel } from './Mt5CapitalPanel';
 import { bestTrendlineSetupRank, collectStudySupport, measureStudySupportDistance, preEntryTrendlineMarks, studyClosedCandles, studyTimeframes, trendlineSupportsBuy, type EntryArrowStudyEntry } from '../services/trendlineStudy';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { UserRole } from '../services/authTypes';
 import { userStorage } from '../services/userStorage';
@@ -63,10 +61,10 @@ import {
   StructureLine,
   StructureZone,
 } from '../services/marketStructure';
-import { findReplayIndexAtOrBefore } from '../services/replay';
+import { findReplayIndexAtOrBefore, ReplayStepScheduler } from '../services/replay';
 import { buildAlternatingSwingFibs, buildOneHourSwingFibs, SwingFibMove } from '../services/swingFib';
-import { ChartTimeZone, formatChartTick, formatChartTime } from '../services/chartTime';
-import { matchingChartCandles, structureSnapshotsMatch, type ChartCandleSnapshot,
+import { ChartTimeZone, createCandleTimeCounter, formatChartTick, formatChartTime } from '../services/chartTime';
+import { chartCandleUpdatePlan, matchingChartCandles, selectChangedStructureTasks, StructureAnalysisCache, structureSnapshotsMatch, type ChartCandleSnapshot,
   type PreparedStructureAnalysis, type StructureAnalysisTask } from '../services/structureAnalysis';
 import { buildDayFibs, selectDayFibForTime, nepalDayStartUtc, DayFibMove } from '../services/dayFib';
 import { applyPostChochH1SwingFibConfluence, applySwingFibConfluence } from '../services/swingFibConfluence';
@@ -102,6 +100,7 @@ import {
 import {
   assessEngulfingVolumeLogic,
   tradeExitLabel,
+  tradeExitMarkerText,
   tradeExitDisplayPrice,
   sanitizeTradeExitMetadata,
   type TradeExitMetadata,
@@ -146,6 +145,7 @@ import {
   type TradeRecordFilters,
 } from '../services/tradeRecordFilters';
 import { deduplicateTradeRecords } from '../services/tradeRecordDeduplication';
+import { reuseUnchangedJournalTrades } from '../services/journalPayload';
 import { isNepalTradingTime } from '../services/tradingTime';
 import {
   OANDA_MARKET_SYMBOLS,
@@ -220,6 +220,9 @@ import {
   type Mt5StoredSignal,
   type Mt5SignalInput,
 } from '../services/mt5Automation';
+
+const TrendlineStudy = lazy(() => import('./TrendlineStudy').then(module => ({ default: module.TrendlineStudy })));
+const VolumeEngulfingStudy = lazy(() => import('./VolumeEngulfingStudy').then(module => ({ default: module.VolumeEngulfingStudy })));
 
 type OandaGranularity = 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D' | 'W';
 type MarketGranularity = OandaGranularity | 'W' | 'MO';
@@ -1093,8 +1096,9 @@ export const PullbackSetupRows: React.FC<{
     const secondOnly = group.entries.some(entry => entry.pullbackFallback === 'SECOND_ONLY');
     const states = group.entries.map(entry => {
       const open = !entry.preview && positions.some(position => scalpPositionSignal(position, [entry], connection) !== undefined);
+      const executed = confirmedPullbackFill(entry, asOf, positions);
       const chart = chartPullbackState(entry, candles, asOf);
-      const evidence = entry.preview && entry.chartEvidence && entry.chartEvidence.observedAt <= asOf
+      const evidence = (entry.preview || !executed) && entry.chartEvidence && entry.chartEvidence.observedAt <= asOf
         ? entry.chartEvidence : undefined;
       if (evidence) {
         const missingHistory = chart.status === 'unavailable' || chart.status === 'ambiguous'
@@ -1117,9 +1121,10 @@ export const PullbackSetupRows: React.FC<{
       const chartExit = chart.outcome ?? chart.beforeEntryExit;
       const brokerOutcome = !entry.preview && ['TP', 'SL', 'CLOSED'].includes(entry.status)
         ? scalpDisplayOutcome(entry, candles, asOf, open) : undefined;
-      const outcome = brokerOutcome ?? (chartExit ? { ...chartExit, label: `${chartExit.level === 'both' ? 'SL/TP' : chartExit.level.toUpperCase()} ${chart.outcome ? 'HIT' : 'REACHED BEFORE ENTRY'}`,
+      const fibOutcome = evidence?.outcome === 'closed' && (evidence.outcomeObservedAt ?? Infinity) <= asOf
+        ? { level: 'closed' as const, at: evidence.resolvedAt!, label: tradeExitLabel({ ...evidence.exit, result: 'closed' }) ?? 'FIB EXIT', noFill: false } : undefined;
+      const outcome = brokerOutcome ?? fibOutcome ?? (chartExit ? { ...chartExit, label: `${chartExit.level === 'both' ? 'SL/TP' : chartExit.level.toUpperCase()} ${chart.outcome ? 'HIT' : 'REACHED BEFORE ENTRY'}`,
         noFill: chart.outcome === undefined } : ['TP', 'SL'].includes(entry.status) ? scalpDisplayOutcome(entry, candles, asOf, open) : undefined);
-      const executed = confirmedPullbackFill(entry, asOf, positions);
       const filled = !(entry.pullbackFallback === 'SECOND_ONLY' && (entry.intradayEntry ?? entry.scalpEntry)?.leg === 10)
         && (executed || chart.status === 'filled' || entry.simulatedFill === true && (entry.openedAt ?? Infinity) <= asOf);
       return { signal: entry, outcome, filled, chart, executed };
@@ -1142,12 +1147,15 @@ export const PullbackSetupRows: React.FC<{
     const status = (state: typeof states[number]) => secondOnly && (state.signal.intradayEntry ?? state.signal.scalpEntry)?.leg === 10
       ? 'Skipped — split lot below minimum' : state.signal.displayPlan?.error
       ? replay ? 'REPLAY: Entry outside limits' : 'CHART: Entry outside limits · MT5: Not executed'
-      : state.signal.status === 'CLOSED' && state.outcome ? state.outcome.label
+      : state.outcome?.level === 'closed' ? state.executed ? state.outcome.label
+        : `${replay ? 'REPLAY' : 'CHART'}: ${state.outcome.label}${!replay ? ' · MT5: Not executed' : ''}`
+      : !state.executed && state.signal.chartEvidence?.exit?.chartFibPartial && state.signal.chartEvidence.exit.chartFibPartial.observedAt <= asOf && !state.outcome
+        ? `${replay ? 'REPLAY' : 'CHART'}: 80% FIB EXIT · 20% REMAINING${!replay && !state.executed ? ' · MT5: Not executed' : ''}`
       : chartExecutionStatus(state.chart, state.executed, state.signal.status, replay);
     const labels = states.map(status);
     const summary = labels.every(label => label === labels[0]) ? labels[0]
       : states.map(state => `${entryName(state.signal)}: ${status(state)}`).join(' · ');
-    const fibClosedStates = states.filter(state => zoneFibExitSnapshot(state.signal, undefined, asOf));
+    const fibClosedStates = states.filter(state => !state.signal.preview && zoneFibExitSnapshot(state.signal, undefined, asOf));
     const liveSiblings = fibClosedStates.length ? states.filter(state => !fibClosedStates.includes(state)
       && !state.outcome && !['REJECTED', 'CANCELLED', 'EXPIRED'].includes(state.signal.status)
       && !(secondOnly && (state.signal.intradayEntry ?? state.signal.scalpEntry)?.leg === 10)) : [];
@@ -1306,6 +1314,7 @@ function confluenceTapBarsAgo(zone: DisplayStructureZone): number | undefined {
 /** Table age restarts on each visit and counts actual candles, including in replay. */
 export function latestZoneTapBarsAgo(
   zone: DisplayStructureZone, candles: readonly { time: number }[] = [],
+  countTimes?: ReturnType<typeof createCandleTimeCounter>,
 ): number | undefined {
   const members = displayZoneMembers(zone);
   if (candles.length) {
@@ -1314,7 +1323,8 @@ export function latestZoneTapBarsAgo(
       .filter((time): time is number => time !== undefined && Number.isFinite(time) && time <= asOf);
     if (!times.length) return undefined;
     const latestTouch = Math.max(...times);
-    return candles.filter(candle => candle.time > latestTouch && candle.time <= asOf).length;
+    return countTimes ? countTimes(latestTouch, asOf)
+      : candles.filter(candle => candle.time > latestTouch && candle.time <= asOf).length;
   }
   return confluenceTapBarsAgo(zone);
 }
@@ -2481,7 +2491,7 @@ export const MultiTimeframeEntryTable: React.FC<{
                       {position.signalTimeframe ? formatTradeTimeframe(position.signalTimeframe) : '?'}
                     </td>
                     <td className={`whitespace-nowrap px-2 py-1 font-black ${bullish ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {signal?.tradeStyle === 'SCALPING' ? position.zoneTimeframe === 'M15' && position.signalTimeframe === 'M1' ? `${ABHI_15_1_STRATEGY_NAME} · ` : 'SCALP · ' : ''}{bullish ? 'Bullish' : 'Bearish'} · MT5 OPEN
+                      {signal?.tradeStyle === 'SCALPING' ? signal.source === 'ENGULFING' && isAbhi15OneRoute(position.zoneTimeframe, position.signalTimeframe) ? `${ABHI_15_1_STRATEGY_NAME} · ` : 'SCALP · ' : ''}{bullish ? 'Bullish' : 'Bearish'} · MT5 OPEN
                     </td>
                     <td className={`whitespace-nowrap px-2 py-1 font-black ${bullish ? 'text-emerald-700' : 'text-rose-700'}`}>
                       {position.zoneTimeframe ? formatTradeTimeframe(position.zoneTimeframe) : '?'}{' '}
@@ -3204,6 +3214,7 @@ export const OandaProChart: React.FC<{
   const loadedDataSourceRef = useRef<LiveChartDataSource>('OANDA');
   const loadedMarketSymbolRef = useRef<OandaMarketSymbol>('XAUUSD');
   const candlesRef = useRef<OandaCandle[]>([]);
+  const renderedCandlesRef = useRef<{ series: unknown; candles: OandaCandle[] } | null>(null);
   const analysisWorkerRef = useRef<Worker | null>(null);
   const analysisRequestIdRef = useRef(0);
   const analysisRequestsRef = useRef(new Map<number, {
@@ -3211,6 +3222,11 @@ export const OandaProChart: React.FC<{
     reject: (error: Error) => void;
   }>());
   const preparedAnalysesRef = useRef(new Map<string, PreparedStructureAnalysis>());
+  const preparedTrendlinesRef = useRef(new Map<string, PreparedAutoTrendlines>());
+  const badgeTrendlinesRef = useRef(new AutoTrendlineHistoryCache());
+  const fallbackAnalysisCacheRef = useRef(new StructureAnalysisCache());
+  const countertrendAnalysisCacheRef = useRef(new GoldCountertrendHistoryCache());
+  const opposingConfirmationCacheRef = useRef(new GoldOpposingConfirmationCache());
   const supportAnalysisCacheRef = useRef<Partial<Record<MarketGranularity, {
     candles: OandaCandle[];
     structure: ReturnType<typeof analyzeMarketStructure>;
@@ -3278,17 +3294,7 @@ export const OandaProChart: React.FC<{
   const [showTrendlineStudy, setShowTrendlineStudy] = useState(false);
   const [showVolumeStudy, setShowVolumeStudy] = useState(false);
   const [showBollingerStudy, setShowBollingerStudy] = useState(false);
-  const [visitedStudies, setVisitedStudies] = useState({ trendline: false, volume: false });
-  const backtestingMenuRef = useRef<HTMLDetailsElement | null>(null);
-  const openBacktestingStudy = (study: 'trendline' | 'volume' | 'bollinger') => {
-    if (!canAdmin) return;
-    if (study !== 'bollinger') setVisitedStudies(current => ({ ...current, [study]: true }));
-    setShowTrendlineStudy(study === 'trendline');
-    setShowVolumeStudy(study === 'volume');
-    setShowBollingerStudy(study === 'bollinger');
-    if (backtestingMenuRef.current) backtestingMenuRef.current.open = false;
-    setShowIndicatorControls(false);
-  };
+  const [visitedStudies] = useState({ trendline: false, volume: false });
   const [bollingerChartRecords, setBollingerChartRecords] = useState<JournalTradeRecord[]>([]);
   const [showAccuracyOptions, setShowAccuracyOptions] = useState(false);
   const [showAllAccuracyTrades, setShowAllAccuracyTrades] = useState(false);
@@ -3306,6 +3312,10 @@ export const OandaProChart: React.FC<{
       record.signalTimeframe === granularity ? candles : vipCandles[record.signalTimeframe])
   )), [loadedJournalTrades, marketSymbol, granularity, candles, vipCandles]);
   const [mt5Status, setMt5Status] = useState<Mt5AutomationStatus | null>(null);
+  const mt5PermissionBlock = mt5Status?.bridge.terminalTradeAllowed === false ? 'AutoTrading is disabled in the MT5 terminal.'
+    : mt5Status?.bridge.terminalTradeApiDisabled === true ? 'MT5 Python trading is disabled in the terminal.'
+    : mt5Status?.bridge.accountTradeAllowed === false ? 'Trading is disabled for this MT5 account.'
+    : mt5Status?.bridge.accountTradeExpert === false ? 'The broker has disabled automated trading for this account.' : undefined;
   const [manualTimeframeSaving, setManualTimeframeSaving] = useState<number | null>(null);
   const [manualTimeframeError, setManualTimeframeError] = useState<string | null>(null);
   const dailyRisk = mt5Status?.bridge.dailyRisk;
@@ -3392,6 +3402,8 @@ export const OandaProChart: React.FC<{
   const [drawingDrag, setDrawingDrag] = useState<ChartDrawingDrag | null>(null);
   const [drawingRenderVersion, setDrawingRenderVersion] = useState(0);
   const [replayIndex, setReplayIndex] = useState<number | null>(null);
+  const [replayAnalyzing, setReplayAnalyzing] = useState(false);
+  const replayStepSchedulerRef = useRef(new ReplayStepScheduler());
   const [replayPlaying, setReplayPlaying] = useState(false);
   const [replaySelecting, setReplaySelecting] = useState(false);
   const [replaySelectionIndex, setReplaySelectionIndex] = useState<number | null>(null);
@@ -3511,7 +3523,9 @@ export const OandaProChart: React.FC<{
       try {
         const response = await terminalFetch('/api/journal/trades?view=chart', { cache: 'no-store' });
         const payload = await response.json();
-        if (!cancelled && response.ok && payload.ok && Array.isArray(payload.trades)) setSharedChartJournalTrades(payload.trades);
+        if (!cancelled && response.ok && payload.ok && Array.isArray(payload.trades)) {
+          setSharedChartJournalTrades(current => reuseUnchangedJournalTrades(current, payload.trades));
+        }
       } catch { /* Retain the last shared chart history during reconnects. */ }
     };
     setSharedChartJournalTrades([]); void refresh();
@@ -3527,10 +3541,11 @@ export const OandaProChart: React.FC<{
         const response = await terminalFetch('/api/journal/trades?view=dashboard', { cache: 'no-store' });
         const payload = await response.json() as { ok?: boolean; trades?: AccuracyTradeRecord[] };
         if (!cancelled && response.ok && payload.ok && Array.isArray(payload.trades)) {
-          setExecutedMt5Trades(payload.trades.filter((trade) => (
+          const trades = payload.trades.filter((trade) => (
             trade.mt5Managed === true && Number.isFinite(trade.brokerTicket)
             && (trade.brokerTicket ?? 0) > 0
-          )).sort((first, second) => second.completedAt - first.completedAt));
+          )).sort((first, second) => second.completedAt - first.completedAt);
+          setExecutedMt5Trades(current => reuseUnchangedJournalTrades(current, trades));
         }
       } catch { /* Keep the latest broker records while the local server reconnects. */ }
     };
@@ -3728,8 +3743,18 @@ export const OandaProChart: React.FC<{
   const displayCandles = useMemo(() => replayIndex === null
     ? candles
     : candles.slice(0, Math.min(candles.length, replayIndex + 1)), [candles, replayIndex]);
+  const countDisplayTimes = useMemo(() => createCandleTimeCounter(displayCandles), [displayCandles]);
+  const latestTapAge = useCallback((zone: DisplayStructureZone) =>
+    latestZoneTapBarsAgo(zone, displayCandles, countDisplayTimes), [displayCandles, countDisplayTimes]);
+  const trendlineAnalysisConfigRef = useRef({ timeframes: trendlineTimeframes, pipSize: marketConfig.pipSize });
+  trendlineAnalysisConfigRef.current = { timeframes: trendlineTimeframes, pipSize: marketConfig.pipSize };
+  const analyzedTrendlines = useCallback((key: string, source: OandaCandle[], pipSize: number, allowLiveTouches = false) => {
+    const prepared = preparedTrendlinesRef.current.get(key);
+    return autoTrendlineTaskMatches(prepared, { key, candles: source, pipSize, allowLiveTouches })
+      ? prepared!.result : detectAutoTrendlines(source, pipSize, allowLiveTouches);
+  }, []);
   const autoTrendlines = useMemo(() => trendlineTimeframes.has(granularity)
-    ? detectAutoTrendlines(displayCandles, marketConfig.pipSize, true) : [],
+    ? analyzedTrendlines('trendline:chart', displayCandles, marketConfig.pipSize, true) : [],
   [displayCandles, granularity, marketConfig.pipSize, trendlineTimeframes]);
   const htfTrendlineCutoff = displayCandles.length > 0
     ? displayCandles[displayCandles.length - 1].time
@@ -3746,7 +3771,7 @@ export const OandaProChart: React.FC<{
           candle.complete !== false && marketCandleCloseTime(candle.time, timeframe) <= sourceCutoff
         ));
         if (sourceCandles.length < 9) return [];
-        return detectAutoTrendlines(sourceCandles, marketConfig.pipSize).map((line) => ({
+        return analyzedTrendlines(`trendline:${timeframe}`, sourceCandles, marketConfig.pipSize).map((line) => ({
           id: `${marketSymbol}:${timeframe}:${sourceCandles[line.firstIndex].time}:${sourceCandles[line.secondIndex].time}:${line.firstPrice.toFixed(6)}:${line.slope.toFixed(9)}`,
           timeframe,
           sourceCandles,
@@ -3785,8 +3810,8 @@ export const OandaProChart: React.FC<{
       && prepared.dependencies.every(({ key: dependencyKey, revision }) => (
         preparedAnalysesRef.current.get(dependencyKey)?.revision === revision
       )) && structureSnapshotsMatch(prepared.candles, sourceCandles)) return prepared.result;
-    // Replay edits and browsers without Workers retain the original calculation.
-    return analyzeMarketStructure(sourceCandles, options);
+    // Reuse unchanged auxiliary histories in Replay and the non-worker fallback.
+    return fallbackAnalysisCacheRef.current.analyze(key, sourceCandles, options);
   }, []);
 
   useEffect(() => () => {
@@ -3968,7 +3993,7 @@ export const OandaProChart: React.FC<{
     const cutoff = latest.time + (latest.complete ? TIMEFRAME_SECONDS[granularity] : 0);
     const confirmationCandles = { ...vipCandles, [granularity]: displayCandles };
     const m15Candles = confirmationCandles.M15 ?? [];
-    const confirmationOptions = { requireLtfFib: mtfLtfFibRequired,
+    const confirmationOptions = { requireLtfFib: mtfLtfFibRequired, confirmationCache: opposingConfirmationCacheRef.current,
       m15Structure: granularity === 'M15' ? structure : analyzeChartStructure('opposing:M15', m15Candles, {
         allowSupplyDemand: false, sourceBarSeconds: TIMEFRAME_SECONDS.M15,
         confirmationBarSeconds: TJL1_CONFIRMATION_SECONDS.M15, zoneVisualBars: 30,
@@ -3997,7 +4022,7 @@ export const OandaProChart: React.FC<{
   );
   const goldCountertrendGuard = useMemo(() => createGoldCountertrendGuard({
     ...vipCandles, [granularity]: displayCandles,
-  }), [vipCandles, granularity, displayCandles]);
+  }, countertrendAnalysisCacheRef.current), [vipCandles, granularity, displayCandles]);
   const countertrendSignalVisible = useCallback((signal: Mt5StoredSignal & { preview?: boolean }) =>
     goldCountertrendSignalVisible(signal, goldCountertrendGuard), [goldCountertrendGuard]);
   const blockedGoldChartEntry = useMemo(() => {
@@ -4328,19 +4353,25 @@ export const OandaProChart: React.FC<{
     }
     return trades;
   }, [directZoneEntryDecisions]);
-  const displayedTapCount = useCallback((zone: DisplayStructureZone): number | undefined => {
-    if (marketSymbol !== 'XAUUSD') return confluenceLatestTap(zone)?.count;
-    const trade = confluenceMapValue<TradeLevels>(zone, directZoneTrades);
-    const entry = trade?.filledAt === undefined ? undefined
-      : { price: trade.entry, filledAt: trade.filledAt, stopLoss: trade.stopLoss };
-    const latestMember = displayZoneMembers(zone)
-      .filter((member) => member.tapTime !== undefined)
-      .sort((first, second) => (second.lastTapTime ?? second.tapTime ?? 0)
-        - (first.lastTapTime ?? first.tapTime ?? 0))[0];
-    return latestMember
-      ? getGoldZoneTapState(latestMember, displayCandles, granularity,
-        marketConfig.pipSize, Infinity, entry).tapIndices.length
-      : undefined;
+  const displayedTapCount = useMemo(() => {
+    const counts = new Map<DisplayStructureZone, number | undefined>();
+    return (zone: DisplayStructureZone): number | undefined => {
+      if (counts.has(zone)) return counts.get(zone);
+      if (marketSymbol !== 'XAUUSD') return confluenceLatestTap(zone)?.count;
+      const trade = confluenceMapValue<TradeLevels>(zone, directZoneTrades);
+      const entry = trade?.filledAt === undefined ? undefined
+        : { price: trade.entry, filledAt: trade.filledAt, stopLoss: trade.stopLoss };
+      const latestMember = displayZoneMembers(zone)
+        .filter((member) => member.tapTime !== undefined)
+        .sort((first, second) => (second.lastTapTime ?? second.tapTime ?? 0)
+          - (first.lastTapTime ?? first.tapTime ?? 0))[0];
+      const count = latestMember
+        ? getGoldZoneTapState(latestMember, displayCandles, granularity,
+          marketConfig.pipSize, Infinity, entry).tapIndices.length
+        : undefined;
+      counts.set(zone, count);
+      return count;
+    };
   }, [directZoneTrades, displayCandles, granularity, marketConfig.pipSize, marketSymbol]);
   const directZoneMt5Signals = useMemo(() => {
     const signals = new Map<string, Mt5StoredSignal>();
@@ -4479,12 +4510,12 @@ export const OandaProChart: React.FC<{
     const tapTime = zone ? confluenceLatestTap(zone)?.time : trade?.signal?.time;
     const tapBarsAgo = tapTime !== undefined
       ? Math.max(zone ? confluenceTapBarsAgo(zone) ?? 0 : 0,
-        displayCandles.filter(candle => candle.time > tapTime).length)
+        countDisplayTimes(tapTime))
       : zone ? confluenceTapBarsAgo(zone) ?? Infinity : Infinity;
     return zoneTableTradeExpired(trade, tapBarsAgo,
       timeframe ? tableTimeframeData[timeframe]?.candles ?? [] : [], tradeDisplayAsOf,
       zone ? displayedTapCount(zone) : undefined, marketSymbol);
-  }, [displayCandles, tableTimeframeData, tradeDisplayAsOf, displayedTapCount, marketSymbol]);
+  }, [displayCandles, countDisplayTimes, tableTimeframeData, tradeDisplayAsOf, displayedTapCount, marketSymbol]);
   const hasRetainedDirectTradeSource = useCallback((overlay: TradeOverlay) => {
     const sourceZoneId = directTradeOverlayZoneId(overlay);
     const sourceZone = overlay.id.startsWith('DIRECT:')
@@ -5086,6 +5117,9 @@ export const OandaProChart: React.FC<{
   const scalpOneToOneChartFills = useMemo(() => rawScalpOneToOneChartFills.filter(fill => fill.signal
     && !goldCountertrendGuard(fill.signal).blocked), [rawScalpOneToOneChartFills, goldCountertrendGuard]);
   const [scalpOneToOneHistoryStatus, setScalpOneToOneHistoryStatus] = useState('');
+  const historyProgressVisibleRef = useRef(showAccuracyTable || showJournal);
+  historyProgressVisibleRef.current = showAccuracyTable || showJournal;
+  const lastHistoryProgressAtRef = useRef(0);
   const scalpOneToOneHistoryRequested = marketSymbol === 'XAUUSD'
     && (showScalpOneToOneArrows || showAccuracyTable || showJournal || scalpOneToOneEnabled);
   const scalpOneToOneScanTime = Math.floor(tradeDisplayAsOf / 900) * 900;
@@ -5095,15 +5129,15 @@ export const OandaProChart: React.FC<{
   const scalpReplayActive = replayIndex !== null;
   // Use an unfinished bar's open only, keeping long scans alive as its wick changes.
   const scalpOneToOneHistoryInput = useMemo(() => !scalpOneToOneHistoryRequested ? '' : JSON.stringify({ candles: Object.fromEntries(
-    (['M15', 'H1', 'H4'] as const).map(timeframe => [timeframe,
+    (['M15', 'M30', 'H1', 'H4', 'D'] as const).map(timeframe => [timeframe,
       tableTimeframeData[timeframe]?.candles.map(candle => (
         candle.complete === false || candle.time + TIMEFRAME_SECONDS[timeframe] > scalpOneToOneScanTime
           ? { ...candle, complete: false, high: candle.open, low: candle.open, close: candle.open, volume: 0 }
           : candle
       )),
     ])), now: scalpOneToOneScanTime,
-    pendingExpiryMinutes: mt5Status?.config.pendingExpiryMinutes ?? 240 }),
-    [scalpOneToOneHistoryRequested, tableTimeframeData, scalpOneToOneScanTime, mt5Status?.config.pendingExpiryMinutes]);
+    pendingExpiryMinutes: mt5Status?.config.pendingExpiryMinutes ?? 240, requireLtfFib: mt5Status?.config.mtfLtfFibRequired === true }),
+    [scalpOneToOneHistoryRequested, tableTimeframeData, scalpOneToOneScanTime, mt5Status?.config.pendingExpiryMinutes, mt5Status?.config.mtfLtfFibRequired]);
   useEffect(() => {
     setScalpOneToOnePreview([]); setScalpOneToOneChartRecords([]); setScalpOneToOneChartFills([]);
     if (!scalpOneToOneHistoryRequested) {
@@ -5120,12 +5154,20 @@ export const OandaProChart: React.FC<{
       if (event.data.done) { queue.complete(event.data.taskId); return; }
       // A scan may finish after rewind. Never publish its future evidence.
       if (event.data.now > scalpScanTimeRef.current) return;
+      // Progress is presentation only. Hidden or rapid progress messages must
+      // not rerender the entire chart; every signal, fill and result still publishes.
+      if (event.data.progress !== undefined && !event.data.signals && !event.data.records
+        && !event.data.fills && !event.data.error) {
+        const now = performance.now();
+        if (!historyProgressVisibleRef.current || now - lastHistoryProgressAtRef.current < 500) return;
+        lastHistoryProgressAtRef.current = now;
+      }
       if (event.data.signals) setScalpOneToOnePreview(event.data.signals);
       if (event.data.records) setScalpOneToOneChartRecords(event.data.records);
       if (event.data.fills) setScalpOneToOneChartFills(event.data.fills);
       setScalpOneToOneHistoryStatus(event.data.error ?? (event.data.progress !== undefined
         ? `Loading Abhi Scalp Logic chart results... ${event.data.progress}%`
-        : `Abhi Scalp Logic: ${event.data.fills?.length ?? 0} confirmed historical entry fills. Chart SL/TP results and MT5 Fib-zone exits are tracked separately.`));
+        : `Abhi Scalp Logic: ${event.data.fills?.length ?? 0} confirmed historical entry fills. Chart results include opposing Fib exits; MT5 executions remain separate.`));
     };
     task.onerror = () => setScalpOneToOneHistoryStatus('Abhi Scalp Logic history unavailable.');
     return () => {
@@ -5757,7 +5799,8 @@ export const OandaProChart: React.FC<{
       ['open', 'risk-free'].includes(record.result) ? now : record.completedAt);
     for (const { signal } of liveMtfTableTrades) if (!hasTradeDisplayExpired(signal)) add(signal?.journalContext?.mtfContext, now);
     return [...zones.values()];
-  }, [hasTradeDisplayExpired, mtfRows, recordedMtfTrades, liveMtfTableTrades, displayCandles, granularity]);
+  }, [hasTradeDisplayExpired, mtfRows, recordedMtfTrades, liveMtfTableTrades, openChartJournalTrades,
+    tableTimeframeData, displayCandles, granularity, marketSymbol]);
 
   const completedChartTradeKeys = useMemo(() => {
     const setupKeys = new Set<string>();
@@ -5911,6 +5954,30 @@ export const OandaProChart: React.FC<{
     return buildGoldZoneTradeDisplays(inputs, granularity as TradeTimeframe, displayCandles, tradeDisplayAsOf);
   }, [displayCandles, goldScalpingAccuracyTrades, granularity, marketSymbol, mt5Status?.recentSignals, mt5Status?.bridge,
     scalpingEnabled, abhi15OneEnabled, tableTimeframeData, tradeDisplayAsOf, visibleCanonicalTradeRecords, tradeStyleEnabled]);
+
+  const activeH1EntryDrawingZones = useMemo(() => {
+    if (marketSymbol !== 'XAUUSD' || granularity !== 'M15') return [];
+    const endTime = displayCandles.at(-1)?.time ?? 0;
+    const sourceZones = tableTimeframeData.H1?.structure.zones ?? [];
+    const zones = new Map<string, StructureZone>();
+    const add = (zone: StructureZone | undefined) => {
+      if (zone) zones.set(zone.id, zone);
+    };
+    for (const item of zoneEngulfingDisplays) {
+      if (item.zoneTimeframe === 'H1' && item.trade.filledAt !== undefined && !isCompletedTrade(item.trade)) add(item.zone);
+    }
+    for (const record of [...openChartJournalTrades, ...visibleCanonicalTradeRecords]) {
+      if (record.zoneTimeframe !== 'H1' || !['open', 'risk-free'].includes(record.result)) continue;
+      const sameDirection = sourceZones.filter(zone => zone.isBuy === (record.direction === 'bullish'));
+      const originKey = tradeOverlayZoneOriginKey(record.zoneId ?? '');
+      add(sourceZones.find(zone => zone.id === record.zoneId)
+        ?? sameDirection.find(zone => tradeOverlayZoneOriginKey(zone.id) === originKey)
+        ?? sameDirection.find(zone => zone.name === record.zoneName));
+    }
+    return [...zones.values()].map(zone => ({ zone, label: `1H ENTRY · ${zone.name}`,
+      timeframe: 'H1' as const, endTime }));
+  }, [displayCandles, granularity, marketSymbol, openChartJournalTrades, tableTimeframeData,
+    visibleCanonicalTradeRecords, zoneEngulfingDisplays]);
 
   const zoneEngulfingTouches = useMemo(() => new Map<string, GoldZoneDisplayTouch>(),
     [terminalId, marketSymbol, replayIndex, mt5Status?.bridge.account, mt5Status?.bridge.server]);
@@ -6254,6 +6321,10 @@ export const OandaProChart: React.FC<{
           .map(record => record.zoneId!),
       zone ? displayZoneMembers(zone).map(member => executionZoneName(member)) : zoneName ? [zoneName] : []);
     if (resolved && hasZoneTableTradeExpired(resolved, zone)) return undefined;
+    const brokerFact = visibleCanonicalTradeRecords.some(record => record.id === recordId
+      && (record.mt5Managed || record.brokerTicket !== undefined));
+    if (resolved && !brokerFact && blockedGoldChartEntry(resolved.signal.time,
+      resolved.signal.timeframe, resolved.signal.direction)) return undefined;
     return resolved && marketSymbol === 'XAUUSD' && isGoldIntradayCandleRoute(granularity, resolved.signal.timeframe)
       ? { ...resolved, intradayReference: true } : resolved;
   };
@@ -6459,7 +6530,7 @@ export const OandaProChart: React.FC<{
     const key = (trade: TradeLevels) => `${trade.signal.time}:${tradeOverlayExecutionKey(trade)}`;
     const entries = new Map<string, EntryHover>(entryHovers.filter(entry => !entry.source.startsWith('MT5 BROKER') && entry.display?.brokerTicket === undefined).map(entry => [key(entry.trade), entry] as const));
     const labels = new Map<string, string | undefined>();
-    const trendCache = new Map<string, AutoTrendline[]>();
+    const trendCache = badgeTrendlinesRef.current;
     const candles = { ...vipCandles, [granularity]: displayCandles };
     const cutoff = replayResultCutoff ?? Date.now() / 1000;
     return (trade: TradeLevels | undefined) => {
@@ -6522,7 +6593,7 @@ export const OandaProChart: React.FC<{
   const zoneTableRows = useMemo(() => {
     if (!directTradeStyleEnabled) return [];
     const candidates = consolidatedDisplayZones
-    .filter((zone) => zoneTableSourceVisible(zone, latestZoneTapBarsAgo(zone, displayCandles) ?? Infinity,
+    .filter((zone) => zoneTableSourceVisible(zone, latestTapAge(zone) ?? Infinity,
       displayedTapCount(zone), marketSymbol)
       && !redundantStandaloneZoneIds.has(zone.id)
       && !retainedDirectZoneTableRows.some(row => row.sourceZoneId
@@ -6602,6 +6673,7 @@ export const OandaProChart: React.FC<{
         || (!isZoneEligibleForEngulfingEntry(zone) && zone.tradeable === false)) continue;
       const signal = resolveZoneEngulfingSignal(zone, granularity);
       if (!signal || signal.timeframe !== granularity) continue;
+      if (blockedGoldChartEntry(signal.time, signal.timeframe, signal.direction)) continue;
       if (pendingM15DbBlocksSignal(zone, signal) || expiredGoldZoneBeforeSignal(zone, signal)) continue;
       if (marketSymbol === 'XAUUSD'
         && !isGoldIntradayCandleRoute(granularity, signal.timeframe)) continue;
@@ -6657,7 +6729,7 @@ export const OandaProChart: React.FC<{
       } else entries.push(candidate);
     }
     return entries;
-  }, [directTradeStyleEnabled, displayCandles, displayZones, expiredGoldZoneBeforeSignal, extremeAPlusTjl2Selection.blockedZoneIds, granularity, marketSymbol, pendingM15DbBlocksSignal, redundantStandaloneZoneIds, replayIndex, replayResultCutoff, tradingTimeEnabled]);
+  }, [blockedGoldChartEntry, directTradeStyleEnabled, displayCandles, displayZones, expiredGoldZoneBeforeSignal, extremeAPlusTjl2Selection.blockedZoneIds, granularity, marketSymbol, pendingM15DbBlocksSignal, redundantStandaloneZoneIds, replayIndex, replayResultCutoff, tradingTimeEnabled]);
   // Keep completed SL/TP entry arrows and hover details in the same visible history.
   entryHoversRef.current = showEntryArrows ? visibleEntryHovers : [];
   const entryMarkers = useMemo(() => visibleEntryHovers.filter(entry => !isGoldZoneTargetExitMode(entry.trade.zoneExitMode)).map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
@@ -6666,17 +6738,19 @@ export const OandaProChart: React.FC<{
       && (trade.signal.timeframe === 'M1' || trade.signal.timeframe === 'M5');
     const setupLabel = trendlineSetupLabel(trade);
     const secondSetupLabel = setupLabel?.startsWith('2nd BEST TL') ? setupLabel : undefined;
+    const exitMarkerText = tradeExitMarkerText(trade);
     return {
       time: candleTime as UTCTimestamp,
       position: bullish ? 'belowBar' as const : 'aboveBar' as const,
       color: display?.referenceOnly && !display.chartFilled ? '#b45309' : bullish ? '#059669' : '#e11d48',
       shape: display?.referenceOnly && !display.chartFilled ? 'circle' as const : bullish ? 'arrowUp' as const : 'arrowDown' as const,
-      text: pullbackSetup ? pullbackSetup.markerText : trade.result === 'closed' ? tradeExitLabel(trade) : marketSymbol === 'XAUUSD' && (style === 'SCALP_1_1' || style === 'INTRADAY')
+      text: pullbackSetup ? pullbackSetup.markerText?.includes('FIB EXIT') ? pullbackSetup.markerText : exitMarkerText ?? ''
+        : exitMarkerText ?? (marketSymbol === 'XAUUSD' && (style === 'SCALP_1_1' || style === 'INTRADAY')
         ? trade.result === 'tp' || trade.result === 'sl' ? trade.result.toUpperCase() : ''
         : display?.markerText ?? (style === 'SCALP_1_1' ? trade.result?.toUpperCase()
         : secondSetupLabel ? [trade.result?.toUpperCase(), secondSetupLabel].filter(Boolean).join(' · ')
         : trade.result?.toUpperCase() ?? (granularity === 'H1' && ['M15', 'M30'].includes(trade.signal.timeframe)
-          ? `${formatTradeTimeframe(trade.signal.timeframe)} ENTRY${source.includes('ZONE ALREADY USED') ? ' REF' : ''}` : undefined)),
+          ? `${formatTradeTimeframe(trade.signal.timeframe)} ENTRY${source.includes('ZONE ALREADY USED') ? ' REF' : ''}` : undefined))),
       size: projectedScalp ? 1 : 2,
     };
   }).sort((first, second) => Number(first.time) - Number(second.time) || second.size - first.size),
@@ -7156,7 +7230,7 @@ export const OandaProChart: React.FC<{
         appendZoneCloseButton(key, `${ABHI_15_1_STRATEGY_NAME} ${zone.name}`, right, Math.min(top, bottom), Math.max(top, bottom));
       }
     }
-    for (const { zone, label, timeframe, endTime } of mtfDrawingZones) {
+    for (const { zone, label, timeframe, endTime } of [...mtfDrawingZones, ...activeH1EntryDrawingZones]) {
       const sameTimeframe = timeframe === granularity;
       const key = zoneKey(`${sameTimeframe ? 'mtf' : 'mtf-higher'}:${label}`, zone.id);
       const firstIndex = candleIndexAtOrAfter(zone.startTime);
@@ -7168,7 +7242,9 @@ export const OandaProChart: React.FC<{
         || first.time > Number(visibleTimeRange.to))) continue;
       const sourceLeft = chart.timeScale().timeToCoordinate(first.time as UTCTimestamp);
       const left = Math.max(0, sameTimeframe ? sourceLeft ?? 0 : zoneStartCoordinate(key, sourceLeft) ?? 0);
-      const mtfEnd = zoneLengthModes[key] === 'left'
+      const extendsActiveH1Entry = timeframe === 'H1' && granularity === 'M15'
+        && label.startsWith('1H ENTRY · ');
+      const mtfEnd = extendsActiveH1Entry ? rightEdge : zoneLengthModes[key] === 'left'
         ? sameTimeframe ? chart.timeScale().logicalToCoordinate(firstIndex + 10)
           : zoneEndCoordinate(key, chart.timeScale().logicalToCoordinate(displayCandles.length - 1 + 10))
         : chart.timeScale().logicalToCoordinate(displayCandles.length - 1 + 10);
@@ -8245,7 +8321,7 @@ export const OandaProChart: React.FC<{
             if (y !== null) makeLevelLine(y, '#047857', `${leg.leg === 10 ? '1st' : '2nd'} TP ${formatPrice(leg.takeProfit!)}`, leg.leg === 25);
           }
         } else makeLevelLine(targetY, '#047857', `${overlay.zoneEngulfing ? trade.zoneTarget?.kind === 'price-low'
-          ? 'TP2 | M15 LOW' : trade.zoneTarget?.kind === 'price-high' ? 'TP2 | M15 HIGH' : 'TP2 | OPPOSING ZONE'
+          ? `TP2 | ${trade.zoneTarget.timeframe} LOW` : trade.zoneTarget?.kind === 'price-high' ? `TP2 | ${trade.zoneTarget.timeframe} HIGH` : 'TP2 | OPPOSING ZONE'
           : overlay.pullbackSetup || overlay.referenceOnly ? 'TP' : 'TP EXIT'} ${formatPrice(trade.takeProfit)}`);
         const riskFreeY = trade.riskFreeEnabled === false && !isGoldZoneTargetExitMode(trade.zoneExitMode)
           ? null : series.priceToCoordinate(trade.riskFree);
@@ -8323,11 +8399,25 @@ export const OandaProChart: React.FC<{
         arrow.setAttribute('fill', GOLD_ZONE_ARROW.fill); arrow.setAttribute('stroke', GOLD_ZONE_ARROW.border);
         arrow.setAttribute('stroke-width', String(GOLD_ZONE_ARROW.strokeWidth)); arrow.setAttribute('stroke-linejoin', 'round');
         arrows.appendChild(arrow);
+        const exitText = tradeExitMarkerText(item.trade);
+        if (exitText) {
+          const label = document.createElementNS(namespace, 'text');
+          label.dataset.testid = 'gold-zone-exit-arrow-label'; label.dataset.tradeId = item.id;
+          label.textContent = exitText;
+          label.setAttribute('x', String(x));
+          label.setAttribute('y', String(sign > 0 ? Math.min(host.clientHeight - 5, y + 34) : Math.max(12, y - 26)));
+          label.setAttribute('text-anchor', 'middle'); label.setAttribute('font-family', 'Arial, sans-serif');
+          label.setAttribute('font-size', '9'); label.setAttribute('font-weight', '700');
+          label.setAttribute('fill', exitText === 'TP' ? '#047857' : exitText === 'BE' ? '#a16207' : '#be123c');
+          label.setAttribute('stroke', '#ffffff'); label.setAttribute('stroke-width', '3');
+          label.setAttribute('paint-order', 'stroke'); label.setAttribute('pointer-events', 'none');
+          arrows.appendChild(label);
+        }
       }
       fragment.appendChild(arrows);
     }
     layer.replaceChildren(fragment);
-  }, [dayFibAsOf, autoTrendlines, hasTradeDrawingExpired, zoneLengthModes, hiddenCompletedTradeDrawings, hiddenHtfTrendlineIds, nearbyHtfTrendlines, shortenedTrendlineIds, comparisonTimeframe, directZoneTrades, displayCandles, extremeAPlusTjl2Selection, granularity, latestCandle?.time, ltfChochContext, marketConfig.pipSize, marketSymbol, mtfRows, mtfDrawingZones, oneMinuteScalpingZones, overlayCandlesByTime, preEntryTrendlineMarkMap, repeatedLtfChochLabels, replayIndex, scalpingEnabled, abhi15OneEnabled, tableTimeframeData, visibleComparisonZones, zoneDrawingEndIndices, zoneTableRows]);
+  }, [dayFibAsOf, autoTrendlines, hasTradeDrawingExpired, zoneLengthModes, hiddenCompletedTradeDrawings, hiddenHtfTrendlineIds, nearbyHtfTrendlines, shortenedTrendlineIds, comparisonTimeframe, directZoneTrades, displayCandles, extremeAPlusTjl2Selection, granularity, latestCandle?.time, ltfChochContext, marketConfig.pipSize, marketSymbol, mtfRows, mtfDrawingZones, activeH1EntryDrawingZones, oneMinuteScalpingZones, overlayCandlesByTime, preEntryTrendlineMarkMap, repeatedLtfChochLabels, replayIndex, scalpingEnabled, abhi15OneEnabled, tableTimeframeData, visibleComparisonZones, zoneDrawingEndIndices, zoneTableRows]);
 
   redrawZonesRef.current = redrawZones;
 
@@ -8466,20 +8556,6 @@ export const OandaProChart: React.FC<{
   }, [expandedFibOption, granularity]);
 
   useEffect(() => {
-    if (!replayPlaying || replayIndex === null) return;
-    const timer = window.setInterval(() => {
-      setReplayIndex((index) => {
-        if (index === null || index >= candles.length - 1) {
-          setReplayPlaying(false);
-          return index;
-        }
-        return index + 1;
-      });
-    }, Math.round(550 / replaySpeed));
-    return () => window.clearInterval(timer);
-  }, [candles.length, replayIndex, replayPlaying, replaySpeed]);
-
-  useEffect(() => {
     if (replayIndex === null) return;
     const replayCandle = candles[Math.min(replayIndex, candles.length - 1)];
     if (replayCandle) replayTimeRef.current = replayCandle.time;
@@ -8521,6 +8597,11 @@ export const OandaProChart: React.FC<{
       options: { allowSupplyDemand: true, sourceBarSeconds: TIMEFRAME_SECONDS.H4,
         confirmationBarSeconds: TJL1_CONFIRMATION_SECONDS.H4, zoneVisualBars: 30 },
     });
+    if (['M5', 'M15', 'M30'].includes(granularity)) tasks.push({
+      key: 'h1-swing', candles: auxiliary.H1 ?? [],
+      options: { allowSupplyDemand: true, sourceBarSeconds: TIMEFRAME_SECONDS.H1,
+        confirmationBarSeconds: TJL1_CONFIRMATION_SECONDS.H1, zoneVisualBars: 30 },
+    });
     for (const timeframe of new Set([...TREND_TABLE_GRANULARITIES, ...AUTOMATION_GRANULARITIES])) {
       if (timeframe === granularity) continue;
       const available = auxiliary[timeframe] ?? [];
@@ -8533,15 +8614,35 @@ export const OandaProChart: React.FC<{
     }
     try {
       let worker = analysisWorkerRef.current;
+      const drawingConfig = trendlineAnalysisConfigRef.current;
+      const trendlineTasks: AutoTrendlineTask[] = [];
+      if (drawingConfig.timeframes.has(granularity)) trendlineTasks.push({
+        key: 'trendline:chart', candles: visibleCandles, pipSize: drawingConfig.pipSize, allowLiveTouches: true,
+      });
+      const sourceCutoff = nextReplayIndex === null ? Date.now() / 1000 : cutoff;
+      for (const timeframe of DRAWING_TIMEFRAME_ORDER) {
+        if (timeframe === granularity || !drawingConfig.timeframes.has(timeframe)) continue;
+        trendlineTasks.push({ key: `trendline:${timeframe}`, pipSize: drawingConfig.pipSize, allowLiveTouches: false,
+          candles: (auxiliary[timeframe] ?? []).filter(candle => candle.complete !== false
+            && marketCandleCloseTime(candle.time, timeframe) <= sourceCutoff) });
+      }
+      // A fresh worker or an in-flight request needs all inputs: a pending
+      // timeframe switch can still change the worker's acknowledged cache.
+      const changedTasks = worker && analysisRequestsRef.current.size === 0
+        ? selectChangedStructureTasks(tasks, preparedAnalysesRef.current) : tasks;
+      const changedTrendlines = worker && analysisRequestsRef.current.size === 0
+        ? trendlineTasks.filter(task => !autoTrendlineTaskMatches(preparedTrendlinesRef.current.get(task.key), task)) : trendlineTasks;
+      if (changedTasks.length === 0 && changedTrendlines.length === 0) return;
       if (!worker) {
         worker = new Worker(new URL('../services/structureAnalysis.worker.ts', import.meta.url), { type: 'module' });
-        worker.onmessage = (event: MessageEvent<{ id: number; updates?: PreparedStructureAnalysis[]; error?: string }>) => {
+        worker.onmessage = (event: MessageEvent<{ id: number; updates?: PreparedStructureAnalysis[]; trendlines?: PreparedAutoTrendlines[]; error?: string }>) => {
           const request = analysisRequestsRef.current.get(event.data.id);
           analysisRequestsRef.current.delete(event.data.id);
           if (event.data.error) request?.reject(new Error(event.data.error));
           else {
             const updates = event.data.updates ?? [];
             for (const prepared of updates) preparedAnalysesRef.current.set(prepared.key, prepared);
+            for (const prepared of event.data.trendlines ?? []) preparedTrendlinesRef.current.set(prepared.key, prepared);
             request?.resolve(updates);
           }
         };
@@ -8556,12 +8657,47 @@ export const OandaProChart: React.FC<{
       const id = ++analysisRequestIdRef.current;
       await new Promise<PreparedStructureAnalysis[]>((resolve, reject) => {
         analysisRequestsRef.current.set(id, { resolve, reject });
-        worker!.postMessage({ id, tasks });
+        worker!.postMessage({ id, tasks: changedTasks, trendlineTasks: changedTrendlines });
       });
     } catch {
       // Keep the existing synchronous result as a fallback if Worker startup fails.
     }
   }, [granularity, vipSupportGranularities]);
+
+  const prepareReplayIndex = useCallback(async (nextIndex: number, commit?: () => void) => {
+    const scheduler = replayStepSchedulerRef.current;
+    if (scheduler.busy) return;
+    const requestId = loadRequestIdRef.current;
+    setReplayAnalyzing(true);
+    try {
+      await scheduler.step(
+        () => prepareChartAnalysis(candles, vipCandles, nextIndex),
+        () => {
+          if (requestId !== loadRequestIdRef.current) return;
+          setReplayIndex(nextIndex);
+          commit?.();
+        },
+      );
+    } finally {
+      if (!scheduler.busy) setReplayAnalyzing(false);
+    }
+  }, [candles, vipCandles, prepareChartAnalysis]);
+
+  useEffect(() => {
+    const scheduler = replayStepSchedulerRef.current;
+    scheduler.cancel();
+    setReplayAnalyzing(false);
+    return () => scheduler.cancel();
+  }, [candles, granularity, marketSymbol, liveChartDataSource, scalpReplayActive]);
+
+  useEffect(() => {
+    if (!replayPlaying || replayIndex === null || replayAnalyzing) return;
+    if (replayIndex >= candles.length - 1) { setReplayPlaying(false); return; }
+    const timer = window.setTimeout(() => {
+      void prepareReplayIndex(replayIndex + 1);
+    }, Math.round(550 / replaySpeed));
+    return () => window.clearTimeout(timer);
+  }, [candles.length, prepareReplayIndex, replayAnalyzing, replayIndex, replayPlaying, replaySpeed]);
 
   const loadCandles = useCallback(async (signal?: AbortSignal) => {
     const requestId = ++loadRequestIdRef.current;
@@ -8896,18 +9032,31 @@ export const OandaProChart: React.FC<{
     const candleSeries = candleSeriesRef.current;
     const volumeSeries = volumeSeriesRef.current;
     if (!chart || !candleSeries || !volumeSeries) return;
-    candleSeries.setData(displayCandles.map((candle) => ({
+    const previous = renderedCandlesRef.current;
+    const plan = previous?.series === candleSeries
+      ? chartCandleUpdatePlan(previous.candles, displayCandles) : { kind: 'replace' as const };
+    const pricePoint = (candle: OandaCandle) => ({
       time: candle.time as UTCTimestamp,
       open: candle.open,
       high: candle.high,
       low: candle.low,
       close: candle.close,
-    })));
-    volumeSeries.setData(displayCandles.map((candle) => ({
+    });
+    const volumePoint = (candle: OandaCandle) => ({
       time: candle.time as UTCTimestamp,
       value: candle.volume,
       color: candle.close >= candle.open ? 'rgba(8, 153, 129, 0.3)' : 'rgba(242, 54, 69, 0.3)',
-    })));
+    });
+    if (plan.kind === 'replace') {
+      candleSeries.setData(displayCandles.map(pricePoint));
+      volumeSeries.setData(displayCandles.map(volumePoint));
+    } else if (plan.kind === 'update') {
+      for (let index = plan.fromIndex; index < displayCandles.length; index++) {
+        candleSeries.update(pricePoint(displayCandles[index]));
+        volumeSeries.update(volumePoint(displayCandles[index]));
+      }
+    }
+    renderedCandlesRef.current = { series: candleSeries, candles: displayCandles };
     if (displayCandles.length === 0) {
       scheduleOverlayRedraw();
       scheduleDrawingRedraw();
@@ -9004,17 +9153,20 @@ export const OandaProChart: React.FC<{
     if (candles.length < 2) return;
     const nextReplayIndex = replaySelectionIndex ?? Math.max(1, candles.length - 10);
     setReplayPlaying(false);
-    replayTimeRef.current = candles[nextReplayIndex]?.time ?? null;
-    setReplayIndex(nextReplayIndex);
-    setReplaySelecting(false);
-    hasFittedRef.current = false;
-    // The selected HTF candle can be much older than the rolling 1,500-bar
-    // LTF window already in memory. Reload at the replay timestamp immediately
-    // so mapped 1m/5m CHOCH data is available without a timeframe switch.
-    setRefreshKey((value) => value + 1);
+    void prepareReplayIndex(nextReplayIndex, () => {
+      replayTimeRef.current = candles[nextReplayIndex]?.time ?? null;
+      setReplaySelecting(false);
+      hasFittedRef.current = false;
+      // The selected HTF candle can be much older than the rolling 1,500-bar
+      // LTF window already in memory. Reload at the replay timestamp immediately
+      // so mapped 1m/5m CHOCH data is available without a timeframe switch.
+      setRefreshKey((value) => value + 1);
+    });
   };
 
   const exitReplay = () => {
+    replayStepSchedulerRef.current.cancel();
+    setReplayAnalyzing(false);
     setReplayPlaying(false);
     replayTimeRef.current = null;
     pendingReplayViewportRef.current = null;
@@ -9916,7 +10068,7 @@ export const OandaProChart: React.FC<{
         signalTimeframe: signal.timeframe, direction: signal.direction === 'bullish' ? 'BUY' : 'SELL' }).reason : undefined,
       replay: replayIndex !== null, automationSupported: marketConfig.mt5AutomationEnabled,
       automation: mt5Status ?? undefined, now: tradeDisplayAsOf, symbol: marketSymbol,
-      barsAgo: latestZoneTapBarsAgo(zone, displayCandles), brokerSignal, ...extra,
+      barsAgo: latestTapAge(zone), brokerSignal, ...extra,
     });
   };
 
@@ -10045,7 +10197,8 @@ export const OandaProChart: React.FC<{
       return (
         <tr key={`scalp-entry-${id}`} className="border-t border-indigo-200 bg-indigo-50/80">
           <td className="px-2 py-1 font-black text-slate-800">
-            <div>{(sourceSetup?.zoneTimeframe ?? chartEntryRecords.find(record => record.id === id)?.zoneTimeframe) === 'M15' && trade.signal.timeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {zone}<ZoneSourceTimeframeLabel timeframe={sourceSetup?.zoneTimeframe
+            <div>{isAbhi15OneRoute(sourceSetup?.zoneTimeframe ?? chartEntryRecords.find(record => record.id === id)?.zoneTimeframe,
+              trade.signal.timeframe) ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {zone}<ZoneSourceTimeframeLabel timeframe={sourceSetup?.zoneTimeframe
               ?? chartEntryRecords.find(record => record.id === id)?.zoneTimeframe} /></div>
             {sourceTrade.zoneRiskMultiplier !== undefined && <div className="text-[9px] font-bold text-indigo-700">
               {sourceTrade.zoneRiskMultiplier * 100}% of selected risk
@@ -10085,7 +10238,7 @@ export const OandaProChart: React.FC<{
       .slice(0, 3).map(({ zone, zoneTimeframe, trade }) => (
         <tr key={`blocked-scalp-${zoneTimeframe}-${zone.id}-${trade.signal.time}`}
           className="border-t border-amber-200 bg-amber-50/80">
-          <td className="px-2 py-1 font-black text-slate-700">{zoneTimeframe === 'M15' && trade.signal.timeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
+          <td className="px-2 py-1 font-black text-slate-700">{isAbhi15OneRoute(zoneTimeframe, trade.signal.timeframe) ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
           <td className="px-2 py-1 font-bold text-slate-600">BUY SETUP</td>
           <td className="px-2 py-1 text-slate-400">—</td>
           <td className="px-2 py-1 text-center font-black text-slate-600">{trade.signal.type}</td>
@@ -10102,7 +10255,7 @@ export const OandaProChart: React.FC<{
       .slice(0, 3).map(({ zone, zoneTimeframe, trade, opposingZoneBlock }) => (
         <tr key={`opposing-scalp-${zoneTimeframe}-${zone.id}-${trade.signal.time}`}
           className="border-t border-amber-200 bg-amber-50/80">
-          <td className="px-2 py-1 font-black text-slate-700">{zoneTimeframe === 'M15' && trade.signal.timeframe === 'M1' ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
+          <td className="px-2 py-1 font-black text-slate-700">{isAbhi15OneRoute(zoneTimeframe, trade.signal.timeframe) ? ABHI_15_1_STRATEGY_NAME : 'SCALP'} · {executionZoneName(zone)}<ZoneSourceTimeframeLabel timeframe={zoneTimeframe} /></td>
           <td className="px-2 py-1 font-bold text-slate-600">
             {trade.signal.direction === 'bullish' ? 'BUY' : 'SELL'} SETUP
           </td>
@@ -10288,7 +10441,7 @@ export const OandaProChart: React.FC<{
                 : pending ? 'text-amber-700' : 'text-emerald-700'
           }`}>
             <ZoneFibExitDetails trade={displayedTrade} mt5Signal={mt5Signal} asOf={tradeDisplayAsOf}>
-            <ZoneTableTapAge barsAgo={latestZoneTapBarsAgo(zone, displayCandles)}>
+            <ZoneTableTapAge barsAgo={latestTapAge(zone)}>
             {pullback ? <ZonePullbackTradeStatus setup={pullback} /> : <ZoneEntryReadinessText readiness={readiness} compactLabel={completedStatus ?? (isCompletedTrade(outsideTimePreview)
               ? <TradeStatusText trade={outsideTimePreview!} />
               : mt5Signal ? mt5SignalStatusLabel(mt5Signal)
@@ -10349,7 +10502,7 @@ export const OandaProChart: React.FC<{
       const measurement = confluenceFirstValue(zone, (member) => (
         measureTradeableFibZone(member, marketConfig.pipSize)
       )) ?? measureListedZone(zone, marketConfig.pipSize);
-      const tapBarsAgo = latestZoneTapBarsAgo(zone, displayCandles);
+      const tapBarsAgo = latestTapAge(zone);
       const latestTap = confluenceLatestTap(zone);
       const tapCount = displayedTapCount(zone);
       const repeatedTap = marketSymbol === 'XAUUSD' && (tapCount ?? 0) > 1;
@@ -10559,7 +10712,7 @@ export const OandaProChart: React.FC<{
               : trade.status === 'sl-hit' ? 'text-rose-700' : 'text-emerald-700'
             }`}>
               <ZoneFibExitDetails trade={trade} mt5Signal={mt5Signal} asOf={tradeDisplayAsOf}>
-              <ZoneTableTapAge barsAgo={latestZoneTapBarsAgo(zone, displayCandles)}>
+              <ZoneTableTapAge barsAgo={latestTapAge(zone)}>
               <ZoneEntryReadinessText readiness={zoneReadiness(zone, trade)} compactLabel={
                 completedStatus ?? <>{mt5Signal
                   ? mt5SignalStatusLabel(mt5Signal) : <TradeStatusText trade={trade} />}</>
@@ -10680,21 +10833,21 @@ export const OandaProChart: React.FC<{
               onClick={() => setMt5SettingsOpen((visible) => !visible)}
               className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black transition ${
                 mt5Status?.config.enabled
-                  ? mt5Status.config.dryRun || mt5Status.marketData?.fresh !== true
+                  ? mt5Status.config.dryRun || mt5Status.marketData?.fresh !== true || mt5PermissionBlock
                     ? 'border-amber-300 bg-amber-50 text-amber-800'
                     : 'border-emerald-300 bg-emerald-50 text-emerald-800'
                   : 'border-slate-300 bg-slate-50 text-slate-600'
               }`}
-              title="Open MT5 automatic execution settings"
+              title={mt5PermissionBlock ?? 'Open MT5 automatic execution settings'}
             >
               <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${
-                mt5Status?.bridge.connected && mt5Status.marketData?.fresh
+                mt5Status?.bridge.connected && mt5Status.marketData?.fresh && !mt5PermissionBlock
                   ? 'bg-emerald-500' : 'bg-slate-400'
               }`} />
               MT5 {mt5Status?.config.enabled
                 ? mt5Status.config.dryRun
                   ? 'DRY RUN'
-                  : mt5Status.marketData?.fresh ? 'AUTO ON' : 'AUTO WAIT'
+                  : mt5PermissionBlock ? 'AUTO BLOCKED' : mt5Status.marketData?.fresh ? 'AUTO ON' : 'AUTO WAIT'
                 : 'OFF'}
             </button>
             {mt5SettingsOpen && mt5Status && (
@@ -10844,7 +10997,7 @@ export const OandaProChart: React.FC<{
                         </div>
                       </div>;
                     })}
-                    <p className="text-[8px] text-slate-500">{ABHI_15_1_STRATEGY_NAME}: M15 structure with M1 entry (5-pip buffer). H1/M5 engulfing uses an 8-pip buffer. Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. TJL2, QML grades, ISS L4 or valid Fib use full risk; other zones use half.</p>
+                    <p className="text-[8px] text-slate-500">{ABHI_15_1_STRATEGY_NAME}: M15 structure with M1 entry or H1 structure with M5 entry. The entry-timeframe stop buffer is 5 pips for M1 and 8 pips for M5. Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. TJL2, QML grades, ISS L4 or valid Fib use full risk; other zones use half.</p>
                     <p className="text-[9px] font-bold text-indigo-800">Abhi 15/1 exits: 50% at 1R with break-even protection, another 30% at 3R, then the final 20% at the nearest confirmed M15 turning low/high or opposing zone beyond 3R. A later completed M15 close must confirm the turn before entry. The original opposing-zone entry qualification still applies.</p>
                   </fieldset>}
 
@@ -11524,29 +11677,6 @@ export const OandaProChart: React.FC<{
                 <TradeStrategyCheckboxes label="Shared history strategies" selected={historyStrategies} onChange={setHistoryStrategies} />
               </div>
             </details>
-            {canAdmin && <details ref={backtestingMenuRef} className="relative" onKeyDown={event => {
-              if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false;
-                event.currentTarget.querySelector('summary')?.focus(); }
-            }}>
-              <summary aria-label="Backtesting studies" className={`cursor-pointer list-none whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] font-black ${
-                showTrendlineStudy || showVolumeStudy || showBollingerStudy ? 'border-indigo-300 bg-indigo-100 text-indigo-800' : 'border-indigo-200 bg-indigo-50 text-indigo-700'
-              }`}>BACKTESTING ▾</summary>
-              <div role="group" aria-label="Backtesting study choices" className="absolute left-1/2 top-full z-[70] mt-1 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-indigo-200 bg-white p-1.5 text-xs shadow-xl">
-                <button type="button" aria-label="Open Trendline Study" aria-pressed={showTrendlineStudy}
-                  onClick={() => openBacktestingStudy('trendline')} className="flex w-full items-center justify-between rounded px-3 py-2 text-left font-semibold text-violet-800 hover:bg-violet-50">
-                  Trendline Study {showTrendlineStudy && <span className="text-[9px]">OPEN</span>}
-                </button>
-                <button type="button" aria-label="Open Volume Engulfing Study" aria-pressed={showVolumeStudy}
-                  onClick={() => openBacktestingStudy('volume')} className="flex w-full items-center justify-between rounded px-3 py-2 text-left font-semibold text-teal-800 hover:bg-teal-50">
-                  Volume Engulfing Study {showVolumeStudy && <span className="text-[9px]">OPEN</span>}
-                </button>
-                <button type="button" aria-label="Open Bollinger M5 Study" aria-pressed={showBollingerStudy} disabled={marketSymbol !== 'XAUUSD'}
-                  title={marketSymbol === 'XAUUSD' ? 'Open the Bollinger 5-minute study' : 'Select Gold / XAUUSD to use Bollinger M5'}
-                  onClick={() => openBacktestingStudy('bollinger')} className="flex w-full items-center justify-between rounded px-3 py-2 text-left font-semibold text-blue-800 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40">
-                  Bollinger M5 Study {showBollingerStudy && <span className="text-[9px]">OPEN</span>}
-                </button>
-              </div>
-            </details>}
             <div className="relative flex">
               <button
                 type="button"
@@ -11751,7 +11881,9 @@ export const OandaProChart: React.FC<{
             ) : (
               <>
                 <button
-                  onClick={() => setReplayIndex((index) => Math.max(1, (index ?? 1) - 1))}
+                  onClick={() => void prepareReplayIndex(Math.max(1, replayIndex - 1))}
+                  disabled={replayAnalyzing}
+                  aria-busy={replayAnalyzing}
                   className="rounded-full border border-violet-200 bg-white px-1.5 py-px text-[7px] font-black leading-3 text-violet-700 hover:bg-violet-50"
                   title="Previous candle"
                 >
@@ -11776,7 +11908,9 @@ export const OandaProChart: React.FC<{
                   {replayPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
                 </button>
                 <button
-                  onClick={() => setReplayIndex((index) => Math.min(candles.length - 1, (index ?? 1) + 1))}
+                  onClick={() => void prepareReplayIndex(Math.min(candles.length - 1, replayIndex + 1))}
+                  disabled={replayAnalyzing}
+                  aria-busy={replayAnalyzing}
                   className="rounded-full border border-violet-200 bg-white px-1.5 py-px text-[7px] font-black leading-3 text-violet-700 hover:bg-violet-50"
                   title="Next candle"
                 >
@@ -12044,19 +12178,23 @@ export const OandaProChart: React.FC<{
             chartRef={chartRef} seriesRef={candleSeriesRef} onClose={() => setShowBollingerStudy(false)}
             onShowM5={() => changeTimeframe('M5')}
             onRecords={setBollingerChartRecords} />}
-          {canAdmin && visitedStudies.volume && <div hidden={!showVolumeStudy}><VolumeEngulfingStudy active={showVolumeStudy}
+          {canAdmin && visitedStudies.volume && <div hidden={!showVolumeStudy}>
+            <Suspense fallback={<div role="status" className="p-3 text-sm text-slate-500">Loading Volume Study…</div>}>
+            <VolumeEngulfingStudy active={showVolumeStudy}
             symbol={marketSymbol} timeframe={granularity}
             chartCandles={displayCandles} candles={vipCandles}
             chartRef={chartRef} seriesRef={candleSeriesRef}
             onClose={() => setShowVolumeStudy(false)}
-          /></div>}
-          {canAdmin && visitedStudies.trendline && <div hidden={!showTrendlineStudy}><TrendlineStudy active={showTrendlineStudy}
+          /></Suspense></div>}
+          {canAdmin && visitedStudies.trendline && <div hidden={!showTrendlineStudy}>
+            <Suspense fallback={<div role="status" className="p-3 text-sm text-slate-500">Loading Trendline Study…</div>}>
+            <TrendlineStudy active={showTrendlineStudy}
             symbol={marketSymbol} pipSize={marketConfig.pipSize} timeframe={granularity}
             entryArrows={entryArrowStudyEntries}
             chartCandles={displayCandles} candles={vipCandles} tradingTimeEnabled={tradingTimeEnabled}
             chartRef={chartRef} seriesRef={candleSeriesRef} hostRef={hostRef}
             onClose={() => setShowTrendlineStudy(false)}
-          /></div>}
+          /></Suspense></div>}
           {showEntryArrows && hoveredEntry && visibleEntryHovers.some(entry => entry.id === hoveredEntry.entry.id) && (() => {
             const { entry, x, y } = hoveredEntry;
             const { trade } = entry;
@@ -12459,7 +12597,7 @@ export const OandaProChart: React.FC<{
                   <option value={10}>10x</option>
                 </select>
               </label>
-              <button onClick={beginReplay} className="rounded bg-violet-600 px-2 py-1 text-[10px] font-black text-white hover:bg-violet-700">START</button>
+              <button onClick={beginReplay} disabled={replayAnalyzing} aria-busy={replayAnalyzing} className="rounded bg-violet-600 px-2 py-1 text-[10px] font-black text-white hover:bg-violet-700">{replayAnalyzing ? 'Preparing…' : 'START'}</button>
               <button onClick={() => setReplaySelecting(false)} className="rounded border border-slate-200 px-2 py-1 text-[10px] font-black text-slate-500 hover:bg-slate-100">CANCEL</button>
             </div>
           )}

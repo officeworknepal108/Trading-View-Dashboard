@@ -240,17 +240,24 @@ interface StructurePoint {
 const HOUR_SECONDS = 60 * 60;
 const DAY_SECONDS = 24 * HOUR_SECONDS;
 const WEEK_SECONDS = 7 * DAY_SECONDS;
+const newYorkDaylightByYear = new Map<number, { start: number; end: number }>();
+const forexSessionStarts = new Map<number, number>();
 
 function newYorkUtcOffsetSeconds(timestamp: number): number {
   const date = new Date(timestamp * 1000);
   const year = date.getUTCFullYear();
-  const marchFirst = new Date(Date.UTC(year, 2, 1));
-  const novemberFirst = new Date(Date.UTC(year, 10, 1));
-  const secondSundayInMarch = 8 + ((7 - marchFirst.getUTCDay()) % 7);
-  const firstSundayInNovember = 1 + ((7 - novemberFirst.getUTCDay()) % 7);
-  const daylightStart = Date.UTC(year, 2, secondSundayInMarch, 7) / 1000;
-  const daylightEnd = Date.UTC(year, 10, firstSundayInNovember, 6) / 1000;
-  return timestamp >= daylightStart && timestamp < daylightEnd ? -4 * HOUR_SECONDS : -5 * HOUR_SECONDS;
+  let daylight = newYorkDaylightByYear.get(year);
+  if (!daylight) {
+    const marchFirst = new Date(Date.UTC(year, 2, 1));
+    const novemberFirst = new Date(Date.UTC(year, 10, 1));
+    const secondSundayInMarch = 8 + ((7 - marchFirst.getUTCDay()) % 7);
+    const firstSundayInNovember = 1 + ((7 - novemberFirst.getUTCDay()) % 7);
+    daylight = { start: Date.UTC(year, 2, secondSundayInMarch, 7) / 1000,
+      end: Date.UTC(year, 10, firstSundayInNovember, 6) / 1000 };
+    newYorkDaylightByYear.set(year, daylight);
+    if (newYorkDaylightByYear.size > 64) newYorkDaylightByYear.delete(newYorkDaylightByYear.keys().next().value!);
+  }
+  return timestamp >= daylight.start && timestamp < daylight.end ? -4 * HOUR_SECONDS : -5 * HOUR_SECONDS;
 }
 
 function newYorkLocalToUtc(year: number, month: number, day: number, hour: number): number {
@@ -267,8 +274,13 @@ function forexSessionDayStart(timestamp: number): number {
   const local = new Date(localTimestamp * 1000);
   let localDate = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 17) / 1000;
   if (localTimestamp < localDate) localDate -= DAY_SECONDS;
+  const cached = forexSessionStarts.get(localDate);
+  if (cached !== undefined) return cached;
   const date = new Date(localDate * 1000);
-  return newYorkLocalToUtc(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 17);
+  const start = newYorkLocalToUtc(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 17);
+  forexSessionStarts.set(localDate, start);
+  if (forexSessionStarts.size > 4096) forexSessionStarts.delete(forexSessionStarts.keys().next().value!);
+  return start;
 }
 
 /**
@@ -970,9 +982,28 @@ export function createEngulfingPatternDetector(
   candles: StructureCandle[],
   context: EngulfingReferenceContext = {},
   type4MaxCandles = 10,
+  // Optional, scan-local cache: share only between detectors of this exact
+  // candle snapshot. Zone reference history still participates in every key.
+  patternCache?: Map<string, EngulfingPattern | undefined>,
 ): (endIndex: number) => EngulfingPattern | undefined {
   const referenceStarts = engulfingReferenceStarts(candles, context);
-  return endIndex => detectEngulfingPatternAt(candles, endIndex, type4MaxCandles, referenceStarts);
+  if (!patternCache) return endIndex => detectEngulfingPatternAt(candles, endIndex, type4MaxCandles, referenceStarts);
+  return endIndex => {
+    const current = candles[endIndex];
+    if (!current || current.complete === false || !confirmationCandleHasDirectionalBodyStrength(current)) return undefined;
+    // T1-T4 can consult only the preceding nine reference starts. Different
+    // zones with the same eligibility here have exactly the same pattern.
+    let references = 0;
+    for (let offset = 1; offset < 10; offset++) {
+      if (referenceStarts[endIndex - offset]) references |= 1 << offset;
+    }
+    if (references === 0) return undefined;
+    const key = `${endIndex}:${type4MaxCandles}:${references}`;
+    if (patternCache.has(key)) return patternCache.get(key);
+    const pattern = detectEngulfingPatternAt(candles, endIndex, type4MaxCandles, referenceStarts);
+    patternCache.set(key, pattern);
+    return pattern;
+  };
 }
 
 /** Cheap study prefilter only. A true result is not a qualified entry signal. */
@@ -1210,6 +1241,7 @@ function applyEngulfingConfluence(
 ): SeriesMarker<UTCTimestamp>[] {
   const markerKeys = new Set<string>();
   const markers: SeriesMarker<UTCTimestamp>[] = [];
+  const patternCache = new Map<string, EngulfingPattern | undefined>();
   for (const zone of zones) {
     const majorLiquidity = usesMajorLiquidityTradingRules(zone);
     // A Major Liquidity tap is only an opportunity. It becomes a direct trade
@@ -1219,7 +1251,8 @@ function applyEngulfingConfluence(
     zone.engulfingDirection = undefined;
     zone.engulfingTime = undefined;
     zone.engulfingCandleCount = undefined;
-    const pattern = findZoneEngulfingPattern(candles, zone);
+    const pattern = findZoneEngulfingPattern(candles, zone, 10,
+      createEngulfingPatternDetector(candles, { zone }, 10, patternCache));
     if (!pattern) continue;
     const finalCandle = candles[pattern.endIndex];
     zone.engulfingType = pattern.type;

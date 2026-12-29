@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGoldCountertrendGuard, enforceGoldCountertrendQueue, goldCountertrendDecision, goldCountertrendSignalVisible,
+import { createGoldCountertrendGuard, GoldCountertrendHistoryCache, enforceGoldCountertrendQueue, goldCountertrendDecision, goldCountertrendSignalVisible,
   GOLD_COUNTERTREND_WAIT, GOLD_COUNTERTREND_DATA_WAIT, type GoldCountertrendSignal } from '../src/services/goldCountertrend';
 import type { StructureCandle, StructureLine } from '../src/services/marketStructure';
 import type { MarketTrend, TradeTimeframe } from '../src/services/tradeLevels';
+import { StructureAnalysisCache } from '../src/services/structureAnalysis';
 
 const signal: GoldCountertrendSignal = { symbol: 'XAUUSD', source: 'ENGULFING', tradeStyle: 'INTRADAY',
   direction: 'BUY', signalAt: 3_000_000, signalTimeframe: 'M15' };
@@ -55,6 +56,31 @@ test('mixed higher directions keep their existing policy; missing data waits; ot
 const upward = [100, 102, 104, 103, 102, 105, 107, 106, 105, 108, 110, 109, 108, 111, 113, 112, 111, 114];
 const downward = [...upward, 113, 112, 109, 107, 110, 108, 105, 103, 106, 104, 101];
 const seconds = { M15: 900, H1: 3600, H4: 14400, D: 86400 };
+
+test('persistent replay countertrend cache agrees with fresh calculations after every historical update', () => {
+  const caches = [new StructureAnalysisCache(), new GoldCountertrendHistoryCache()];
+  const feeds = Object.fromEntries(Object.keys(seconds).map(tf => [tf, bars(downward, tf as keyof typeof seconds)]));
+  const compare = () => {
+    const fresh = createGoldCountertrendGuard(feeds);
+    const cached = caches.map(cache => createGoldCountertrendGuard(feeds, cache));
+    for (const signalAt of [9000, 20000, 80000, 2_000_000,
+      signal.signalAt - 18000, signal.signalAt - 9000, signal.signalAt, signal.signalAt + 9000]) {
+      for (const direction of ['BUY', 'SELL'] as const) {
+        const entry = { ...signal, signalAt, direction };
+        for (const guard of cached) assert.deepEqual(guard(entry), fresh(entry));
+      }
+    }
+  };
+  compare(); compare();
+  feeds.M15[10].high += 8;
+  compare();
+  feeds.H1[8].complete = false;
+  compare();
+  feeds.M15 = feeds.M15.slice(0, 15);
+  compare();
+  feeds.D = [];
+  compare();
+});
 function bars(prices: number[], tf: keyof typeof seconds): StructureCandle[] {
   return prices.map((close, i) => {
     const open = prices[Math.max(0, i - 1)];

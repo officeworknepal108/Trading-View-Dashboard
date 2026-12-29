@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TickMarkType, type UTCTimestamp } from 'lightweight-charts';
-import { formatChartTick, formatChartTime } from '../src/services/chartTime';
+import { createCandleTimeCounter, formatChartTick, formatChartTime } from '../src/services/chartTime';
 
 const timestamp = (Date.UTC(2026, 9, 2, 20, 0) / 1000) as UTCTimestamp;
+
+test('indexed candle ages equal full scans across ordering, duplicate times, gaps and boundaries', () => {
+  for (const times of [[], [60, 120, 180, 600, 600, 900], [900, 60, 600, 120, 600], [NaN, -Infinity, 0, Infinity]]) {
+    const candles = times.map(time => ({ time }));
+    const count = createCandleTimeCounter(candles);
+    for (const after of [-Infinity, 0, 60, 120, 121, 600, 900, Infinity, NaN]) {
+      for (const through of [-Infinity, 0, 60, 600, 900, Infinity, NaN]) {
+        assert.equal(count(after, through), candles.filter(c => c.time > after && c.time <= through).length);
+      }
+    }
+  }
+});
 
 test('chart time can be rendered in Nepal, Indian, or UTC time', () => {
   assert.equal(formatChartTime(timestamp, 'UTC'), "Fri 02 Oct '26 08:00 PM");

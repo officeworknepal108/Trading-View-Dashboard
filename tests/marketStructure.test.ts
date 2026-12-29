@@ -2588,3 +2588,21 @@ test('all internal Double CHoCH origin classes and converted zones follow extern
     }
   }
 });
+
+test('scan-local pattern reuse preserves every zone reference and T1-T4 decision', () => {
+  const candles: StructureCandle[] = Array.from({ length: 130 }, (_, index) => {
+    const open = 100 + Math.sin(index / 2) * 8;
+    const close = 100 + Math.sin((index + 1) / 2) * 8;
+    return { time: index * 900, open, close, high: Math.max(open, close) + .2,
+      low: Math.min(open, close) - .2, complete: index !== 129 };
+  });
+  for (const maximum of [3, 5, 10, 20, NaN]) {
+    const shared = new Map();
+    for (const startTime of [-1, 0, 9000, 30000]) for (const bottom of [90, 98, 105]) {
+      const context = { zone: { startTime, bottom, top: bottom + 5, activeFromTime: startTime + 1800 } };
+      const uncached = createEngulfingPatternDetector(candles, context, maximum);
+      const cached = createEngulfingPatternDetector(candles, context, maximum, shared);
+      for (let index = 0; index < candles.length; index++) assert.deepEqual(cached(index), uncached(index));
+    }
+  }
+});

@@ -28,6 +28,45 @@ const candle = (time: number, low: number, high = 3012, open = 3010): StructureC
 const build = (signals: PullbackTableSignal[], bars: StructureCandle[], asOf = 3600) =>
   buildPullbackChartSetups({ signals, candles: { M15: bars }, asOf });
 
+test('Abhi simulated Fib closures reach live and Replay rows without closing rejected broker orders', () => {
+  const signals = [first, second].map((s, i) => ({ ...s, tradeStyle: 'SCALP_1_1' as const,
+    zoneName: 'Abhi Scalp Logic', intradayEntry: undefined,
+    scalpEntry: { ...s.intradayEntry!, version: 4 as const, confirmationClose: 3010, confirmationRange: 20,
+      riskShare: i === 0 ? .4 : .6 }, takeProfit: s.entry + (s.entry - s.stopLoss) * 1.25 }));
+  const [active] = build(signals, [candle(1800, 3007), candle(2700, 3008)]);
+  const fills: ScalpOneToOneChartFill[] = signals.map(s => ({ id: s.id, signal: s, leg: s.scalpEntry.leg,
+    outcome: 'closed', trade: { ...active.trade, entry: s.entry, takeProfit: s.takeProfit,
+      filledAt: 1800, resolvedAt: 2700, status: 'closed', result: 'closed',
+      exitReason: 'FIB_ENGULFING', closePrice: 3020, realizedReturnR: .5,
+      exitZone: { id: 'opposing', name: 'Internal QML', timeframe: 'M15', bottom: 3019, top: 3021 } } }));
+  const rows = buildLiveScalpTableSignals({ brokerSignals: [], records: [], previews: [], fills, asOf: 3600 });
+  const [closed] = build(rows, [candle(1800, 3007), candle(2700, 3008)]);
+  assert.equal(closed.trade.result, 'closed'); assert.equal(closed.drawing, false);
+  assert.equal(closed.markerText, 'FIB EXIT'); assert.equal(closed.netReturnR, .5);
+  assert.ok(closed.legs.every(l => l.outcome === 'closed' && l.exitZone?.name === 'Internal QML'));
+  const render = (signals: PullbackTableSignal[], asOf: number, replay: boolean) => renderToStaticMarkup(React.createElement(PullbackSetupRows,
+    { signals, asOf, replay, style: 'SCALP_1_1', entryCandles: { M15: [candle(1800, 3007), candle(2700, 3008)] }, timeZone: 'UTC' }));
+  assert.doesNotMatch(render(rows, 2700, true), /FIB EXIT|FIB CLOSED/);
+  assert.match(render(rows, 3600, true), /REPLAY: FIB EXIT/);
+  assert.match(render(rows, 3600, false), /CHART: FIB EXIT.*MT5: Not executed/);
+  const rejected = buildLiveScalpTableSignals({ brokerSignals: signals, records: [], previews: [], fills, asOf: 3600 });
+  assert.ok(rejected.every(s => s.status === 'REJECTED' && !s.closedAt && !s.realizedReturnR));
+  assert.match(render(rejected, 3600, false), /CHART: FIB EXIT.*MT5: Not executed/);
+});
+
+test('a chart partial Fib exit shows 80% closed only after the touch candle closes', () => {
+  const signal = { ...first, tradeStyle: 'SCALP_1_1' as const, intradayEntry: undefined, scalpEntry: first.intradayEntry };
+  const [active] = build([signal], [candle(1800, 3008), candle(2700, 3008)]);
+  const fill: ScalpOneToOneChartFill = { id: signal.id, signal, leg: 10, outcome: 'active',
+    trade: { ...active.trade, filledAt: 1800, chartFibPartial: { at: 2700, observedAt: 3600, price: 3020, fraction: .8, zoneId: 'fib' } } };
+  const row = chartSignalFromHistoryFill(fill)!;
+  const render = (asOf: number) => renderToStaticMarkup(React.createElement(PullbackSetupRows, { signals: [row], asOf,
+    replay: true, style: 'SCALP_1_1', entryCandles: { M15: [candle(1800, 3008), candle(2700, 3008)] }, timeZone: 'UTC' }));
+  assert.doesNotMatch(render(2700), /80% FIB EXIT/);
+  assert.match(render(3600), /80% FIB EXIT.*20% REMAINING/);
+  assert.equal(row.status, 'SIMULATED'); assert.equal(row.closedAt, undefined);
+});
+
 test('intraday rows show their source zone, Fib bands, zone range and engulfing direction', () => {
   const zone: StructureZone = { id: 'intraday-zone', name: 'TJL1', category: 'mg', isBuy: true,
     startTime: 900, endTime: 3600, top: 3015, bottom: 3010, active: true, status: 'valid',

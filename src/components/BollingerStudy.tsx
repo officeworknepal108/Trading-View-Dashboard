@@ -19,6 +19,7 @@ const day = (n: number) => new Date(n * 1000).toISOString().slice(0, 10);
 const button = 'rounded-md border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-50 disabled:opacity-40';
 const input = 'mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900';
 const percent = (n: number | null) => n === null ? '—' : `${n.toFixed(1)}%`;
+const EMPTY_RECORDS: BollingerRecord[] = [];
 
 /** Uses study-only history so older trades remain inspectable outside the live chart window. */
 function TradePreview({ record, candles }: { record: BollingerRecord; candles: StructureCandle[] }) {
@@ -95,10 +96,10 @@ export function BollingerStudy(props: Props) {
     const end = day(Math.min(props.cutoff, coverage.through) - .001);
     setTo(end); setFrom(day(Date.parse(end + 'T00:00:00Z') / 1000 - (preset - 1) * 86400));
   }, [coverage, dataSource, preset, props.cutoff]);
-  const historyKey = useMemo(() => JSON.stringify({ m5: (props.candles.M5 ?? []).map(b =>
+  const historyKey = useMemo(() => !props.enabled ? '' : JSON.stringify({ m5: (props.candles.M5 ?? []).map(b =>
     b.time + 300 > props.cutoff || b.complete === false ? { ...b, high: b.open, low: b.open, close: b.open, volume: 0, complete: false } : b),
     h4: (props.candles.H4 ?? []).filter(b => b.complete !== false && b.time + 14400 <= props.cutoff),
-    cutoff: Math.floor(props.cutoff / 300) * 300 }), [props.candles, props.cutoff]);
+    cutoff: Math.floor(props.cutoff / 300) * 300 }), [props.enabled, props.candles, props.cutoff]);
   useEffect(() => {
     setLiveHistory(null); props.onRecords([]);
     if (!props.enabled || props.symbol !== 'XAUUSD') return;
@@ -185,9 +186,9 @@ export function BollingerStudy(props: Props) {
       }
     }
   };
-  const records = props.open && result ? result.records : liveHistory?.records ?? [];
-  const stats = result ? bollingerStats(result.records, result.settings.capital) : null;
-  const monthly = result ? bollingerMonthly(result.records, result.settings.capital) : [];
+  const records = props.open && result ? result.records : liveHistory?.records ?? EMPTY_RECORDS;
+  const stats = useMemo(() => result ? bollingerStats(result.records, result.settings.capital) : null, [result]);
+  const monthly = useMemo(() => result ? bollingerMonthly(result.records, result.settings.capital) : [], [result]);
   const latest = useMemo(() => [...(result?.records ?? [])].reverse(), [result]);
   useEffect(() => { if (result) resultsPanel.current?.scrollIntoView({ block: 'nearest' }); }, [result]);
   const select = (r: BollingerRecord) => { setSelected(r); setChartNote(''); selectedPreview.current?.scrollIntoView({ block: 'nearest' }); };
@@ -215,17 +216,27 @@ export function BollingerStudy(props: Props) {
   }, [props.timeframe, props.candles, selected, focusRequest]);
   useEffect(() => {
     const chart = props.chartRef.current, series = props.seriesRef.current;
-    if (!chart || !series || props.timeframe !== 'M5') { setPositions([]); setLines([]); return; }
+    if (!chart || !series || props.timeframe !== 'M5' || (!props.showArrows && !props.open)) {
+      setPositions(current => current.length ? [] : current);
+      setLines(current => current.length ? [] : current);
+      return;
+    }
     const update = () => {
-      setPositions(props.showArrows || props.open ? records.flatMap(record => {
+      const nextPositions = records.flatMap(record => {
         const x = chart.timeScale().timeToCoordinate(record.entryAt), y = series.priceToCoordinate(record.entry);
         return x === null || y === null ? [] : [{ record, x, y }];
-      }) : []);
-      setLines(selected && (props.open || props.showArrows) ? [
+      });
+      setPositions(current => current.length === nextPositions.length && current.every((point, index) =>
+        point.record === nextPositions[index].record && point.x === nextPositions[index].x
+          && point.y === nextPositions[index].y) ? current : nextPositions);
+      const nextLines = selected ? [
         { label: `BB M5 ENTRY ${selected.entry.toFixed(2)}`, price: selected.entry, color: '#2563eb' },
         { label: `SL ${selected.stopLoss.toFixed(2)}`, price: selected.stopLoss, color: '#dc2626' },
         { label: `TP ${selected.takeProfit.toFixed(2)}`, price: selected.takeProfit, color: '#059669' },
-      ].flatMap(l => { const y = series.priceToCoordinate(l.price); return y === null ? [] : [{ ...l, y }]; }) : []);
+      ].flatMap(l => { const y = series.priceToCoordinate(l.price); return y === null ? [] : [{ ...l, y }]; }) : [];
+      setLines(current => current.length === nextLines.length && current.every((line, index) =>
+        line.label === nextLines[index].label && line.y === nextLines[index].y
+          && line.color === nextLines[index].color) ? current : nextLines);
     };
     update(); chart.timeScale().subscribeVisibleLogicalRangeChange(update);
     const timer = window.setInterval(update, 500);

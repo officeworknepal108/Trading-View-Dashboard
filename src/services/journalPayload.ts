@@ -11,6 +11,14 @@ interface JournalMedia {
   lifecycleStatus?: unknown;
 }
 
+/** Poll responses are JSON. Preserve state identity only when every serialized
+ * trade fact and its ordering are unchanged, including nested and new fields.
+ */
+export function reuseUnchangedJournalTrades<T>(current: T[], incoming: T[]): T[] {
+  return current === incoming || (current.length === incoming.length
+    && JSON.stringify(current) === JSON.stringify(incoming)) ? current : incoming;
+}
+
 /** Chart calculations need trade facts, not the journal's image archive. */
 export function journalDashboardTrades<T extends JournalMedia>(trades: T[]) {
   return trades.map(({
