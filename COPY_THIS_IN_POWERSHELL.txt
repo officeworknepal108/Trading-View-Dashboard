@@ -1,0 +1,7 @@
+﻿COPY THE PRIVATE Dashboard_MT5_Setup new laptop FOLDER TO THE NEW LAPTOP DESKTOP FIRST.
+
+Then open PowerShell and paste this one line:
+
+Set-Location "$env:USERPROFILE\Desktop\Dashboard_MT5_Setup new laptop"; Set-ExecutionPolicy -Scope Process Bypass -Force; .\RUN_THIS_FIRST.ps1
+
+Keep the copied folder private. It contains login, MT5, and journal configuration and should not be uploaded to GitHub.
