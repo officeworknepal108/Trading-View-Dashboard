@@ -35,12 +35,36 @@ function New-BridgeToken {
   return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 }
 
+function Refresh-ProcessPath {
+  $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+  $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+  $env:Path = "$machinePath;$userPath;$env:Path"
+}
+
+function Install-WinGetPackage([string]$PackageId) {
+  $winget = Get-Command winget -ErrorAction SilentlyContinue
+  if (-not $winget) {
+    throw 'Windows Package Manager (winget) is missing. Install Microsoft App Installer, then rerun this setup script.'
+  }
+  Write-Host "Installing $PackageId with Windows Package Manager…"
+  & $winget.Source install --exact --id $PackageId --source winget --accept-source-agreements --accept-package-agreements
+  if ($LASTEXITCODE -ne 0) { throw "Windows could not install $PackageId. Rerun the script after resolving the installer message." }
+  Refresh-ProcessPath
+}
+
 if (-not (Test-Path -LiteralPath 'package.json') -or -not (Test-Path -LiteralPath 'mt5_bridge.py')) {
   throw 'Run this script from the copied dashboard folder. package.json and mt5_bridge.py must be present.'
 }
 
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-  throw 'Node.js/npm is missing. Install Node.js, reopen PowerShell, and run this script again.'
+  Install-WinGetPackage 'OpenJS.NodeJS.LTS'
+  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    throw 'Node.js installed, but npm is not visible yet. Close and reopen PowerShell, then run this script again.'
+  }
+}
+
+if (-not (Get-Command python -ErrorAction SilentlyContinue) -and -not (Get-Command py -ErrorAction SilentlyContinue)) {
+  Install-WinGetPackage 'Python.Python.3.12'
 }
 
 foreach ($pair in @(@('.env', '.env.example'), @('.env.mt5', '.env.mt5.example'))) {
