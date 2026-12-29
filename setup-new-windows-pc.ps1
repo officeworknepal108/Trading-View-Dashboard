@@ -1,7 +1,3 @@
-param(
-  [switch]$AllowLiveExecution
-)
-
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
@@ -93,8 +89,9 @@ if ($dashboardTokenMissing -and $bridgeTokenMissing) {
 }
 
 $liveSetting = Read-EnvSetting '.env.mt5' 'MT5_ALLOW_LIVE_EXECUTION'
-if ($liveSetting -ieq 'YES' -and -not $AllowLiveExecution) {
-  throw 'Live execution is enabled in .env.mt5. Review the MT5 account first; rerun with -AllowLiveExecution only if this computer should place live orders.'
+if ($liveSetting -ieq 'YES') {
+  $confirmation = Read-Host 'Live MT5 execution is enabled. Type START to launch the bridge'
+  if ($confirmation -cne 'START') { Write-Host 'Cancelled. Nothing was started.'; exit 0 }
 }
 
 $pythonCommand = Read-EnvSetting '.env' 'MT5_PYTHON'
@@ -128,13 +125,41 @@ if (-not (Test-Path -LiteralPath 'data/mt5-automation.json')) {
   Write-Warning 'No saved MT5 automation config was copied. The dashboard may start with automation disabled.'
 }
 
-Write-Host 'Installing dashboard dependencies…'
-npm ci
-if ($LASTEXITCODE -ne 0) { throw 'npm ci failed. Fix the displayed error and rerun this script.' }
+if (-not (Test-Path -LiteralPath 'node_modules/.package-lock.json')) {
+  Write-Host 'Installing dashboard dependencies…'
+  npm ci
+  if ($LASTEXITCODE -ne 0) { throw 'npm ci failed. Fix the displayed error and rerun this script.' }
+} else { Write-Host 'Dashboard dependencies are already installed.' }
 
-Write-Host 'Installing MT5 bridge dependencies…'
-& $pythonCommand -m pip install MetaTrader5 requests python-dotenv
-if ($LASTEXITCODE -ne 0) { throw 'Python package installation failed. Fix the displayed error and rerun this script.' }
+& $pythonCommand -m pip show MetaTrader5 requests python-dotenv *> $null
+if ($LASTEXITCODE -ne 0) {
+  Write-Host 'Installing MT5 bridge dependencies…'
+  & $pythonCommand -m pip install MetaTrader5 requests python-dotenv
+  if ($LASTEXITCODE -ne 0) { throw 'Python package installation failed. Fix the displayed error and rerun this script.' }
+} else { Write-Host 'MT5 bridge packages are already installed.' }
 
-Write-Host 'Starting dashboard. The server manages the MT5 bridge when saved automation is enabled.'
-npm run dev
+$secondaryPath = Read-EnvSetting '.env' 'MT5_SECONDARY_PATH'
+if ([string]::IsNullOrWhiteSpace($secondaryPath)) { $secondaryPath = 'C:\Program Files\MetaTrader 5- Account 2\terminal64.exe' }
+foreach ($path in @($terminalPath, $secondaryPath)) {
+  if (Test-Path -LiteralPath $path) { Start-Process -FilePath $path }
+  else { Write-Warning "MT5 terminal not found at $path; skipping it." }
+}
+
+$portValue = Read-EnvSetting '.env' 'PORT'
+if ([string]::IsNullOrWhiteSpace($portValue)) { $portValue = '3002' }
+$port = [int]$portValue
+$serverReady = Test-NetConnection -ComputerName '127.0.0.1' -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue
+if (-not $serverReady) {
+  $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('npm.cmd run dev'))
+  Start-Process -FilePath 'powershell.exe' -WorkingDirectory $PSScriptRoot `
+    -ArgumentList @('-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encodedCommand)
+  for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    Start-Sleep -Seconds 1
+    $serverReady = Test-NetConnection -ComputerName '127.0.0.1' -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue
+    if ($serverReady) { break }
+  }
+}
+if (-not $serverReady) { throw "Dashboard did not open port $port. Check the dashboard PowerShell window for its error." }
+
+Start-Process "http://127.0.0.1:$port"
+Write-Host 'MT5 terminals, dashboard, and browser are started.'
