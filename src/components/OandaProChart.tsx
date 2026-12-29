@@ -2954,9 +2954,9 @@ export const EngulfingAccuracyTable: React.FC<{
               {marketSymbol === 'XAUUSD' && <>
                 {header('Trade style')}
                 {(() => { const rows = summaryRecords.filter((record) => controlledTradeStyle({ ...record, symbol: marketSymbol }) === 'INTRADAY'); return resultRow('INTRADAY', accuracyCounts(rows), rows); })()}
-                {(() => { const rows = summaryRecords.filter((record) => controlledTradeStyle({ ...record, symbol: marketSymbol }) === 'SCALPING'); return resultRow('SCALPING', accuracyCounts(rows), rows); })()}
+                {(() => { const rows = summaryRecords.filter((record) => tradeHistoryStrategy({ ...record, symbol: marketSymbol }) === 'SCALPING'); return resultRow('SCALPING', accuracyCounts(rows), rows); })()}
                 {(() => { const rows = summaryRecords.filter((record) => record.tradeStyle === 'SCALP_1_1'); return resultRow('ABHI SCALP', accuracyCounts(rows), rows); })()}
-                {(() => { const rows = summaryRecords.filter(record => record.tradeStyle === 'BOLLINGER_M5' && !record.mt5Managed && record.brokerTicket === undefined); return resultRow('BB M5 CHART STUDY', accuracyCounts(rows), rows); })()}
+                {(() => { const rows = summaryRecords.filter((record) => tradeHistoryStrategy({ ...record, symbol: marketSymbol }) === 'ABHI_15_1'); return resultRow(tradeHistoryStrategyLabel('ABHI_15_1'), accuracyCounts(rows), rows); })()}
                 {(() => { const rows = summaryRecords.filter(record => record.tradeStyle === 'BOLLINGER_M5' && (record.mt5Managed || record.brokerTicket !== undefined)); return resultRow('BB M5 MT5 FILLS', accuracyCounts(rows), rows); })()}
               </>}
               {header('Trade source')}
