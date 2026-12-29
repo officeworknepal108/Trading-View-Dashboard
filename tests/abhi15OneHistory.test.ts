@@ -78,7 +78,7 @@ test('TP1, TP2, stop loss, and partial-profit break-even labels agree with reali
   assert.equal(counts.wins, 3); assert.equal(counts.losses, 1); assert.equal(counts.totalR, 3.5);
 });
 
-test('history selectors and the accuracy summary display a separate Abhi 15/1 category', () => {
+test('history selectors and the trade-style summary display Abhi 15/1 without a duplicate banner', () => {
   const choices = renderToStaticMarkup(React.createElement(TradeStrategyCheckboxes, {
     label: 'Shared history strategies', selected: ['ABHI_15_1'], onChange: () => undefined,
   }));
@@ -90,8 +90,7 @@ test('history selectors and the accuracy summary display a separate Abhi 15/1 ca
     timeZone: 'UTC', marketSymbol: 'XAUUSD', entryArrowsVisible: true,
     selectedStrategies: ['ABHI_15_1'], onStrategiesChange: () => undefined, onClose: () => undefined,
   }));
-  assert.match(html, /data-testid="abhi-15-1-accuracy-summary"/);
-  assert.match(html, /Closed entries: 4/); assert.match(html, /TP1 hits: 2/); assert.match(html, /TP2 hits: 1/);
-  assert.match(html, /75\.0%/); assert.match(html, /TP1 → BE/); assert.match(html, /1R → BE/);
+  assert.match(html, /Abhi 15\/1 Strategy/);
+  assert.doesNotMatch(html, /abhi-15-1-accuracy-summary/);
   assert.doesNotMatch(html, /Trade ID: general-scalp/);
 });

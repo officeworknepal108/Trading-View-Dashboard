@@ -2814,7 +2814,6 @@ export const EngulfingAccuracyTable: React.FC<{
   const visibleChartIds = new Set(visibleChartLinks.keys());
   const visibleArrowIds = new Set([...visibleChartLinks.values()].flatMap(ids => [...ids]));
   const timeframeCounts = accuracyCounts(summaryRecords);
-  const abhiCounts = abhi15OneAccuracyCounts(summaryRecords);
   const summarySetupCount = summaryRecords.length;
   const availableTimeframes = useMemo(() => Array.from(new Set<TradeTimeframe>(
     [...TIMEFRAMES.map(({ value }) => value),
@@ -2910,15 +2909,6 @@ export const EngulfingAccuracyTable: React.FC<{
       <div className="shrink-0 border-b border-indigo-100 bg-white px-2 py-1 text-[9px] font-bold text-indigo-700">
         {formatHistoryDate(historyWindow.from)} – {formatHistoryDate(historyWindow.to)}
       </div>
-      {selectedStrategies.includes('ABHI_15_1') && <div data-testid="abhi-15-1-accuracy-summary"
-        className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 border-b border-indigo-200 bg-indigo-50 px-2 py-1 text-[9px] font-bold text-indigo-800">
-        <span>Abhi 15/1 Strategy</span><span>Closed entries: {abhiCounts.entries}</span>
-        <span>TP1 hits: {abhiCounts.tp1}</span><span>TP2 hits: {abhiCounts.tp2}</span><span>SL: {abhiCounts.sl}</span>
-        <span>1R → BE: {abhiCounts.oneRBe}</span><span>TP1 → BE: {abhiCounts.tp1Be}</span>
-        <span>Win: {abhiCounts.entries ? `${(100 * abhiCounts.wins / abhiCounts.entries).toFixed(1)}%` : '—'}</span>
-        <span>Net: {abhiCounts.totalR > 0 ? '+' : ''}{abhiCounts.totalR.toFixed(2)}R</span>
-        <span className="text-[8px] font-normal">TP2 hits also count as TP1 hits.</span>
-      </div>}
       <div className="flex shrink-0 items-center gap-1 border-b border-indigo-100 bg-white px-2 py-1 text-[9px] font-bold">
         <button type="button" onClick={() => {
           setActiveTab('SETUPS');
