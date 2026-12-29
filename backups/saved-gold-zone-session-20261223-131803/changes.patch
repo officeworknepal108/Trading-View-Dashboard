@@ -1,0 +1,1576 @@
+diff --git a/mt5_bridge.py b/mt5_bridge.py
+index cf260eb..bcc414c 100644
+--- a/mt5_bridge.py
++++ b/mt5_bridge.py
+@@ -638,7 +638,7 @@ def calculate_volume(signal: dict[str, Any], config: dict[str, Any], symbol_info
+     # Only scalping positions need enough volume for the 50%-at-1R exit.
+     if signal.get("tradeStyle") == "SCALPING" and signal.get('zoneExitMode') != 'FULL_3R':
+         partial = calculate_partial_close_volume(volume, volume, symbol_info)
+-        if signal.get('zoneExitMode') == 'HALF_1R_BE' and abs(partial - volume / 2) > float(symbol_info.volume_step) * 1e-6:
++        if signal.get('zoneExitMode') in ('HALF_1R_BE', 'HALF_3R_ZONE') and abs(partial - volume / 2) > float(symbol_info.volume_step) * 1e-6:
+             raise RuntimeError('Gold zone volume must support an exact 50% partial close.')
+     return volume
+ 
+@@ -662,6 +662,10 @@ def checked_live_entry_price(signal: dict[str, Any], config: dict[str, Any],
+         live_rr = ((target - price) if buy else (price - target)) / abs(price - stop)
+         if abs(live_rr - 1.5) > .05:
+             raise RuntimeError('Live Bollinger M5 entry moved outside the 1.5R tolerance; fixed exits are preserved.')
++    if signal.get('zoneExitMode') == 'HALF_3R_ZONE':
++        risk = abs(price - stop)
++        if risk > 5 + 1e-8 or (float(signal['takeProfit']) - price) * (1 if buy else -1) + 1e-6 < 3 * risk:
++            raise RuntimeError('Live Gold zone entry exceeds 50 pips or leaves less than 3R to its frozen target.')
+     if not is_limit:
+         spread = float(tick.ask) - float(tick.bid)
+         if not math.isfinite(spread) or spread < 0:
+@@ -944,11 +948,11 @@ def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> N
+     pair = (signal.get('zoneTimeframe'), signal.get('signalTimeframe'))
+     if (signal.get('tradeStyle') != 'SCALPING' or signal.get('source') != 'ENGULFING'
+             or pair not in (('M15', 'M1'), ('H1', 'M5'))
+-            or mode not in ('FULL_3R', 'HALF_1R_BE') or config.get('zoneEngulfingExitMode') != mode):
++            or mode not in ('FULL_3R', 'HALF_1R_BE', 'HALF_3R_ZONE') or config.get('zoneEngulfingExitMode') != mode):
+         raise RuntimeError('Gold zone engulfing requires its configured exit rule and timeframe pair.')
+     kind = signal.get('engulfingType')
+-    if kind not in ('T1', 'T2', 'T3') or signal.get('orderType') != 'MARKET':
+-        raise RuntimeError('Gold zone entry requires one T1/T2/T3 next-open market entry.')
++    if kind not in ('T1', 'T2', 'T3') or signal.get('orderType') not in (('MARKET', 'LIMIT') if mode == 'HALF_3R_ZONE' else ('MARKET',)):
++        raise RuntimeError('Gold zone entry requires T1/T2/T3 and a permitted market/limit order.')
+     context = signal.get('journalContext') or {}
+     direction = 'bullish' if signal.get('direction') == 'BUY' else 'bearish'
+     if (context.get('biasAtEntry') or {}).get('H1') != direction:
+@@ -974,9 +978,21 @@ def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> N
+     risk = (1 if buy else -1) * (float(signal['entry']) - stop)
+     if risk <= 0 or abs(float(signal['stopLoss']) - stop) > 1e-6:
+         raise RuntimeError('Gold zone stop must use the whole pattern plus its 5/8-pip buffer.')
+-    if abs(float(signal['takeProfit']) - (float(signal['entry']) + (1 if buy else -1) * 3 * risk)) > 1e-6:
++    if mode == 'HALF_3R_ZONE':
++        target = signal.get('zoneTarget') or {}
++        sign = 1 if buy else -1
++        if (risk > 5 + 1e-8 or (signal['orderType'] == 'LIMIT' and abs(risk - 5) > 1e-6)
++                or target.get('timeframe') != pair[0] or not target.get('id')
++                or abs(float(target.get('knownAt', -1)) - float(signal['calculatedAt'])) > 1e-6
++                or not all(type(target.get(k)) in (int, float) and math.isfinite(target[k]) for k in ('price', 'bottom', 'top'))
++                or target['bottom'] > target['top']
++                or abs(target['price'] - (target['bottom'] if buy else target['top'])) > 1e-6
++                or abs(float(signal['takeProfit']) - target['price']) > 1e-6
++                or sign * (target['price'] - float(signal['entry'])) + 1e-6 < 3 * risk):
++            raise RuntimeError('Gold zone requires maximum 50-pip risk and the nearest same-timeframe opposing target at least 3R away.')
++    elif abs(float(signal['takeProfit']) - (float(signal['entry']) + (1 if buy else -1) * 3 * risk)) > 1e-6:
+         raise RuntimeError('Gold zone final target must remain at 3R of original risk.')
+-    preferred = signal.get('zoneName') in ('TJL2', 'QML', 'QML+', 'QML++', 'QML A+', 'QML A++')
++    preferred = signal.get('zoneName') in ('TJL2', 'QML', 'QML+', 'QML++', 'QML A+', 'QML A++', 'ISS L4')
+     expected = 1 if preferred or context.get('fibSource') == 'ZONE FIB' else .5
+     if isinstance(signal.get('zoneRiskMultiplier'), bool) or signal.get('zoneRiskMultiplier') != expected:
+         raise RuntimeError('Gold zone risk allocation does not match the qualified zone.')
+@@ -986,6 +1002,8 @@ def check_safety(signal: dict[str, Any], config: dict[str, Any]) -> tuple[Any, A
+     check_strategy_selection(signal, config)
+     if 'zoneRiskMultiplier' in signal:
+         validate_zone_engulfing(signal, config)
++        if signal.get('zoneExitMode') == 'HALF_3R_ZONE' and not is_nepal_trading_time():
++            raise RuntimeError('Gold zone entries are only allowed inside Nepal trading sessions.')
+     if signal.get('tradeStyle') == 'BOLLINGER_M5':
+         validate_bollinger_m5(signal, config)
+     if signal.get('intradayEntry'):
+@@ -1052,7 +1070,7 @@ def check_safety(signal: dict[str, Any], config: dict[str, Any]) -> tuple[Any, A
+         raise RuntimeError("Invalid BUY entry/SL/TP order.")
+     if signal["direction"] == "SELL" and not tp < entry < sl:
+         raise RuntimeError("Invalid SELL entry/SL/TP order.")
+-    if pullback_entry(signal):
++    if pullback_entry(signal) or signal.get('zoneExitMode') == 'HALF_3R_ZONE':
+         current = float(tick.bid if signal['direction'] == 'BUY' else tick.ask)
+         if (signal['direction'] == 'BUY' and (current <= sl or current >= tp)
+                 or signal['direction'] == 'SELL' and (current >= sl or current <= tp)):
+@@ -1207,19 +1225,19 @@ def place_signal(signal: dict[str, Any], config: dict[str, Any]) -> dict[str, An
+         "type_time": mt5.ORDER_TIME_GTC,
+     }
+     expiry_modes = int(getattr(info, 'expiration_mode', 1))
+-    if pullback_entry(signal) and is_limit:
++    if (pullback_entry(signal) or signal.get('zoneExitMode') == 'HALF_3R_ZONE') and is_limit:
+         if expiry_modes & 4:  # SYMBOL_EXPIRATION_SPECIFIED
+             request['type_time'] = mt5.ORDER_TIME_SPECIFIED
+             request['expiration'] = int(signal['expiresAt']) + BROKER_TIME_OFFSET
+         elif not expiry_modes & 1:  # SYMBOL_EXPIRATION_GTC
+             raise RuntimeError('Broker supports neither exact pending expiry nor bridge-managed GTC orders.')
+     result = send_with_filling_fallback(request, risk_config=config, entry_signal=signal,
+-        allow_gtc_expiry_fallback=bool(pullback_entry(signal) and is_limit and expiry_modes & 1))
++        allow_gtc_expiry_fallback=bool((pullback_entry(signal) or signal.get('zoneExitMode') == 'HALF_3R_ZONE') and is_limit and expiry_modes & 1))
+     status = "PLACED" if is_limit else "ACTIVE"
+     execution_price = float(result.price or price)
+     initial_stop_loss = float(signal["stopLoss"])
+     actual_risk = abs(execution_price - initial_stop_loss)
+-    risk_multiple = 1.0 if 'zoneRiskMultiplier' in signal else float(config.get("moveStopToBreakEvenAtR", 1))
++    risk_multiple = 3.0 if signal.get('zoneExitMode') == 'HALF_3R_ZONE' else 1.0 if 'zoneRiskMultiplier' in signal else float(config.get("moveStopToBreakEvenAtR", 1))
+     actual_risk_free = execution_price + actual_risk * risk_multiple if is_buy else execution_price - actual_risk * risk_multiple
+     details = {
+         "status": status,
+@@ -1288,7 +1306,7 @@ def close_half_position(position: Any, record: dict[str, Any]) -> dict[str, Any]
+         "price": price,
+         "deviation": 20,
+         "magic": MAGIC_NUMBER,
+-        "comment": "KB 50pct at 1R",
++        "comment": "KB 50pct at 3R" if record.get("zoneExitMode") == "HALF_3R_ZONE" else "KB 50pct at 1R",
+     }
+     result = send_with_filling_fallback(request)
+     remaining_position = find_position(record)
+@@ -1309,6 +1327,36 @@ def close_half_position(position: Any, record: dict[str, Any]) -> dict[str, Any]
+     }
+ 
+ 
++def manage_zone_target_partial(position: Any, record: dict[str, Any], signal_id: str) -> bool:
++    """Half at actual-entry 3R, original SL retained, no repeated partial or BE modification."""
++    if record.get('zoneExitMode') != 'HALF_3R_ZONE':
++        return False
++    info = mt5.symbol_info(position.symbol)
++    if not info:
++        raise RuntimeError('Cannot verify volume for Gold zone partial management.')
++    initial_volume = float(record.get('initialVolume') or record.get('volume') or position.volume)
++    already_done = bool(record.get('partialClosedAt')) or float(position.volume) < initial_volume - float(info.volume_step) / 2
++    if already_done:
++        return True
++    tick = mt5.symbol_info_tick(position.symbol)
++    if not tick:
++        return True
++    buy = position.type == mt5.POSITION_TYPE_BUY
++    entry = float(position.price_open)
++    stop = float(record.get('initialStopLoss') or record['stopLoss'])
++    first_target = entry + (1 if buy else -1) * 3 * abs(entry - stop)
++    reached = float(tick.bid) >= first_target if buy else float(tick.ask) <= first_target
++    # When TP1 and the broker's final TP coincide, the attached TP closes the full position.
++    if not reached or abs(first_target - float(record['takeProfit'])) < 1e-6:
++        return True
++    details = close_half_position(position, record)
++    record.update(details)
++    record['status'] = 'ACTIVE'
++    update_status(signal_id, 'ACTIVE', **details,
++                  message='50% closed at 3R; remaining volume keeps its original SL and opposing-zone TP.')
++    return True
++
++
+ def fib_profit_close_volume(volume: float, symbol_info: Any, require_exact: bool = False) -> float:
+     """Size an 80% exit; strict strategy exits close fully when that split is invalid."""
+     current, step, minimum = map(lambda v: Decimal(str(v)), (volume, symbol_info.volume_step, symbol_info.volume_min))
+@@ -1760,7 +1808,7 @@ def pending_order_passed_one_and_half_r(record: dict[str, Any], tick: Any) -> bo
+     risk = abs(entry - stop_loss)
+     if risk <= 0 or tick is None:
+         return False
+-    if record.get('intradayEntry'):
++    if record.get('intradayEntry') or record.get('zoneExitMode') == 'HALF_3R_ZONE':
+         return (float(tick.bid) >= float(record['takeProfit']) if record['direction'] == 'BUY'
+                 else float(tick.ask) <= float(record['takeProfit']))
+     multiple = 1.0 if record.get("tradeStyle") == "SCALP_1_1" else 1.5
+@@ -1835,7 +1883,7 @@ def manage_open_signals(
+                 if ticket and (mt5.orders_get(ticket=ticket) or []):
+                     status = 'CANCELLED'
+                     pullback_cancel = 'Pullback order cancelled: entry deadline or original setup SL/TP reached.'
+-        if status == "PLACED" and config.get("tradingTimeEnabled", False) and not is_nepal_trading_time():
++        if status == "PLACED" and (config.get("tradingTimeEnabled", False) or record.get("zoneExitMode") == "HALF_3R_ZONE") and not is_nepal_trading_time():
+             ticket = int(record.get("brokerTicket") or 0)
+             if ticket and (mt5.orders_get(ticket=ticket) or []):
+                 assert_execution_account()
+@@ -1883,14 +1931,15 @@ def manage_open_signals(
+                         "action": mt5.TRADE_ACTION_REMOVE,
+                         "order": ticket,
+                         "magic": MAGIC_NUMBER,
+-                        "comment": "Pending passed 1R" if record.get("tradeStyle") == "SCALP_1_1" else "Pending passed 1.5R",
++                        "comment": "Zone target before fill" if record.get("zoneExitMode") == "HALF_3R_ZONE" else "Pending passed 1R" if record.get("tradeStyle") == "SCALP_1_1" else "Pending passed 1.5R",
+                     })
+                     if not removal or removal.retcode != mt5.TRADE_RETCODE_DONE:
+                         print(f"Could not remove 1.5R-expired pending order {ticket}: {mt5.last_error()}", file=sys.stderr)
+                         continue
+                     update_status(
+                         signal_id, "CANCELLED",
+-                        message=("Pending order cancelled at the original 1R target before entry."
++                        message=("Pending zone order cancelled at its opposing-zone target before entry."
++                                 if record.get("zoneExitMode") == "HALF_3R_ZONE" else "Pending order cancelled at the original 1R target before entry."
+                                  if record.get("tradeStyle") == "SCALP_1_1"
+                                  else "Pending order cancelled after price moved beyond 1.5R before entry."),
+                     )
+@@ -1902,7 +1951,7 @@ def manage_open_signals(
+                 execution_price = float(position.price_open)
+                 initial_stop_loss = float(record.get("initialStopLoss") or position.sl or record["stopLoss"])
+                 actual_risk = abs(execution_price - initial_stop_loss)
+-                risk_multiple = 1.0 if 'zoneRiskMultiplier' in record else float(config.get("moveStopToBreakEvenAtR", 1))
++                risk_multiple = 3.0 if record.get('zoneExitMode') == 'HALF_3R_ZONE' else 1.0 if 'zoneRiskMultiplier' in record else float(config.get("moveStopToBreakEvenAtR", 1))
+                 risk_free = execution_price + actual_risk * risk_multiple if position.type == mt5.POSITION_TYPE_BUY else execution_price - actual_risk * risk_multiple
+                 record["brokerPosition"] = int(position.ticket)
+                 record["status"] = "ACTIVE"
+@@ -1941,6 +1990,8 @@ def manage_open_signals(
+             )
+             state.pop(signal_id, None)
+             continue
++        if manage_zone_target_partial(position, record, signal_id):
++            continue
+         if record.get('tradeStyle') in ('SCALP_1_1', 'BOLLINGER_M5') or record.get('opposingFibProfitTaken') or record.get('zoneExitMode') == 'FULL_3R':
+             continue  # Its remaining position must reach the original TP/SL, without another 1R partial close.
+         if record.get('zoneExitMode') == 'HALF_1R_BE' and record.get('partialClosedAt'):
+@@ -1950,7 +2001,7 @@ def manage_open_signals(
+         execution_price = float(position.price_open)
+         initial_stop_loss = float(record.get("initialStopLoss") or position.sl or record["stopLoss"])
+         actual_risk = abs(execution_price - initial_stop_loss)
+-        risk_multiple = 1.0 if 'zoneRiskMultiplier' in record else float(config.get("moveStopToBreakEvenAtR", 1))
++        risk_multiple = 3.0 if record.get('zoneExitMode') == 'HALF_3R_ZONE' else 1.0 if 'zoneRiskMultiplier' in record else float(config.get("moveStopToBreakEvenAtR", 1))
+         risk_free = execution_price + actual_risk * risk_multiple if is_buy else execution_price - actual_risk * risk_multiple
+         if status != "RISK_FREE" and abs(float(record.get("riskFree") or 0) - risk_free) > 1e-9:
+             record["executionPrice"] = execution_price
+diff --git a/reports/GOLD-ZONE-ENGULFING-2026-12-23.md b/reports/GOLD-ZONE-ENGULFING-2026-12-23.md
+index 2ea9d65..b8d17f2 100644
+--- a/reports/GOLD-ZONE-ENGULFING-2026-12-23.md
++++ b/reports/GOLD-ZONE-ENGULFING-2026-12-23.md
+@@ -1,56 +1,22 @@
+-# Gold zone engulfing strategy — December 23, 2026
++# Gold zone engulfing strategy - current agreed rules, December 23, 2026
+ 
+-Implemented in the existing Gold SCALPING / ENGULFING routes:
++- H1 market structure supplies BUY/bullish or SELL/bearish direction; candle color is not the direction rule. Structure is calculated without unfinished H1 information.
++- M15 zones use M1 T1/T2/T3 confirmation, with a 5-pip whole-pattern SL buffer. H1 zones use M5 confirmation and an 8-pip buffer. A Gold pip is 0.10 price units.
++- Active valid H1 zones take priority over overlapping M15 zones, even while waiting for M5 confirmation. There is no M1 fallback in that area.
++- Under 60-pip zones need pattern overlap; zones at least 60 pips wide need midpoint-or-deeper contact. Confirmation body must be at least 60% with the directional-wick check. No separate sweep is mandatory for T1; T2/T3 retain their intrinsic sweep geometry.
++- Same-direction structural TJL2 pairs within 50 pips select the lower BUY or higher SELL. Only structural TJL2 IDs are blocked; internal DB/DT eligibility is independent.
++- Both entry routes cap planned entry-to-SL distance at 50 pips. Enter at next consecutive confirmation-timeframe opening if within the cap; otherwise place a limit 50 pips from the unchanged pattern stop.
++- Freeze the nearest active valid opposing zone from the traded zone timeframe at planning. Its facing edge is TP2. No target or less than 3R space means skip; never substitute a farther zone.
++- Close 50% at actual-entry 3R and the remainder at TP2. Keep the original SL throughout. An opposing target exactly at 3R closes the whole position. New signals use HALF_3R_ZONE; the former choices remain only to manage old recorded trades correctly.
++- Pending orders cancel if TP2 is reached before a fill, outside Nepal entry sessions, or under the existing pending-expiry controls. Ambiguous candle ordering is not treated as an executable or profitable chart result.
++- Nepal entry sessions: 05:45-08:15, 11:45-14:45, 17:45-20:45. Existing positions continue after session end.
++- TJL2, QML/QML A+/QML A++, and ISS L4 use 100% of selected scalping risk. Other eligible zones, including internal names and ISS L3, use 100% with numerical Fib confluence, otherwise 50%. Lot sizing uses allocated cash risk and actual stop distance.
++- One used zone cannot enter again. M15/M1 and H1/M5 share one connected-account/symbol position/order slot. Existing broker risk, spread and execution checks remain.
+ 
+-| Zone | Confirmation | Initial SL buffer |
+-|---|---|---|
+-| M15 | M1 T1, T2 or T3 | 5 pips |
+-| H1 | M5 T1, T2 or T3 | 8 pips |
++This revision changes strategy behavior. Earlier saved backtests predate this entry/exit/overlap revision and do not measure its profitability. No live-order activation or account-setting changes are part of this code update.
+ 
+-Direction must agree with fully closed H1 market structure at entry. Neutral
+-direction is excluded. No separate sweep is required. The existing engulfing
+-pattern definitions remain, including the geometry intrinsic to T2/T3.
++## Paired-timeframe trade display
+ 
+-Valid zones under 60 pips require contact. Zones at least 60 pips wide require
+-midpoint or deeper within the qualifying pattern. The final confirmation body
+-must be at least 60% of its range and pass the directional-wick check. Enter
+-at the next contiguous confirmation-timeframe candle's open; do not substitute
+-a capped limit entry. SL is beyond the complete pattern's lowest wick for BUY
+-or highest wick for SELL. One Gold pip is 0.10 in this codebase.
++This strategy displays the same frozen source zone, entry, SL, TP1 and TP2 on M15/M1 or H1/M5, in live charts and replay. Filled entries use green SVG arrows with a yellow outline. Unfilled plans show pending levels without a filled-entry arrow. Completed trades keep their level drawings for review. Details below the zone table identify direction, route, T1/T2/T3, prices, state and whether the source is a backtest simulation, chart simulation or MT5 trade.
+ 
+-TJL2, QML, QML A+ and QML A++ use 100% of selected scalping risk. Other eligible
+-zones use 100% only with valid numerical Fibonacci confluence on that zone;
+-otherwise they use 50%. An inherent DB/DT or major-liquidity label alone does
+-not establish Fibonacci confluence. Other/internal names follow the other-zone
+-rule. Broker lot size uses the allocated cash risk and actual stop distance.
+-
+-Only the first qualifying type may enter each zone. A used zone cannot enter
+-again after closure. Both routes share one position slot for the connected
+-account/symbol; the broker also checks existing positions/orders. Existing
+-Nepal entry sessions apply: 05:45–08:15, 11:45–14:45, 17:45–20:45.
+-
+-## Exit selection
+-
+-The user has not yet specified the replacement for the former sweep-based
+-partial exit. No exit option is selected by default. In Scalping routes,
+-"Zone engulfing exits" offers:
+-
+-- Full position at original 3R with original SL.
+-- Close 50% at 1R, move remaining SL to actual entry, and hold the remainder
+-  to original 3R. Broker volume must allow an exact half close. Failed SL
+-  modification is retried without closing another half or widening the SL.
+-
+-New route entries wait until an exit option is selected. This setting is shared
+-across dashboard terminal profiles. Signals freeze their selected exit mode
+-and risk multiplier; the server scanner owns qualification. These trades do
+-not use the older opposing-Fibonacci exit manager.
+-
+-Chart outcomes compare high-first and low-first OHLC paths. Conflicting order
+-is marked uncertain, and missing bars or unfinished candles do not establish
+-completed profits. Full-3R TP is +3R; half-at-1R plus remainder-at-3R is +2R;
+-half-at-1R followed by an entry-price stop is +0.5R before costs.
+-
+-This revision has functional/regression tests, not a new profitability
+-backtest. December 18 sweep-study results describe the old strategy and do
+-not apply to this revised engulfing strategy. Existing CHoCH route buffers
+-remain 5 pips; other strategy exit behavior is retained.
++The saved December 23 observed-bars HL backtest is included as display-only history. Its records cannot create execution signals. Actual broker data takes priority for matching trades. New trade metadata freezes the original zone for later display after structure changes. Replay hides future setups, fills, results and gap labels. Fit drawing reveals all trade levels when a target is outside the current price view.
+diff --git a/server.ts b/server.ts
+index 1ec7817..f3d8982 100644
+--- a/server.ts
++++ b/server.ts
+@@ -146,6 +146,7 @@ const MT5_TERMINAL_STATUSES = new Set<Mt5SignalStatus>([
+ ]);
+ 
+ const DEFAULT_MT5_CONFIG: Mt5AutomationConfig = {
++  zoneEngulfingExitMode: 'HALF_3R_ZONE',
+   enabled: false,
+   tradingTimeEnabled: false,
+   telegramMessagesEnabled: true,
+@@ -476,8 +477,7 @@ async function readMt5Config(): Promise<Mt5AutomationConfig> {
+     return {
+       ...DEFAULT_MT5_CONFIG,
+       ...parsed,
+-      zoneEngulfingExitMode: ['FULL_3R', 'HALF_1R_BE'].includes(parsed?.zoneEngulfingExitMode)
+-        ? parsed.zoneEngulfingExitMode : undefined,
++      zoneEngulfingExitMode: 'HALF_3R_ZONE',
+       telegramMessagesEnabled: parsed?.telegramMessagesEnabled !== false,
+       scalpingEnabled: parsed?.scalpingEnabled !== false,
+       scalpingEngulfingTimeframes: normalizeScalpingTimeframes(parsed?.scalpingEngulfingTimeframes),
+@@ -642,8 +642,7 @@ function sanitizeMt5Config(candidate: any, current: Mt5AutomationConfig): Mt5Aut
+   };
+   return {
+     ...current,
+-    zoneEngulfingExitMode: ['FULL_3R', 'HALF_1R_BE'].includes(candidate?.zoneEngulfingExitMode)
+-      ? candidate.zoneEngulfingExitMode : current.zoneEngulfingExitMode,
++    zoneEngulfingExitMode: 'HALF_3R_ZONE',
+     enabled: candidate?.enabled === undefined ? current.enabled : candidate.enabled === true,
+     tradingTimeEnabled: candidate?.tradingTimeEnabled === undefined
+       ? current.tradingTimeEnabled : candidate.tradingTimeEnabled === true,
+@@ -1292,7 +1291,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
+       );
+       if (scalpTimeframe && config.scalpingEnabled && config.zoneEngulfingExitMode) {
+         const scalpSignal = findGoldScalpingCandleSignal(
+-          zone, zoneTimeframe, candles[scalpTimeframe], zoneH1TrendAt,
++          zone, zoneTimeframe, candles[scalpTimeframe], zoneH1TrendAt, zones,
+         );
+         const scalpRule = goldScalpingTradeRule(zoneTimeframe, scalpTimeframe);
+         if (scalpSignal && scalpRule && !isGoldZoneEntryBlocked(
+@@ -1300,7 +1299,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
+         )) {
+           const scalpClose = scalpSignal.time + AUTOMATION_SECONDS[scalpTimeframe];
+           const scalpTrade = goldScalpingEntryLevels(zone, zoneTimeframe, candles[scalpTimeframe], scalpSignal,
+-            config.zoneEngulfingExitMode);
++            config.zoneEngulfingExitMode, { opposingZones: zones, h1Zones: structures.H1?.zones ?? [] });
+           if (scalpTrade && isExecutableTrade(scalpTrade)
+             && (!config.tradingTimeEnabled || scalpTrade.filledAt === undefined
+               || isNepalTradingTime(scalpTrade.filledAt))) {
+@@ -1314,7 +1313,7 @@ async function scanMt5AutomationSignals(): Promise<number> {
+             const volumeContext = journalVolumeContext(candles[scalpTimeframe], scalpSignal);
+             scalpCandidate.journalContext = {
+               biasAtEntry: { ...journalBiasAt(candles, scalpClose), H1: goldScalpingH1TrendAt(candles.H1, scalpClose) },
+-              autoReason: `Gold zone engulfing ${zoneTimeframe}/${scalpTimeframe}: closed H1 direction, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, one trade per zone.`,
++              autoReason: `Gold zone engulfing ${zoneTimeframe}/${scalpTimeframe}: H1 structure agreement, H1 overlap priority, valid zone depth, ${scalpSignal.type} body >=60%, ${scalpTrade.zoneRiskMultiplier! * 100}% selected risk, ${scalpRule.stopBufferPips}-pip pattern SL, maximum 50-pip risk, half at 3R / remainder at opposing zone, original SL retained, one trade per zone.`,
+               fibSource: goldScalpingHasFibConfluence(zone, scalpClose) ? 'ZONE FIB' : undefined,
+               fibBand: zone.fibBand,
+               fibLevels: journalFibLevels(zone.fibSourcePrice, zone.fibZeroPrice),
+@@ -1687,7 +1686,7 @@ async function updateMt5JournalRecord(
+       source: signal.source,
+       tradeStyle: signal.tradeStyle,
+       zoneRiskMultiplier: signal.zoneRiskMultiplier,
+-      zoneExitMode: signal.zoneExitMode,
++      zoneExitMode: signal.zoneExitMode, zoneTarget: signal.zoneTarget, zoneEntry: signal.zoneEntry,
+       intradaySetupRiskMultiplier: signal.intradaySetupRiskMultiplier,
+       intradayAfterScalpSignalId: signal.intradayAfterScalpSignalId,
+       scalpEntry: signal.scalpEntry,
+diff --git a/src/components/OandaProChart.tsx b/src/components/OandaProChart.tsx
+index 3b3ea55..eb8e2fa 100644
+--- a/src/components/OandaProChart.tsx
++++ b/src/components/OandaProChart.tsx
+@@ -1,3 +1,4 @@
++import { buildGoldZoneTradeDisplays, goldZoneBacktestInputs, GOLD_ZONE_ARROW, type GoldZoneDisplayInput } from '../services/goldZoneTradeDisplay';
+ import { telegramAlertEventKey } from '../services/telegramMessages';
+ import { controlledTradeStyle, normalizeScalpingTimeframes, type ControlledTrade } from '../services/scalpingControls';
+ import { intradaySetupRiskAllocation } from '../services/mt5Automation';
+@@ -209,6 +210,7 @@ import {
+   goldOpposingZoneBlockLabel,
+   isTradeStyleEnabled,
+   mt5SignalDisabledReason,
++  mt5ConnectionMatches,
+   MT5_FIB_EXIT_TIMEFRAMES,
+   type Mt5AutomationStatus,
+   type Mt5StoredSignal,
+@@ -437,6 +439,8 @@ interface DirectZoneEntryDecision {
+ }
+ 
+ interface TradeOverlay {
++  zoneEngulfing?: boolean;
++  zoneContext?: TradeLevels['zoneEntry'];
+   style?: string;
+   zoneId?: string;
+   pullbackSetup?: PullbackChartSetup;
+@@ -795,6 +799,8 @@ function mt5SignalStatusLabel(signal: Mt5StoredSignal): string {
+   if (exit) return exit;
+   if (signal.status === 'QUEUED') return 'MT5 QUEUED';
+   if (signal.status === 'CLAIMED' || signal.status === 'PLACED') return 'MT5 PROCESSING';
++  if (signal.status === 'ACTIVE' && signal.zoneExitMode === 'HALF_3R_ZONE') return signal.partialClosedAt
++    ? 'MT5 ACTIVE · 50% CLOSED AT 3R' : `MT5 ACTIVE · TP1 3R AT ${formatPrice(signal.riskFree)}`;
+   if (signal.status === 'ACTIVE') return signal.tradeStyle === 'SCALPING'
+     ? `MT5 ACTIVE · 1R AT ${formatPrice(signal.riskFree)}` : 'MT5 ACTIVE';
+   if (signal.status === 'RISK_FREE') return 'MT5 1R HIT · RF ACTIVE';
+@@ -2249,9 +2255,9 @@ export function tradeDrawingFromRecord(record: JournalTradeRecord): TradeLevels
+   const bullish = record.direction === 'bullish';
+   return {
+     ...sanitizeTradeExitMetadata(record),
+-    zoneRiskMultiplier: record.zoneRiskMultiplier, zoneExitMode: record.zoneExitMode,
++    zoneRiskMultiplier: record.zoneRiskMultiplier, zoneExitMode: record.zoneExitMode, zoneTarget: record.zoneTarget, zoneEntry: record.zoneEntry,
+     entry: record.entry, stopLoss: record.stopLoss, takeProfit: record.takeProfit,
+-    riskFree: record.entry + (bullish ? 1 : -1) * Math.abs(record.entry - record.stopLoss),
++    riskFree: record.entry + (bullish ? 1 : -1) * Math.abs(record.entry - record.stopLoss) * (record.zoneExitMode === 'HALF_3R_ZONE' ? 3 : 1),
+     riskFreeEnabled: record.zoneExitMode ? record.zoneExitMode === 'HALF_1R_BE'
+       : record.tradeStyle === 'SCALPING', riskPips: record.riskPips, rewardRisk: record.rewardRisk,
+     status: record.zoneExitMode && record.result === 'open' ? 'active'
+@@ -3181,7 +3187,7 @@ export const OandaProChart: React.FC<{
+   const [showInvalidZones, setShowInvalidZones] = useState(false);
+   const [showTradeLevels, setShowTradeLevels] = useState(true);
+   const [historyStrategies, setHistoryStrategies] = useState<TradeStrategy[]>([...TRADE_STRATEGIES]);
+-  const [showEntryArrows, setShowEntryArrows] = useState(false);
++  const [showEntryArrows, setShowEntryArrows] = useState(true);
+   const showScalpOneToOneArrows = showEntryArrows && historyStrategies.includes('SCALP_1_1');
+   const [showAccuracyTable, setShowAccuracyTable] = useState(false);
+   const [showTrendlineStudy, setShowTrendlineStudy] = useState(false);
+@@ -4481,7 +4487,7 @@ export const OandaProChart: React.FC<{
+         if (!signalTimeframe || !signalData) continue;
+         if (!tradeStyleEnabled({ tradeStyle: 'SCALPING', source: 'ENGULFING', signalTimeframe })) continue;
+         const signal = findGoldScalpingCandleSignal(
+-          zone, zoneTimeframe, signalData.candles, h1TrendAt,
++          zone, zoneTimeframe, signalData.candles, h1TrendAt, zones,
+         );
+         const rule = goldScalpingTradeRule(zoneTimeframe, signalTimeframe);
+         if (!signal || !rule) continue;
+@@ -4491,7 +4497,7 @@ export const OandaProChart: React.FC<{
+           zone, zoneData.candles, zoneTimeframe, marketConfig.pipSize, signal.time,
+         )) continue;
+         const trade = goldScalpingEntryLevels(zone, zoneTimeframe, signalData.candles, signal,
+-          mt5Status.config.zoneEngulfingExitMode);
++          mt5Status.config.zoneEngulfingExitMode, { opposingZones: zones, h1Zones: tableTimeframeData.H1?.structure.zones ?? [] });
+         if (!trade) continue;
+         rows.push({ zone, zoneTimeframe, trade, countertrendBlocked: false });
+       }
+@@ -4499,7 +4505,8 @@ export const OandaProChart: React.FC<{
+     return selectGoldScalpingPortfolio(rows);
+   }, [dayFibAsOf, blockedGoldChartEntry, extremeAPlusMtfBlockedZoneIds, marketConfig.pipSize, marketSymbol, mt5Status?.config.zoneEngulfingExitMode, opposingGoldZones, swingFibMoves, tableTimeframeData, tradeStyleEnabled, zoneEntryRecords]);
+   const goldScalpingAccuracyTrades = useMemo(() => goldScalpingCandidates.filter(
+-    (candidate) => !candidate.countertrendBlocked && !candidate.opposingZoneBlock,
++    (candidate) => !candidate.countertrendBlocked && !candidate.opposingZoneBlock
++      && !(candidate.trade.status === 'closed' && candidate.trade.filledAt === undefined),
+   ), [goldScalpingCandidates]);
+   const blockedGoldScalpingSetups = useMemo(() => goldScalpingCandidates.filter(
+     (candidate) => candidate.countertrendBlocked,
+@@ -4689,7 +4696,7 @@ export const OandaProChart: React.FC<{
+         rewardRisk: trade.rewardRisk,
+         riskPips: trade.riskPips,
+         zoneRiskMultiplier: trade.zoneRiskMultiplier,
+-        zoneExitMode: trade.zoneExitMode,
++        zoneExitMode: trade.zoneExitMode, zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
+         realizedReturnR: trade.realizedReturnR,
+         signalAt: trade.signal.time,
+         openedAt: trade.filledAt,
+@@ -5012,7 +5019,7 @@ export const OandaProChart: React.FC<{
+         engulfingType: trade.signal.type, engulfingCandleCount: trade.signal.candleCount,
+         direction: trade.signal.direction, entry: trade.entry, stopLoss: trade.stopLoss,
+         takeProfit: trade.takeProfit, rewardRisk: trade.rewardRisk, riskPips: trade.riskPips,
+-        zoneRiskMultiplier: trade.zoneRiskMultiplier, zoneExitMode: trade.zoneExitMode,
++        zoneRiskMultiplier: trade.zoneRiskMultiplier, zoneExitMode: trade.zoneExitMode, zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
+       };
+       const zone = zoneId ? displayZones.find(zone => zone.id === zoneId) : undefined;
+       if (source === 'ENGULFING' && zone) Object.assign(reference, journalFibMetadata(zone, trade.signal, zoneTimeframe));
+@@ -5514,11 +5521,11 @@ export const OandaProChart: React.FC<{
+         ? signalAt + TIMEFRAME_SECONDS[signalTimeframe]
+         : storedSignal?.calculatedAt ?? position.openedAt;
+       const trade: TradeLevels & { partialClosedAt?: number } = {
+-        zoneRiskMultiplier: storedSignal?.zoneRiskMultiplier, zoneExitMode: storedSignal?.zoneExitMode,
++        zoneRiskMultiplier: storedSignal?.zoneRiskMultiplier, zoneExitMode: storedSignal?.zoneExitMode, zoneTarget: storedSignal?.zoneTarget, zoneEntry: storedSignal?.zoneEntry,
+         entry: position.priceOpen,
+         stopLoss: position.stopLoss,
+         takeProfit: position.takeProfit,
+-        riskFree: isBuy ? position.priceOpen + riskDistance : position.priceOpen - riskDistance,
++        riskFree: position.priceOpen + (isBuy ? 1 : -1) * riskDistance * (storedSignal?.zoneExitMode === 'HALF_3R_ZONE' ? 3 : 1),
+         riskFreeEnabled: storedSignal?.zoneExitMode ? storedSignal.zoneExitMode === 'HALF_1R_BE'
+           : storedSignal?.tradeStyle === 'SCALPING' || storedSignal?.status === 'RISK_FREE',
+         riskPips: Math.round(riskDistance / 0.1 * 100) / 100,
+@@ -5718,11 +5725,53 @@ export const OandaProChart: React.FC<{
+       .finally(() => { chartFillAlertBusy.current = false; });
+   }, [terminalId, canAdmin, pullbackAlertSetups, replayIndex, telegramMessagesEnabled, mt5Status?.config?.telegramMessagesEnabled, tradeDisplayAsOf]);
+ 
++  const zoneEngulfingDisplays = useMemo(() => {
++    if (marketSymbol !== 'XAUUSD' || !scalpingEnabled || !['M1', 'M5', 'M15', 'H1'].includes(granularity)) return [];
++    const inputs: GoldZoneDisplayInput[] = [...goldZoneBacktestInputs()];
++    for (const row of goldScalpingAccuracyTrades) inputs.push({ id: `GOLD_SCALP:${row.zoneTimeframe}:${row.zone.id}:${row.trade.signal.time}:${row.trade.entry}`,
++      trade: row.trade, zone: row.zone, zoneName: row.zone.name, zoneTimeframe: row.zoneTimeframe, origin: 'CHART' });
++    for (const record of visibleCanonicalTradeRecords) {
++      if (record.zoneExitMode !== 'HALF_3R_ZONE') continue;
++      const zone = tableTimeframeData[record.zoneTimeframe]?.structure.zones.find(z => z.id === record.zoneId);
++      inputs.push({ id: record.id, trade: tradeDrawingFromRecord(record), zone,
++        zoneName: record.zoneName, zoneTimeframe: record.zoneTimeframe,
++        origin: record.mt5Managed || record.brokerTicket !== undefined ? 'MT5' : 'CHART', resultKnownAt: record.completedAt });
++    }
++    for (const signal of mt5Status?.recentSignals ?? []) {
++      if (signal.zoneExitMode !== 'HALF_3R_ZONE' || ['REJECTED', 'SIMULATED'].includes(signal.status)) continue;
++      if (!mt5ConnectionMatches(mt5Status?.bridge, signal)) continue;
++      const cancelled = signal.status === 'CANCELLED' || signal.status === 'EXPIRED';
++      const filled = ['ACTIVE', 'RISK_FREE', 'TP', 'SL', 'RF', 'CLOSED'].includes(signal.status);
++      const result = signal.status === 'TP' ? 'tp' as const : signal.status === 'SL' ? 'sl' as const
++        : signal.status === 'CLOSED' ? 'closed' as const : undefined;
++      const entry = filled ? signal.executionPrice ?? signal.entry : signal.entry;
++      const stop = signal.initialStopLoss ?? signal.stopLoss;
++      const risk = Math.abs(entry - stop), sign = signal.direction === 'BUY' ? 1 : -1;
++      inputs.push({ id: signal.id, zoneTimeframe: signal.zoneTimeframe, zoneName: signal.zoneName,
++        zone: tableTimeframeData[signal.zoneTimeframe]?.structure.zones.find(z => z.id === signal.zoneId),
++        origin: 'MT5', resultKnownAt: result || cancelled ? signal.closedAt ?? signal.updatedAt : undefined,
++        trade: { entry, stopLoss: stop, takeProfit: signal.takeProfit, riskFree: entry + sign * 3 * risk,
++          zoneEntry: signal.zoneEntry, zoneTarget: signal.zoneTarget, zoneExitMode: signal.zoneExitMode,
++          zoneRiskMultiplier: signal.zoneRiskMultiplier, riskFreeEnabled: false, riskPips: risk * 10,
++          rewardRisk: Math.abs(signal.takeProfit - entry) / risk, calculatedAt: signal.calculatedAt,
++          filledAt: filled ? signal.openedAt : undefined, pendingAtCreation: signal.orderType === 'LIMIT',
++          status: result === 'tp' ? 'tp-hit' : result === 'sl' ? 'sl-hit' : result === 'closed' || cancelled ? 'closed' : filled ? 'active' : 'pending',
++          result, resolvedAt: result || cancelled ? signal.closedAt ?? signal.updatedAt : undefined,
++          realizedReturnR: signal.realizedReturnR,
++          signal: { time: signal.signalAt, type: signal.engulfingType as EngulfingTradeSignal['type'],
++            direction: sign === 1 ? 'bullish' : 'bearish', timeframe: signal.signalTimeframe,
++            candleCount: signal.engulfingType === 'T1' ? 2 : 3 } } });
++    }
++    return buildGoldZoneTradeDisplays(inputs, granularity as TradeTimeframe, displayCandles, tradeDisplayAsOf);
++  }, [displayCandles, goldScalpingAccuracyTrades, granularity, marketSymbol, mt5Status?.recentSignals, mt5Status?.bridge,
++    scalpingEnabled, tableTimeframeData, tradeDisplayAsOf, visibleCanonicalTradeRecords]);
++
+   const visibleTradeOverlays = useMemo(() => {
+     const overlays = new Map<string, TradeOverlay>();
+     const chartSetupKeys = new Set<string>();
+     const entryEventKeys = new Set<string>();
+     const addOverlay = (overlay: TradeOverlay) => {
++      if (overlay.trade.zoneExitMode === 'HALF_3R_ZONE') return;
+       if (!overlay.id.startsWith('MT5:') && !tradeConfirmationHasRequiredWick({
+         signalAt: overlay.trade.signal.time, direction: overlay.trade.signal.direction,
+         symbol: overlay.symbol, signalTimeframe: overlay.trade.signal.timeframe,
+@@ -5845,10 +5894,19 @@ export const OandaProChart: React.FC<{
+     const grouped: TradeOverlay[] = pullbackChartSetups.filter(setup => setup.drawing).map(setup => ({
+       ...setup, pullbackSetup: setup,
+     }));
+-    return [...Array.from(overlays.values()).filter(overlay => !pullbackChartSetups.some(setup =>
++    const zoneDrawings: TradeOverlay[] = zoneEngulfingDisplays.map(item => ({ id: item.id,
++      symbol: 'XAUUSD', trade: item.trade, zoneContext: item.zoneBounds, zoneEngulfing: true,
++      zoneTimeframe: item.zoneTimeframe, chartTimeframe: granularity, style: 'SCALPING',
++      referenceOnly: item.trade.filledAt === undefined,
++      label: `${item.zoneName} | ${item.zoneTimeframe}/${item.trade.signal.timeframe} | ${item.origin}` }));
++    return [...zoneDrawings, ...Array.from(overlays.values()).filter(overlay => !pullbackChartSetups.some(setup =>
+       belongsToPullbackSetup(setup, overlay.trade, undefined, overlay))), ...grouped]
+       .sort((first, second) => second.trade.calculatedAt - first.trade.calculatedAt);
+-  }, [displayCandles, tableTimeframeData, fibExitBlocksOverlay, pullbackChartSetups, scalpChartDisplays, blockedGoldChartEntry, displayZones, showInternal, hasTradeDrawingExpired, visibleCanonicalTradeRecords, directZoneTrades, granularity, tradeDisplayAsOf, tradeStyleEnabled, completedChartTradeKeys, directZoneEntryDecisions, goldScalpingAccuracyTrades, hasRetainedDirectTradeSource, liveMt5TradeOverlays, marketSymbol, mtfRows, overlayStyleEnabled, replayIndex, retainedChartTradesForTimeframe, tradeOverlays, tradingTimeEnabled]);
++  }, [zoneEngulfingDisplays, displayCandles, tableTimeframeData, fibExitBlocksOverlay, pullbackChartSetups, scalpChartDisplays, blockedGoldChartEntry, displayZones, showInternal, hasTradeDrawingExpired, visibleCanonicalTradeRecords, directZoneTrades, granularity, tradeDisplayAsOf, tradeStyleEnabled, completedChartTradeKeys, directZoneEntryDecisions, goldScalpingAccuracyTrades, hasRetainedDirectTradeSource, liveMt5TradeOverlays, marketSymbol, mtfRows, overlayStyleEnabled, replayIndex, retainedChartTradesForTimeframe, tradeOverlays, tradingTimeEnabled]);
++
++  useEffect(() => {
++    candleSeriesRef.current?.applyOptions({ autoscaleInfoProvider: undefined });
++  }, [granularity, marketSymbol]);
+ 
+   useEffect(() => {
+     if (replayIndex !== null || !mt5Status?.config
+@@ -6131,6 +6189,7 @@ export const OandaProChart: React.FC<{
+       add(item.id, item.trade, item.statusText, 'Scalp 1:1 chart fill', 'Not recorded', item.style, false, item.markerTime, item);
+     }
+     for (const record of chartEntryRecords) {
++      if (record.zoneExitMode === 'HALF_3R_ZONE') continue;
+       if (isBrokerChartRecord(record)) continue;
+       if (record.tradeStyle === 'BOLLINGER_M5' && !record.mt5Managed && record.brokerTicket === undefined) continue; // Dedicated study overlay.
+       if (record.tradeStyle === 'SCALP_1_1' && historyDisplays.some(item => entries.has(item.id)
+@@ -6144,11 +6203,13 @@ export const OandaProChart: React.FC<{
+       const bullish = record.direction === 'bullish';
+       const trade: TradeLevels = {
+         ...sanitizeTradeExitMetadata(record),
++        zoneExitMode: record.zoneExitMode, zoneTarget: record.zoneTarget, zoneEntry: record.zoneEntry, zoneRiskMultiplier: record.zoneRiskMultiplier,
+         entry: record.entry,
+         stopLoss: record.stopLoss,
+         takeProfit: record.takeProfit,
+-        riskFree: bullish ? record.entry + risk : record.entry - risk,
+-        riskFreeEnabled: record.tradeStyle === 'SCALPING' || marketSymbol !== 'XAUUSD',
++        riskFree: record.entry + (bullish ? 1 : -1) * risk * (record.zoneExitMode === 'HALF_3R_ZONE' ? 3 : 1),
++        riskFreeEnabled: record.zoneExitMode ? record.zoneExitMode === 'HALF_1R_BE'
++          : record.tradeStyle === 'SCALPING' || marketSymbol !== 'XAUUSD',
+         riskPips: record.riskPips,
+         rewardRisk: record.rewardRisk,
+         status: record.result === 'closed' ? 'closed' : record.result === 'tp' ? 'tp-hit' : record.result === 'sl' ? 'sl-hit'
+@@ -6215,10 +6276,15 @@ export const OandaProChart: React.FC<{
+         fib: [fib?.fibSource, fib?.fibBand].filter(Boolean).join(' · ') || 'Not recorded',
+         tradingTimeBlocked: false, pullbackSetup: setup }];
+     });
++    for (const item of zoneEngulfingDisplays) {
++      if (item.markerTime === undefined) continue;
++      add(item.id, item.trade, item.origin === 'BACKTEST' ? 'BACKTEST SIMULATION' : item.origin === 'MT5' ? 'MT5 BROKER ENTRY' : 'CHART ENTRY',
++        `${item.zoneName} | ${item.zoneTimeframe}`, 'Not recorded', 'SCALPING', false, item.trade.filledAt!);
++    }
+     const sharedEntries = Array.from(entries.values()).filter(entry =>
+       !chartPullbackSetups.some(setup => belongsToPullbackSetup(setup, entry.trade, entry.style, entry)));
+     return [...sharedEntries, ...grouped];
+-  }, [chartPullbackSetups, scalpOneToOneChartFills, tradeDisplayAsOf, blockedGoldHistoricalTrade, chartEntryRecords, displayCandles, granularity, marketSymbol, replayIndex,
++  }, [zoneEngulfingDisplays, chartPullbackSetups, scalpOneToOneChartFills, tradeDisplayAsOf, blockedGoldHistoricalTrade, chartEntryRecords, displayCandles, granularity, marketSymbol, replayIndex,
+     directTradeStyleEnabled, directZoneEntryDecisions, displayZones, retainedDirectChartTradesForTimeframe, tradingTimeEnabled, mt5Status]);
+   const visibleEntryHovers = useMemo(() => entryHovers.filter(entry => (
+     matchesTradeStrategies(entry.style, historyStrategies)
+@@ -6429,7 +6495,7 @@ export const OandaProChart: React.FC<{
+   }, [directTradeStyleEnabled, displayCandles, displayZones, expiredGoldZoneBeforeSignal, extremeAPlusTjl2Selection.blockedZoneIds, granularity, marketSymbol, pendingM15DbBlocksSignal, redundantStandaloneZoneIds, replayIndex, replayResultCutoff, tradingTimeEnabled]);
+   // Keep completed SL/TP entry arrows and hover details in the same visible history.
+   entryHoversRef.current = showEntryArrows ? visibleEntryHovers : [];
+-  const entryMarkers = useMemo(() => visibleEntryHovers.map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
++  const entryMarkers = useMemo(() => visibleEntryHovers.filter(entry => entry.trade.zoneExitMode !== 'HALF_3R_ZONE').map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
+     const bullish = trade.signal.direction === 'bullish';
+     const projectedScalp = (granularity === 'M15' || granularity === 'H1') && style === 'SCALPING'
+       && (trade.signal.timeframe === 'M1' || trade.signal.timeframe === 'M5');
+@@ -7872,8 +7938,8 @@ export const OandaProChart: React.FC<{
+       for (const overlay of tradeOverlaysRef.current) {
+         if (!showTradeLevelsRef.current && !(overlay.alwaysVisible && !overlay.referenceOnly)) continue;
+         const { trade } = overlay;
+-        if (hasTradeDrawingExpired(trade)) continue;
+-        if (isSlTpTradeDisplayFinished(trade)) {
++        if (!overlay.zoneEngulfing && hasTradeDrawingExpired(trade)) continue;
++        if (!overlay.zoneEngulfing && isSlTpTradeDisplayFinished(trade)) {
+           const exitCandle = trade.resolvedAt === undefined ? undefined : candleContainingTime(trade.resolvedAt);
+           const exitX = exitCandle ? chart.timeScale().timeToCoordinate(exitCandle.time as UTCTimestamp) : null;
+           const exitPrice = tradeExitDisplayPrice(trade);
+@@ -7894,8 +7960,9 @@ export const OandaProChart: React.FC<{
+         const completedReplayReference = isCompletedTrade(trade);
+         const drawingKey = `${marketSymbol}:${tradeOverlayEntryEventKey(trade.signal)}:${tradeOverlayExecutionKey(trade)}`;
+         if (completedReplayReference && hiddenCompletedTradeDrawings.has(drawingKey)) continue;
+-        const anchor = candleContainingTime(trade.calculatedAt)
+-          ?? displayCandles[candleIndexAtOrAfter(trade.calculatedAt)];
++        const anchorTime = overlay.zoneEngulfing ? trade.filledAt ?? trade.calculatedAt : trade.calculatedAt;
++        const anchor = candleContainingTime(anchorTime)
++          ?? displayCandles[candleIndexAtOrAfter(anchorTime)];
+         if (!anchor) continue;
+         const rawLeft = chart.timeScale().timeToCoordinate(anchor.time as UTCTimestamp);
+         const entryY = series.priceToCoordinate(trade.entry);
+@@ -7932,6 +7999,23 @@ export const OandaProChart: React.FC<{
+           range.style.opacity = '1';
+           return range;
+         };
++        if (overlay.zoneEngulfing && overlay.zoneContext) {
++          const zone = overlay.zoneContext;
++          const zoneTop = series.priceToCoordinate(zone.top), zoneBottom = series.priceToCoordinate(zone.bottom);
++          if (zoneTop !== null && zoneBottom !== null) {
++            const band = document.createElement('div');
++            band.dataset.testid = 'gold-zone-traded-zone';
++            band.dataset.tradeId = overlay.id;
++            Object.assign(band.style, { position: 'absolute', left: `${left}px`, top: `${Math.min(zoneTop, zoneBottom)}px`,
++              width: `${width}px`, height: `${Math.max(2, Math.abs(zoneBottom - zoneTop))}px`,
++              border: '2px solid #eab308', background: 'rgba(16,185,129,0.07)', boxSizing: 'border-box' });
++            const label = document.createElement('span');
++            Object.assign(label.style, { position: 'absolute', left: '3px', top: '-14px', fontSize: '9px', fontWeight: '800',
++              whiteSpace: 'nowrap', color: '#166534', background: 'rgba(255,255,255,.94)' });
++            label.textContent = `${zone.timeframe} ${zone.name} | TRADED ZONE ${formatPrice(zone.bottom)} - ${formatPrice(zone.top)}`;
++            band.appendChild(label); fragment.appendChild(band);
++          }
++        }
+         fragment.appendChild(makeRange(entryY, targetY, true));
+         fragment.appendChild(makeRange(entryY, stopY, false));
+ 
+@@ -7943,6 +8027,7 @@ export const OandaProChart: React.FC<{
+           entryLabel = false,
+         ) => {
+           const line = document.createElement('div');
++          if (overlay.zoneEngulfing) { line.dataset.goldZoneTrade = overlay.id; line.dataset.levelLabel = label; }
+           line.style.position = 'absolute';
+           line.style.left = `${left}px`;
+           line.style.top = `${y}px`;
+@@ -7980,11 +8065,11 @@ export const OandaProChart: React.FC<{
+             const y = series.priceToCoordinate(leg.takeProfit!);
+             if (y !== null) makeLevelLine(y, '#047857', `${leg.leg === 10 ? '1st' : '2nd'} TP ${formatPrice(leg.takeProfit!)}`, leg.leg === 25);
+           }
+-        } else makeLevelLine(targetY, '#047857', `${overlay.pullbackSetup || overlay.referenceOnly ? 'TP' : 'TP EXIT'} ${formatPrice(trade.takeProfit)}`);
+-        const riskFreeY = trade.riskFreeEnabled === false
++        } else makeLevelLine(targetY, '#047857', `${overlay.zoneEngulfing ? 'TP2 | OPPOSING ZONE' : overlay.pullbackSetup || overlay.referenceOnly ? 'TP' : 'TP EXIT'} ${formatPrice(trade.takeProfit)}`);
++        const riskFreeY = trade.riskFreeEnabled === false && trade.zoneExitMode !== 'HALF_3R_ZONE'
+           ? null : series.priceToCoordinate(trade.riskFree);
+-        if (riskFreeY !== null) {
+-          makeLevelLine(riskFreeY, '#a16207', `1R / BE ${formatPrice(trade.riskFree)}`, true);
++        if (riskFreeY !== null && !(trade.zoneExitMode === 'HALF_3R_ZONE' && Math.abs(trade.riskFree - trade.takeProfit) < 1e-8)) {
++          makeLevelLine(riskFreeY, '#a16207', `${trade.zoneExitMode === 'HALF_3R_ZONE' ? 'TP1 · 50% AT 3R' : '1R / BE'} ${formatPrice(trade.riskFree)}`, true);
+         }
+ 
+         if (completedReplayReference && !overlay.referenceOnly) {
+@@ -8030,6 +8115,26 @@ export const OandaProChart: React.FC<{
+ 
+     // Swap the complete overlay in one operation so the browser does not
+     // perform layout work for every individual zone, line, and label.
++    const outlinedEntries = entryHoversRef.current.filter(item => item.trade.zoneExitMode === 'HALF_3R_ZONE');
++    if (outlinedEntries.length) {
++      const namespace = 'http://www.w3.org/2000/svg';
++      const arrows = document.createElementNS(namespace, 'svg');
++      Object.assign(arrows.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', overflow: 'hidden' });
++      for (const item of outlinedEntries) {
++        const x = chart.timeScale().timeToCoordinate(item.candleTime as UTCTimestamp);
++        const y = series.priceToCoordinate(item.trade.entry);
++        if (x === null || y === null || x < 0 || x > rightEdge || y < -24 || y > host.clientHeight + 24) continue;
++        const sign = item.trade.signal.direction === 'bullish' ? 1 : -1;
++        const arrow = document.createElementNS(namespace, 'polygon');
++        arrow.dataset.testid = 'gold-zone-entry-arrow'; arrow.dataset.tradeId = item.id;
++        arrow.setAttribute('points', [[0,0],[-8,9],[-3,9],[-3,22],[3,22],[3,9],[8,9]]
++          .map(([dx,dy]) => `${x+dx},${y+sign*dy}`).join(' '));
++        arrow.setAttribute('fill', GOLD_ZONE_ARROW.fill); arrow.setAttribute('stroke', GOLD_ZONE_ARROW.border);
++        arrow.setAttribute('stroke-width', String(GOLD_ZONE_ARROW.strokeWidth)); arrow.setAttribute('stroke-linejoin', 'round');
++        arrows.appendChild(arrow);
++      }
++      fragment.appendChild(arrows);
++    }
+     layer.replaceChildren(fragment);
+   }, [dayFibAsOf, autoTrendlines, hasTradeDrawingExpired, zoneLengthModes, hiddenCompletedTradeDrawings, hiddenHtfTrendlineIds, nearbyHtfTrendlines, shortenedTrendlineIds, comparisonTimeframe, directZoneTrades, displayCandles, extremeAPlusTjl2Selection, granularity, latestCandle?.time, ltfChochContext, marketConfig.pipSize, marketSymbol, mtfRows, mtfDrawingZones, oneMinuteScalpingZones, overlayCandlesByTime, preEntryTrendlineMarkMap, repeatedLtfChochLabels, replayIndex, scalpingEnabled, tableTimeframeData, visibleComparisonZones, zoneDrawingEndIndices, zoneTableRows]);
+ 
+@@ -8102,7 +8207,7 @@ export const OandaProChart: React.FC<{
+       !fibExitBlocksOverlay(overlay)
+       && !pullbackChartSetups.some(setup => belongsToPullbackSetup(setup, overlay.trade, undefined, overlay)))];
+     scheduleOverlayRedraw();
+-  }, [fibExitBlocksOverlay, pullbackChartSetups, chochFibVisibility, consolidatedDisplayZones, dayFibMoves, displayZones, fibPreviousVisibility, fibVisibility, h1SwingFibMoves, redrawZones, replayHistoryOverlays, scheduleOverlayRedraw, showAlignedH1Fib, showAllTrendlines, showFib, showInternal, showInvalidZones, showIss, showMgZones, showStructure, showSupplyDemand, showTradeLevels, showTrendlines, structure.internalMarkers, structure.issMarkers, structure.lines, structure.markers, swingFibMoves, visibleTradeOverlays]);
++  }, [showEntryArrows, visibleEntryHovers, fibExitBlocksOverlay, pullbackChartSetups, chochFibVisibility, consolidatedDisplayZones, dayFibMoves, displayZones, fibPreviousVisibility, fibVisibility, h1SwingFibMoves, redrawZones, replayHistoryOverlays, scheduleOverlayRedraw, showAlignedH1Fib, showAllTrendlines, showFib, showInternal, showInvalidZones, showIss, showMgZones, showStructure, showSupplyDemand, showTradeLevels, showTrendlines, structure.internalMarkers, structure.issMarkers, structure.lines, structure.markers, swingFibMoves, visibleTradeOverlays]);
+ 
+   useEffect(() => {
+     const overlay = tradeOverlays[0];
+@@ -8506,8 +8611,8 @@ export const OandaProChart: React.FC<{
+       const cursor = parameter.point;
+       const entry = cursor && entryHoversRef.current.find((candidate) => {
+         if (candidate.candleTime !== timestamp) return false;
+-        const wickY = candleSeries.priceToCoordinate(candidate.trade.signal.direction === 'bullish'
+-          ? candidate.low : candidate.high);
++        const wickY = candleSeries.priceToCoordinate(candidate.trade.zoneExitMode === 'HALF_3R_ZONE' ? candidate.trade.entry
++          : candidate.trade.signal.direction === 'bullish' ? candidate.low : candidate.high);
+         if (wickY === null) return false;
+         return candidate.trade.signal.direction === 'bullish'
+           ? cursor.y >= wickY - 5 && cursor.y <= wickY + 62
+@@ -10248,7 +10353,7 @@ export const OandaProChart: React.FC<{
+     })}
+     </>
+   );
+-  const hasZoneTableContent = React.Children.toArray(zoneTableContent.props.children).length > 0;
++  const hasZoneTableContent = zoneEngulfingDisplays.length > 0 || React.Children.toArray(zoneTableContent.props.children).length > 0;
+   const [showZoneTable, toggleZoneTable] = useAutoExpandedTable(hasZoneTableContent);
+   const toolbarRef = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+@@ -10509,19 +10614,8 @@ export const OandaProChart: React.FC<{
+                         </div>
+                       </div>;
+                     })}
+-                    <p className="text-[8px] text-slate-500">Engulfing: M15/M1 (5-pip SL), H1/M5 (8-pip SL). TJL2, QML grades or valid Fib use full risk; other zones use half. One trade per zone. Nepal sessions apply.</p>
+-                    <label className="block text-[9px] font-bold text-indigo-800">
+-                      Zone engulfing exits
+-                      <select aria-label="Gold zone engulfing exit rule"
+-                        value={mt5Status.config.zoneEngulfingExitMode ?? ''}
+-                        onChange={event => { if (event.target.value) void updateMt5Config({
+-                          zoneEngulfingExitMode: event.target.value as 'FULL_3R' | 'HALF_1R_BE' }); }}
+-                        className="mt-1 block w-full rounded border border-indigo-200 bg-white p-1">
+-                        <option value="" disabled>Choose an exit rule to enable these entries</option>
+-                        <option value="HALF_1R_BE">50% at 1R, move SL to entry, remainder at 3R</option>
+-                        <option value="FULL_3R">Full position at 3R, keep original SL</option>
+-                      </select>
+-                    </label>
++                    <p className="text-[8px] text-slate-500">Engulfing: M15/M1 (5-pip buffer), H1/M5 (8-pip buffer). Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. TJL2, QML grades, ISS L4 or valid Fib use full risk; other zones use half.</p>
++                    <p className="text-[9px] font-bold text-indigo-800">Zone engulfing exits: 50% at 3R, remainder at the nearest opposing zone on the traded timeframe. Minimum 3R space required. Original SL stays unchanged.</p>
+                   </fieldset>}
+                   <span className="mt-1 block text-[8px] font-semibold text-slate-500">
+                     Gold scalping uses M15/H1 zones with M1/M5 confirmation. Each style can be enabled independently.
+@@ -11799,7 +11893,8 @@ export const OandaProChart: React.FC<{
+                 <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 tabular-nums">
+                   <span>Entry</span><b>{formatPrice(trade.entry)}</b>
+                   <span>Stop loss</span><b>{formatPrice(trade.stopLoss)}</b>
+-                  {trade.riskFreeEnabled !== false && <><span>Risk-free at 1R</span><b>{formatPrice(trade.riskFree)}</b></>}
++                  {trade.zoneExitMode === 'HALF_3R_ZONE' ? <><span>TP1 · 50% at 3R</span><b>{formatPrice(trade.riskFree)}</b></>
++                    : trade.riskFreeEnabled !== false && <><span>Risk-free at 1R</span><b>{formatPrice(trade.riskFree)}</b></>}
+                   <span>Take profit</span><b>{formatPrice(trade.takeProfit)}</b>
+                   <span>Risk/reward</span><b>1:{trade.rewardRisk}</b>
+                 </div>
+@@ -12176,6 +12271,49 @@ export const OandaProChart: React.FC<{
+                 )}
+               </tbody>
+             </table>
++            {zoneEngulfingDisplays.length > 0 && <div data-testid="gold-zone-trade-details" className="border-t-2 border-yellow-400 bg-emerald-50/80 p-2">
++              <div className="mb-1 text-[10px] font-black text-emerald-900">ZONE ENTRIES | {replayIndex === null ? 'LIVE / HISTORY' : 'REPLAY'}</div>
++              <table aria-label="Zone strategy entry and engulfing details" className="w-full border-collapse text-[9px]">
++                <thead><tr className="text-left text-emerald-900">
++                  {['Setup / engulfing', 'Entry', 'SL', 'TP1 at 3R', 'TP2 zone', 'State'].map(label => <th key={label} className="whitespace-nowrap px-1 py-1">{label}</th>)}
++                </tr></thead>
++                <tbody>{zoneEngulfingDisplays.slice(0, 12).map(item => <tr key={item.id} data-trade-id={item.id} className="border-t border-emerald-200 align-top">
++                  <td className="px-1 py-1 font-semibold">
++                    <div>{item.trade.signal.direction === 'bullish' ? 'BUY' : 'SELL'} | <b>{item.trade.signal.type} engulfing</b></div>
++                    <div>{item.zoneTimeframe} {item.zoneName} → {item.trade.signal.timeframe} entry</div>
++                    {item.zoneBounds && <div className="text-slate-600">Zone {formatPrice(item.zoneBounds.bottom)} - {formatPrice(item.zoneBounds.top)}</div>}
++                    <div className="text-[8px] text-slate-500">{item.origin === 'BACKTEST' ? 'Backtest simulation' : item.origin === 'MT5' ? 'MT5 trade' : 'Chart simulation'}
++                      {item.gapExposed && ' | history gap'}</div>
++                    <button type="button" data-testid="gold-zone-fit-drawing"
++                      className="mt-1 rounded border border-emerald-300 bg-white px-1 text-[8px] font-bold text-emerald-800"
++                      onClick={() => {
++                        const chart = chartRef.current, series = candleSeriesRef.current;
++                        if (!chart || !series || !displayCandles.length) return;
++                        const prices = [item.trade.entry, item.trade.stopLoss, item.trade.riskFree, item.trade.takeProfit,
++                          ...(item.zoneBounds ? [item.zoneBounds.bottom, item.zoneBounds.top] : [])];
++                        series.applyOptions({ autoscaleInfoProvider: (base: () => any) => {
++                          const current = base(), low = Math.min(...prices, current?.priceRange?.minValue ?? Infinity);
++                          const high = Math.max(...prices, current?.priceRange?.maxValue ?? -Infinity);
++                          const pad = Math.max(.5, (high - low) * .08);
++                          return { ...current, priceRange: { minValue: low - pad, maxValue: high + pad } };
++                        } });
++                        chart.priceScale('right').applyOptions({ autoScale: true });
++                        if (displayCandles.length > 1) chart.timeScale().setVisibleRange({
++                          from: Math.max(displayCandles[0].time, item.trade.calculatedAt - TIMEFRAME_SECONDS[granularity] * 12) as UTCTimestamp,
++                          to: Math.min(displayCandles.at(-1)!.time, item.trade.resolvedAt ?? displayCandles.at(-1)!.time) as UTCTimestamp,
++                        });
++                        scheduleOverlayRedraw();
++                      }}>Fit drawing</button>
++                  </td>
++                  <td className="whitespace-nowrap px-1 py-1 font-bold text-blue-800">{formatPrice(item.trade.entry)}</td>
++                  <td className="whitespace-nowrap px-1 py-1 font-bold text-rose-700">{formatPrice(item.trade.stopLoss)}</td>
++                  <td className="whitespace-nowrap px-1 py-1 font-bold text-amber-800">{formatPrice(item.trade.riskFree)}</td>
++                  <td className="whitespace-nowrap px-1 py-1 font-bold text-emerald-800">{formatPrice(item.trade.takeProfit)}</td>
++                  <td className="whitespace-nowrap px-1 py-1 font-bold">{item.statusLabel}</td>
++                </tr>)}</tbody>
++              </table>
++              <div className="mt-1 text-[8px] text-slate-600">Same frozen levels on {granularity === 'M1' || granularity === 'M15' ? 'M15 and M1' : 'H1 and M5'}. Original SL stays unchanged. Yellow-bordered green arrows mark filled entries.</div>
++            </div>}
+             </div>}
+           </div>
+           {marketSymbol === 'XAUUSD' && (showAccuracyTable || showJournal) && scalpOneToOneHistoryStatus && (
+diff --git a/src/components/TradeJournal.tsx b/src/components/TradeJournal.tsx
+index 155283f..100ec43 100644
+--- a/src/components/TradeJournal.tsx
++++ b/src/components/TradeJournal.tsx
+@@ -56,7 +56,9 @@ export interface JournalTradeRecord extends TradeExitMetadata {
+   source: 'ENGULFING' | 'MTF' | 'BOLLINGER';
+   tradeStyle?: 'SCALPING' | 'INTRADAY' | 'SCALP_1_1' | 'BOLLINGER_M5';
+   zoneRiskMultiplier?: 1 | 0.5;
+-  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
++  zoneExitMode?: import('../services/tradeLevels').TradeLevels['zoneExitMode'];
++  zoneTarget?: import('../services/tradeLevels').TradeLevels['zoneTarget'];
++  zoneEntry?: import('../services/tradeLevels').TradeLevels['zoneEntry'];
+   scalpEntry?: import('../services/mt5Automation').ScalpPullbackEntry;
+   intradayEntry?: import('../services/intradayPullback').IntradayPullbackEntry;
+   intradaySetupRiskMultiplier?: 1 | 0.5;
+@@ -258,6 +260,10 @@ export function tradeResultR(trade: JournalTradeRecord): number | undefined {
+   const share = trade.pullbackFallback === 'SECOND_ONLY' ? 1
+     : trade.tradeStyle === 'SCALP_1_1' ? trade.scalpEntry?.riskShare ?? 1 : trade.intradayEntry?.riskShare ?? 1;
+   if (Number.isFinite(trade.realizedReturnR)) return trade.realizedReturnR! * share;
++  if (trade.zoneExitMode === 'HALF_3R_ZONE') {
++    if (trade.result === 'tp') return (3 + trade.rewardRisk) / 2;
++    if (trade.result === 'sl') return trade.partialClosedAt ? 1 : -1;
++  }
+   if (trade.result === 'closed') {
+     if (trade.realizedProfit === 0) return 0;
+     const exit = trade.exitAveragePrice ?? trade.closePrice;
+diff --git a/src/services/goldScalping.ts b/src/services/goldScalping.ts
+index d205334..a652aba 100644
+--- a/src/services/goldScalping.ts
++++ b/src/services/goldScalping.ts
+@@ -8,7 +8,6 @@ import {
+ } from './marketStructure';
+ import {
+   TRADE_PIP_SIZE,
+-  calculateTradeLevels,
+   getDirectTradeRule,
+   getMtfTradeRule,
+   isZoneEngulfingFibQualified,
+@@ -18,6 +17,7 @@ import {
+   type TradeLevels,
+ } from './tradeLevels';
+ import { isNepalTradingTime } from './tradingTime';
++import { selectExtremeAPlusTjl2Zones } from './zoneConfluence';
+ 
+ export type GoldScalpingRoute = 'CANDLE' | 'MTF_CHOCH';
+ 
+@@ -77,7 +77,7 @@ export function goldScalpingTradeRule(
+     ...base,
+     rewardRisk: 3,
+     stopBufferPips: signalTimeframe === 'M1' ? 5 : 8,
+-    maximumRiskPips: signalTimeframe === 'M1' ? 40 : 80,
++    maximumRiskPips: 50,
+   };
+ }
+ 
+@@ -135,6 +135,7 @@ export function isGoldTradeRecordRoute(record: {
+   scalpEntry?: { leg: number; riskShare: number; version: number };
+   intradayEntry?: { leg: number; riskShare: number; version: number };
+   fibSource?: string;
++  zoneExitMode?: TradeLevels['zoneExitMode'];
+ }, requireLtfFib = false): boolean {
+   if (record.tradeStyle === 'SCALP_1_1') {
+     return record.source === 'ENGULFING' && record.zoneTimeframe === 'M15'
+@@ -145,7 +146,8 @@ export function isGoldTradeRecordRoute(record: {
+         : record.rewardRisk === 1);
+   }
+   if (record.tradeStyle === 'SCALPING') {
+-    return record.rewardRisk === 3 && (
++    return (record.zoneExitMode === 'HALF_3R_ZONE'
++      ? Number.isFinite(record.rewardRisk) && record.rewardRisk >= 3 - 1e-8 : record.rewardRisk === 3) && (
+       (record.source === 'MTF' && record.signalTimeframe === 'M1'
+         && (!requireLtfFib || record.fibSource === 'MTF FIB')
+         && (record.zoneTimeframe === 'M15' || record.zoneTimeframe === 'H1'))
+@@ -172,8 +174,11 @@ export function findGoldScalpingCandleSignal(
+   zoneTimeframe: TradeTimeframe,
+   candles: StructureCandle[],
+   h1Candles?: readonly StructureCandle[] | ((at: number) => ReturnType<typeof goldScalpingH1TrendAt>),
++  peerZones: readonly StructureZone[] = [zone],
+ ): EngulfingTradeSignal | undefined {
+   if (!isZoneEligibleForEngulfingEntry(zone)) return undefined;
++  // Compare structural TJL2 zones from the same timeframe; internal zones qualify independently.
++  if (selectExtremeAPlusTjl2Zones(peerZones, TRADE_PIP_SIZE).blockedZoneIds.has(zone.id)) return undefined;
+   return findGoldScalpingReversalSignal(zone, zoneTimeframe, candles, h1Candles);
+ }
+ 
+@@ -191,7 +196,7 @@ export function goldScalpingHasFibConfluence(zone: StructureZone, at = Infinity)
+ }
+ 
+ export function goldScalpingRiskAllocation(zone: StructureZone, at = Infinity): 1 | 0.5 {
+-  return ['TJL2', 'QML', 'QML A+', 'QML A++'].includes(zone.name)
++  return ['TJL2', 'QML', 'QML A+', 'QML A++', 'ISS L4'].includes(zone.name)
+     || goldScalpingHasFibConfluence(zone, at) ? 1 : 0.5;
+ }
+ 
+@@ -264,10 +269,33 @@ export function findGoldScalpingReversalSignal(
+   return undefined;
+ }
+ 
+-/** Market entry at the next contiguous bar; never replace it with a capped limit order. */
++function goldZoneAvailableAt(zone: StructureZone, at: number): boolean {
++  return zone.active && zone.status === 'valid'
++    && Math.max(zone.startTime, zone.activeFromTime ?? 0, zone.confirmationTime ?? 0) <= at;
++}
++
++/** Any active, valid H1 area takes priority over its overlapping M15 area. */
++export function goldScalpingHigherZoneOverlap(zone: StructureZone, zoneTimeframe: TradeTimeframe,
++  h1Zones: readonly StructureZone[], at: number): boolean {
++  return zoneTimeframe === 'M15' && h1Zones.some(higher => goldZoneAvailableAt(higher, at)
++    && higher.bottom <= zone.top && higher.top >= zone.bottom);
++}
++
++/** Nearest opposing zone's facing edge, frozen from information available at entry planning. */
++export function goldScalpingOpposingTarget(zone: StructureZone, zoneTimeframe: TradeTimeframe,
++  zones: readonly StructureZone[], entry: number, at: number): TradeLevels['zoneTarget'] {
++  return zones.filter(z => z.id !== zone.id && z.isBuy !== zone.isBuy
++    && goldZoneAvailableAt(z, at) && (zone.isBuy ? z.top >= entry : z.bottom <= entry))
++    .map(z => ({ id: z.id, timeframe: zoneTimeframe, bottom: z.bottom, top: z.top,
++      price: zone.isBuy ? Math.max(entry, z.bottom) : Math.min(entry, z.top), knownAt: at }))
++    .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry) || a.id.localeCompare(b.id))[0];
++}
++
++/** Next-open entry capped at 50 pips; larger patterns wait for a limit fill. */
+ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: TradeTimeframe,
+   candles: StructureCandle[], signal: EngulfingTradeSignal,
+-  exitMode?: TradeLevels['zoneExitMode']): TradeLevels | undefined {
++  exitMode?: TradeLevels['zoneExitMode'],
++  context?: { opposingZones: readonly StructureZone[]; h1Zones: readonly StructureZone[] }): TradeLevels | undefined {
+   const rule = goldScalpingTradeRule(zoneTimeframe, signal.timeframe as 'M1' | 'M5');
+   const seconds = signal.timeframe === 'M1' ? 60 : 300;
+   const next = candles.find(c => c.time === signal.time + seconds);
+@@ -280,15 +308,89 @@ export function goldScalpingEntryLevels(zone: StructureZone, zoneTimeframe: Trad
+   const wick = zone.isBuy ? Math.min(...pattern.map(c => c.low)) : Math.max(...pattern.map(c => c.high));
+   const stop = wick + (zone.isBuy ? -1 : 1) * rule.stopBufferPips * TRADE_PIP_SIZE;
+   if ((zone.isBuy ? 1 : -1) * (next.open - stop) <= 0) return;
+-  const trade = calculateTradeLevels({ sourceCandles: candles, executionCandles: candles, signal,
+-    rule: { ...rule, maximumRiskPips: Number.MAX_VALUE }, riskFreeEnabled: false });
+-  if (!trade) return;
+-  const entry = { ...trade, zoneRiskMultiplier: goldScalpingRiskAllocation(zone, signal.time + seconds), zoneExitMode: exitMode };
+-  return exitMode ? resolveGoldScalpingTrade(entry, candles) : entry;
++  const sign = zone.isBuy ? 1 : -1;
++  const immediate = sign * (next.open - stop) <= 50 * TRADE_PIP_SIZE + 1e-9;
++  const price = immediate ? next.open : stop + sign * 50 * TRADE_PIP_SIZE;
++  const risk = sign * (price - stop);
++  let target = price + sign * 3 * risk;
++  let zoneTarget: TradeLevels['zoneTarget'];
++  if (exitMode === 'HALF_3R_ZONE') {
++    if (!context || goldScalpingHigherZoneOverlap(zone, zoneTimeframe, context.h1Zones, next.time)) return;
++    zoneTarget = goldScalpingOpposingTarget(zone, zoneTimeframe, context.opposingZones, price, next.time);
++    if (!zoneTarget || sign * (zoneTarget.price - price) + 1e-8 < 3 * risk) return;
++    target = zoneTarget.price;
++  }
++  const trade: TradeLevels = { entry: price, stopLoss: stop, takeProfit: target,
++    riskFree: price + sign * (exitMode === 'HALF_3R_ZONE' ? 3 : 1) * risk,
++    riskPips: Math.round(risk / TRADE_PIP_SIZE * 100) / 100, rewardRisk: sign * (target - price) / risk,
++    riskFreeEnabled: false, pendingAtCreation: !immediate, status: immediate ? 'active' : 'pending',
++    filledAt: immediate ? next.time : undefined, calculatedAt: next.time, signal,
++    zoneRiskMultiplier: goldScalpingRiskAllocation(zone, next.time), zoneExitMode: exitMode, zoneTarget,
++    zoneEntry: { id: zone.id, name: zone.name, timeframe: zoneTimeframe, bottom: zone.bottom, top: zone.top, startTime: zone.startTime, knownAt: next.time } };
++  return exitMode ? resolveGoldScalpingTrade(trade, candles) : trade;
++}
++
++/** Pending fills and both exits are evaluated in path order; the SL never moves. */
++function resolveGoldZoneTargetTrade(trade: TradeLevels, candles: readonly StructureCandle[]): TradeLevels {
++  const sign = trade.signal.direction === 'bullish' ? 1 : -1;
++  const risk = sign * (trade.entry - trade.stopLoss);
++  if (!(risk > 0)) return trade;
++  const seconds = trade.signal.timeframe === 'M1' ? 60 : 300;
++  const firstTarget = trade.entry + sign * 3 * risk;
++  const bars = candles.filter(b => b.time >= trade.calculatedAt);
++  const run = (path: 'HL' | 'LH') => {
++    let filled = !trade.pendingAtCreation, filledAt = filled ? trade.calculatedAt : undefined;
++    let partial = false, net = 0, remaining = 1, end: number | undefined, cancelled = false;
++    let result: TradeLevels['result'];
++    const close = (p: number, fraction: number) => { net += fraction * sign * (p - trade.entry) / risk; remaining -= fraction; };
++    for (let i = 0; i < bars.length; i++) {
++      const b = bars[i];
++      if (b.time !== (i ? bars[i - 1].time + seconds : trade.calculatedAt)) break;
++      // A forming candle supplies only its opening price, never its unfinished range.
++      const visit = (p: number, opening = false) => {
++        if (!filled) {
++          if (!isNepalTradingTime(b.time) || sign * (p - trade.takeProfit) >= -1e-9) {
++            cancelled = true; end = b.time; return;
++          }
++          if (sign * (p - trade.entry) > 1e-9) return;
++          filled = true; filledAt = b.time;
++        }
++        if (sign * (p - trade.stopLoss) <= 1e-9) {
++          close(opening ? p : trade.stopLoss, remaining); result = 'sl'; end = b.time; return;
++        }
++        if (!partial && sign * (trade.takeProfit - firstTarget) > 1e-8
++          && sign * (p - firstTarget) >= -1e-9) { close(firstTarget, .5); partial = true; }
++        if (sign * (p - trade.takeProfit) >= -1e-9) {
++          close(trade.takeProfit, remaining); result = 'tp'; end = b.time; return;
++        }
++      };
++      visit(b.open, true);
++      if (b.complete === false) break;
++      const points = path === 'HL' ? [b.open, b.high, b.low, b.close] : [b.open, b.low, b.high, b.close];
++      for (let j = 1; j < points.length && !cancelled && !result; j++) {
++        const a = points[j - 1], z = points[j];
++        const levels = [trade.entry, trade.stopLoss, firstTarget, trade.takeProfit]
++          .filter(p => p >= Math.min(a, z) && p <= Math.max(a, z)).sort((x, y) => z >= a ? x - y : y - x);
++        for (const p of [...levels, z]) { visit(p); if (cancelled || result) break; }
++      }
++      if (cancelled || result) break;
++    }
++    return { filled, filledAt, partial, net, remaining, result, end, cancelled };
++  };
++  const hl = run('HL'), lh = run('LH');
++  const uncertain = hl.filledAt !== lh.filledAt || hl.result !== lh.result || hl.end !== lh.end
++    || hl.cancelled !== lh.cancelled || hl.partial !== lh.partial || Math.abs(hl.net - lh.net) > 1e-8;
++  const result = uncertain ? undefined : hl.result;
++  return { ...trade, result, filledAt: uncertain ? undefined : hl.filledAt,
++    resolvedAt: !uncertain ? hl.end : undefined, zoneOutcomeUncertain: uncertain,
++    status: uncertain ? 'pending' : hl.cancelled ? 'closed' : result === 'tp' ? 'tp-hit'
++      : result === 'sl' ? 'sl-hit' : hl.filled ? 'active' : 'pending',
++    riskFreeEnabled: false, realizedReturnR: result ? hl.net : undefined };
+ }
+ 
+ /** Compare both OHLC paths; unknown ordering or missing bars never becomes a chart win. */
+ export function resolveGoldScalpingTrade(trade: TradeLevels, candles: readonly StructureCandle[]): TradeLevels {
++  if (trade.zoneExitMode === 'HALF_3R_ZONE') return resolveGoldZoneTargetTrade(trade, candles);
+   if (!trade.zoneExitMode || trade.filledAt === undefined) return trade;
+   const sign = trade.signal.direction === 'bullish' ? 1 : -1;
+   const risk = sign * (trade.entry - trade.stopLoss);
+diff --git a/src/services/mt5Automation.ts b/src/services/mt5Automation.ts
+index 6b74cfd..02be62c 100644
+--- a/src/services/mt5Automation.ts
++++ b/src/services/mt5Automation.ts
+@@ -1,4 +1,5 @@
+ import { pullbackExpirySeconds } from './pullbackExpiry';
++import { nepalTradingSessionEnd } from './tradingTime';
+ import { controlledTradeStyle, scalpingRouteEnabled, type ScalpingControls, type ControlledTrade } from './scalpingControls';
+ import { BOLLINGER_M5_MAX_SL_PIPS } from './bollingerM5';
+ import {
+@@ -325,8 +326,8 @@ export function shouldRemoveOpenMt5JournalRecord(status: Mt5SignalStatus): boole
+ }
+ 
+ export interface Mt5AutomationConfig extends ScalpingControls {
+-  /** No default: new zone routes wait for an explicit exit selection. */
+-  zoneEngulfingExitMode?: 'FULL_3R' | 'HALF_1R_BE';
++  /** New entries use half at 3R and the remainder at their own timeframe's opposing zone. */
++  zoneEngulfingExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE';
+   manualTradeTimeframes?: Record<string, TradeTimeframe>;
+   enabled: boolean;
+   tradingTimeEnabled: boolean;
+@@ -454,7 +455,9 @@ export function bollingerM5SignalError(signal: Mt5SignalInput): string | undefin
+ export interface Mt5SignalInput {
+   /** Scanner-owned allocation: preferred zone or numerical Fib = 1, other zone = 0.5. */
+   zoneRiskMultiplier?: 1 | 0.5;
+-  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
++  zoneExitMode?: TradeLevels['zoneExitMode'];
++  zoneTarget?: TradeLevels['zoneTarget'];
++  zoneEntry?: TradeLevels['zoneEntry'];
+   id: string;
+   /** Frozen favorable zone-move limit; server-owned execution metadata. */
+   intradayZoneLimitPrice?: number;
+@@ -1284,7 +1287,8 @@ export function applySignalOppositePositionTarget(
+   signal: Mt5SignalInput,
+   positions: readonly { direction: 'BUY' | 'SELL' }[] | undefined,
+ ): Mt5SignalInput {
+-  if (signal.tradeStyle === 'SCALP_1_1' || signal.tradeStyle === 'BOLLINGER_M5' || signal.intradayEntry) return signal;
++  if (signal.tradeStyle === 'SCALP_1_1' || signal.tradeStyle === 'BOLLINGER_M5' || signal.intradayEntry
++    || signal.zoneExitMode === 'HALF_3R_ZONE') return signal;
+   const requestedNormalRewardRisk = signal.normalRewardRisk ?? signal.rewardRisk;
+   const normalRewardRisk = Number.isFinite(requestedNormalRewardRisk)
+     && requestedNormalRewardRisk > 0
+@@ -1317,7 +1321,8 @@ export function tradeToMt5Signal(options: {
+ }): Mt5SignalInput {
+   const { trade } = options;
+   const direction = trade.signal.direction === 'bullish' ? 'BUY' : 'SELL';
+-  const orderType = trade.status === 'pending' ? 'LIMIT' : 'MARKET';
++  const orderType = trade.status === 'pending'
++    || trade.zoneExitMode === 'HALF_3R_ZONE' && trade.pendingAtCreation ? 'LIMIT' : 'MARKET';
+   const id = buildMt5SignalId({
+     source: options.source,
+     signalTimeframe: trade.signal.timeframe,
+@@ -1349,11 +1354,14 @@ export function tradeToMt5Signal(options: {
+     riskPips: trade.riskPips,
+     zoneRiskMultiplier: trade.zoneRiskMultiplier,
+     zoneExitMode: trade.zoneExitMode,
+-    expiresAt: options.now + options.pendingExpiryMinutes * 60,
++    zoneTarget: trade.zoneTarget, zoneEntry: trade.zoneEntry,
++    expiresAt: trade.zoneExitMode === 'HALF_3R_ZONE'
++      ? Math.min(options.now + options.pendingExpiryMinutes * 60, nepalTradingSessionEnd(trade.calculatedAt) ?? options.now)
++      : options.now + options.pendingExpiryMinutes * 60,
+     confluenceZones: options.confluenceZones,
+   };
+ }
+ 
+ export function isExecutableTrade(trade: TradeLevels): boolean {
+-  return trade.status === 'pending' || trade.status === 'active';
++  return !trade.zoneOutcomeUncertain && (trade.status === 'pending' || trade.status === 'active');
+ }
+diff --git a/src/services/tradeLevels.ts b/src/services/tradeLevels.ts
+index d76821e..a4d42a4 100644
+--- a/src/services/tradeLevels.ts
++++ b/src/services/tradeLevels.ts
+@@ -124,7 +124,9 @@ export interface OpenPositionDirection {
+ export interface TradeLevels extends TradeExitMetadata {
+   /** Selected-risk allocation for the Gold M15/M1 and H1/M5 engulfing routes. */
+   zoneRiskMultiplier?: 1 | 0.5;
+-  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE';
++  zoneExitMode?: 'FULL_3R' | 'HALF_1R_BE' | 'HALF_3R_ZONE';
++  zoneEntry?: { id: string; name: string; timeframe: TradeTimeframe; bottom: number; top: number; startTime: number; knownAt: number };
++  zoneTarget?: { id: string; timeframe: TradeTimeframe; bottom: number; top: number; price: number; knownAt: number };
+   zoneOutcomeUncertain?: boolean;
+   /** Display-only reference; Intraday executes its two derived limits. */
+   intradayReference?: boolean;
+diff --git a/src/services/tradingTime.ts b/src/services/tradingTime.ts
+index bca6335..ee54d3b 100644
+--- a/src/services/tradingTime.ts
++++ b/src/services/tradingTime.ts
+@@ -25,3 +25,11 @@ export function isNepalTradingTime(epochSeconds: number): boolean {
+     minute >= session.startMinute && minute <= session.endMinute
+   ));
+ }
++
++/** Exclusive end of the current entry session, including its final allowed minute. */
++export function nepalTradingSessionEnd(epochSeconds: number): number | undefined {
++  if (!Number.isFinite(epochSeconds)) return undefined;
++  const minute = nepalMinuteOfDay(epochSeconds);
++  const session = NEPAL_TRADING_SESSIONS.find(s => minute >= s.startMinute && minute <= s.endMinute);
++  return session ? Math.floor(epochSeconds / 60) * 60 + (session.endMinute - minute + 1) * 60 : undefined;
++}
+diff --git a/src/services/zoneConfluence.ts b/src/services/zoneConfluence.ts
+index d45bd04..397d89e 100644
+--- a/src/services/zoneConfluence.ts
++++ b/src/services/zoneConfluence.ts
+@@ -224,13 +224,10 @@ function priceRangeGap(first: StructureZone, second: StructureZone): number {
+ }
+ 
+ /**
+- * Extreme A+ is the taught bullish two-TJL2 rule. When two active structural
+- * BUY TJL2 areas are no more than 50 pips apart, only the lower area may
+- * produce an entry. The higher area remains visible, including its consolidated
+- * Internal DB members, but every member of that area is execution-blocked.
+- *
+- * No bearish mirror is inferred here: the learned rule explicitly selects the
+- * lower TJL2 and is therefore intentionally limited to BUY structure.
++ * Compare active, valid structural TJL2 zones of the same direction within
++ * 50 pips. BUY selects the lower zone; SELL selects the higher zone.
++ * Only structural TJL2 IDs are selected or blocked. Internal zones retain
++ * their independent eligibility, even when consolidated with a TJL2 for display.
+  */
+ export function selectExtremeAPlusTjl2Zones(
+   zones: readonly StructureZone[],
+@@ -241,24 +238,18 @@ export function selectExtremeAPlusTjl2Zones(
+   const blockedZoneIds = new Set<string>();
+   if (!(pipSize > 0) || !(maximumGapPips >= 0)) return { extremeZoneIds, blockedZoneIds };
+ 
+-  const candidates = consolidateZonesForDisplay(zones, pipSize).flatMap((displayZone) => {
+-    const members = displayZoneMembers(displayZone);
+-    const tjl2 = members.find((member) => (
+-      member.category === 'mg'
+-      && member.name === 'TJL2'
+-      && member.isBuy
+-      && member.active
+-      && member.status === 'valid'
+-    ));
+-    return tjl2 ? [{ tjl2, members }] : [];
+-  });
++  const candidates = zones.filter((zone) => (
++    zone.category === 'mg' && zone.name === 'TJL2'
++    && zone.active && zone.status === 'valid'
++  ));
+ 
+   const extremeGroups = new Set<number>();
+   const blockedGroups = new Set<number>();
+   for (let firstIndex = 0; firstIndex < candidates.length; firstIndex += 1) {
+     for (let secondIndex = firstIndex + 1; secondIndex < candidates.length; secondIndex += 1) {
+-      const first = candidates[firstIndex].tjl2;
+-      const second = candidates[secondIndex].tjl2;
++      const first = candidates[firstIndex];
++      const second = candidates[secondIndex];
++      if (first.isBuy !== second.isBuy) continue;
+       const gapPips = priceRangeGap(first, second) / pipSize;
+       if (gapPips > maximumGapPips) continue;
+ 
+@@ -266,17 +257,17 @@ export function selectExtremeAPlusTjl2Zones(
+       const secondMidpoint = (second.bottom + second.top) / 2;
+       const lowerIndex = firstMidpoint <= secondMidpoint ? firstIndex : secondIndex;
+       const higherIndex = lowerIndex === firstIndex ? secondIndex : firstIndex;
+-      extremeGroups.add(lowerIndex);
+-      blockedGroups.add(higherIndex);
++      extremeGroups.add(first.isBuy ? lowerIndex : higherIndex);
++      blockedGroups.add(first.isBuy ? higherIndex : lowerIndex);
+     }
+   }
+ 
+   for (const groupIndex of blockedGroups) {
+-    candidates[groupIndex].members.forEach((member) => blockedZoneIds.add(member.id));
++    blockedZoneIds.add(candidates[groupIndex].id);
+   }
+   for (const groupIndex of extremeGroups) {
+     if (blockedGroups.has(groupIndex)) continue;
+-    candidates[groupIndex].members.forEach((member) => extremeZoneIds.add(member.id));
++    extremeZoneIds.add(candidates[groupIndex].id);
+   }
+   return { extremeZoneIds, blockedZoneIds };
+ }
+diff --git a/tests/goldScalping.test.ts b/tests/goldScalping.test.ts
+index 2453d7a..8296f30 100644
+--- a/tests/goldScalping.test.ts
++++ b/tests/goldScalping.test.ts
+@@ -47,11 +47,11 @@ test('Gold scalp confirms T1-T3, directional wick and specified stop limits', ()
+   }, 'bearish'), false);
+   assert.deepEqual(goldScalpingTradeRule('M15', 'M1'), {
+     zoneTimeframe: 'M15', engulfingTimeframe: 'M1',
+-    rewardRisk: 3, stopBufferPips: 5, maximumRiskPips: 40,
++    rewardRisk: 3, stopBufferPips: 5, maximumRiskPips: 50,
+   });
+   assert.deepEqual(goldScalpingTradeRule('H1', 'M5'), {
+     zoneTimeframe: 'H1', engulfingTimeframe: 'M5',
+-    rewardRisk: 3, stopBufferPips: 8, maximumRiskPips: 80,
++    rewardRisk: 3, stopBufferPips: 8, maximumRiskPips: 50,
+   });
+   assert.equal(goldScalpingTradeRule('M15', 'M5')?.rewardRisk, 3);
+   assert.equal(goldScalpingChochTradeRule('M15', 'M1')?.rewardRisk, 3);
+diff --git a/tests/goldZoneEngulfing.test.ts b/tests/goldZoneEngulfing.test.ts
+index be3247c..8fb149d 100644
+--- a/tests/goldZoneEngulfing.test.ts
++++ b/tests/goldZoneEngulfing.test.ts
+@@ -7,6 +7,7 @@ import path from 'node:path';
+ import { createServer } from 'node:net';
+ import { fileURLToPath } from 'node:url';
+ import { seedDashboardSession } from './helpers/dashboardSession';
++import { tradeToMt5Signal, applySignalOppositePositionTarget } from '../src/services/mt5Automation';
+ import { analyzeMarketStructure, type StructureCandle as Bar, type StructureZone } from '../src/services/marketStructure';
+ import { findGoldScalpingCandleSignal, goldScalpingRiskAllocation, goldScalpingEntryLevels,
+   goldScalpingH1TrendAt, selectGoldScalpingPortfolio, resolveGoldScalpingTrade } from '../src/services/goldScalping';
+@@ -24,9 +25,9 @@ const mirror = (bars: Bar[]) => bars.map(b => ({ ...b,
+   open: 203 - b.open, close: 203 - b.close, high: 203 - b.low, low: 203 - b.high }));
+ 
+ test('preferred zones use full risk; DB/DT and liquidity labels alone do not count as Fib', () => {
+-  for (const name of ['TJL2', 'QML', 'QML A+', 'QML A++'] as const)
++  for (const name of ['TJL2', 'QML', 'QML A+', 'QML A++', 'ISS L4'] as const)
+     assert.equal(goldScalpingRiskAllocation(zone({ name })), 1);
+-  for (const name of ['TJL1', 'DB', 'DT', 'SUPPLY', 'DEMAND', 'SBR', 'RBS'] as const) {
++  for (const name of ['TJL1', 'DB', 'DT', 'SUPPLY', 'DEMAND', 'SBR', 'RBS', 'ISS L3'] as const) {
+     assert.equal(goldScalpingRiskAllocation(zone({ name })), .5, name);
+     assert.equal(goldScalpingRiskAllocation(zone({ name, fibStatus: 'a-plus', fibBand: 'deep' })), 1, name);
+   }
+@@ -49,6 +50,36 @@ test('first T1 can qualify without a sweep; inactive or untradeable zones cannot
+   assert.equal(findGoldScalpingCandleSignal(zone(), 'M15', later)?.time, SESSION + 120);
+ });
+ 
++test('zone engulfing selects the extreme BUY/SELL TJL2 while internal DB/DT qualify independently', () => {
++  const lower = zone({ id: 'lower', bottom: 92, top: 95 });
++  const higher = zone({ id: 'higher' });
++  const internal = zone({ id: 'higher-db', name: 'Internal DB', category: 'internal' });
++  const peers = [higher, internal, lower];
++  for (const [tf, scale] of [['M15', 1], ['H1', 5]] as const) {
++    const bars = t1.map(b => ({ ...b, time: SESSION + (b.time - SESSION) * scale }));
++    const lowerBars = bars.map(b => ({ ...b, open: b.open - 8, high: b.high - 8,
++      low: b.low - 8, close: b.close - 8 }));
++    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish')?.type, 'T1');
++    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish', peers), undefined);
++    assert.equal(findGoldScalpingCandleSignal(internal, tf, bars, () => 'bullish', peers)?.type, 'T1');
++    assert.equal(findGoldScalpingCandleSignal(lower, tf, lowerBars, () => 'bullish', peers)?.type, 'T1');
++    // Selecting the extreme zone does not bypass the H1 direction requirement.
++    assert.equal(findGoldScalpingCandleSignal(lower, tf, lowerBars, () => 'bearish', peers), undefined);
++    const distant = { ...lower, top: 94.9 };
++    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish', [higher, distant])?.type, 'T1');
++    assert.equal(findGoldScalpingCandleSignal(higher, tf, bars, () => 'bullish',
++      [higher, { ...lower, active: false }])?.type, 'T1');
++    const lowerSell = zone({ id: 'lower-sell', isBuy: false });
++    const higherSell = zone({ id: 'higher-sell', isBuy: false, bottom: 108, top: 111 });
++    const internalDt = zone({ ...lowerSell, id: 'lower-dt', name: 'Internal DT', category: 'internal' });
++    const sells = [lowerSell, higherSell, internalDt];
++    assert.equal(findGoldScalpingCandleSignal(lowerSell, tf, mirror(bars), () => 'bearish', sells), undefined);
++    assert.equal(findGoldScalpingCandleSignal(higherSell, tf, mirror(lowerBars), () => 'bearish', sells)?.type, 'T1');
++    assert.equal(findGoldScalpingCandleSignal(internalDt, tf, mirror(bars), () => 'bearish', sells)?.type, 'T1');
++    assert.equal(findGoldScalpingCandleSignal(higherSell, tf, mirror(lowerBars), () => 'bullish', sells), undefined);
++  }
++});
++
+ test('60-pip zones require midpoint or deeper on both routes and sides', () => {
+   const wide = zone({ bottom: 97, top: 103 });
+   assert.equal(findGoldScalpingCandleSignal(wide, 'M15', t1), undefined);
+@@ -77,17 +108,17 @@ test('weak, forming, noncontiguous, pre-activation and outside-session confirmat
+   assert.equal(findGoldScalpingCandleSignal(zone(), 'M15', t1.map(b => ({ ...b, time: b.time + 3 * 3600 }))), undefined);
+ });
+ 
+-test('whole-pattern stop uses 5/8 pips and next open is never replaced by a capped limit', () => {
++test('whole-pattern stop uses 5/8 pips and both routes cap limit risk at 50 pips', () => {
+   for (const [tf, seconds, buffer] of [['M15', 60, .5], ['H1', 300, .8]] as const) {
+     const bars = [...t1.map((b, i) => ({ ...b, time: SESSION + (i + 1) * seconds })),
+       bar(3 * seconds, 110, 110, 110, 110)];
+     const signal = findGoldScalpingCandleSignal(zone(), tf, bars)!;
+     assert.ok(signal);
+     const trade = goldScalpingEntryLevels(zone(), tf, bars, signal)!;
+-    assert.equal(trade.entry, 110);
++    assert.equal(trade.entry, 100.5 - buffer + 5);
+     assert.equal(trade.stopLoss, 100.5 - buffer);
+-    assert.equal(trade.takeProfit, 110 + 3 * (110 - trade.stopLoss));
+-    assert.equal(trade.pendingAtCreation, false);
++    assert.equal(trade.takeProfit, trade.entry + 15);
++    assert.equal(trade.pendingAtCreation, true);
+     assert.equal(trade.zoneRiskMultiplier, 1);
+     assert.equal(goldScalpingEntryLevels(zone(), tf, bars.slice(0, 2), signal), undefined);
+     assert.equal(goldScalpingEntryLevels(zone(), tf, [...bars.slice(0, 2),
+@@ -151,7 +182,7 @@ test('explicit exit choices produce correct whole-position R and preserve uncert
+   assert.equal(sell.result, 'tp'); assert.equal(sell.realizedReturnR, 2);
+ });
+ 
+-test('exit selection starts unset, persists through the API and is shared across terminal profiles', async () => {
++test('zone exits use the agreed 3R/opposing-zone rule across terminal profiles', async () => {
+   const workspace = await mkdtemp(path.join(tmpdir(), 'gold-zone-test-'));
+   const cookie = await seedDashboardSession(workspace);
+   const port = await new Promise<number>((resolve, reject) => {
+@@ -183,14 +214,14 @@ test('exit selection starts unset, persists through the API and is shared across
+       await new Promise(resolve => setTimeout(resolve, 100));
+     }
+     assert.ok(status, output);
+-    assert.equal(status.config.zoneEngulfingExitMode, undefined);
++    assert.equal(status.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
+     for (const mode of ['FULL_3R', 'HALF_1R_BE']) {
+       const response = await request('/api/mt5/config', { zoneEngulfingExitMode: mode });
+       assert.equal(response.status, 200, await response.clone().text());
+       const primary = await (await request('/api/mt5/status')).json();
+-      assert.equal(primary.config.zoneEngulfingExitMode, mode);
++      assert.equal(primary.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
+       const secondary = await (await request('/api/mt5/status?terminal=secondary')).json();
+-      assert.equal(secondary.config.zoneEngulfingExitMode, mode);
++      assert.equal(secondary.config.zoneEngulfingExitMode, 'HALF_3R_ZONE');
+     }
+   } finally {
+     const stopped = new Promise<void>(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', () => resolve()); });
+@@ -199,3 +230,83 @@ test('exit selection starts unset, persists through the API and is shared across
+     await rm(workspace, { recursive: true, force: true });
+   }
+ });
++
++
++test('same-timeframe opposing target is mandatory, nearest, and must leave at least 3R', () => {
++  const signal = findGoldScalpingCandleSignal(zone(), 'M15', t1)!;
++  const bars = [...t1, bar(180, 103, 103, 103, 103)];
++  const target = zone({ id: 'target', isBuy: false, bottom: 115, top: 117 });
++  const plan = (zones: StructureZone[], h1Zones: StructureZone[] = []) => goldScalpingEntryLevels(
++    zone(), 'M15', bars, signal, 'HALF_3R_ZONE', { opposingZones: zones, h1Zones });
++  assert.equal(plan([]), undefined);
++  assert.equal(plan([{ ...target, bottom: 111 }, target]), undefined);
++  assert.equal(plan([{ ...target, activeFromTime: SESSION + 240 }]), undefined);
++  const trade = plan([target])!;
++  assert.equal(trade.takeProfit, 115);
++  assert.equal(trade.riskFree, 112);
++  assert.equal(trade.rewardRisk, 4);
++  assert.equal(trade.riskFreeEnabled, false);
++  assert.equal(trade.zoneTarget?.timeframe, 'M15');
++  assert.equal(trade.zoneEntry?.timeframe, 'M15');
++  assert.equal(trade.zoneEntry?.bottom, 100);
++  assert.equal(trade.zoneEntry?.top, 103);
++  assert.equal(plan([target], [zone({ id: 'h1' })]), undefined);
++  assert.ok(plan([target], [zone({ id: 'h1', bottom: 80, top: 90 })]));
++  assert.ok(plan([target], [zone({ id: 'h1', active: false })]));
++});
++
++test('50-pip limits fill on retracement or cancel at target; both routes and directions agree', () => {
++  for (const [tf, step, buffer] of [['M15', 60, .5], ['H1', 300, .8]] as const) {
++    const pattern = t1.map((b, i) => ({ ...b, time: SESSION + (i + 1) * step }));
++    const signal = findGoldScalpingCandleSignal(zone(), tf, pattern)!;
++    const stop = 100.5 - buffer, entry = stop + 5, targetPrice = entry + 25;
++    const target = zone({ id: 'target', isBuy: false, bottom: targetPrice, top: targetPrice + 2 });
++    const pending = [...pattern, bar(3 * step, 110, 110, 110, 110)];
++    const make = (bars: Bar[], sell = false) => goldScalpingEntryLevels(zone({ isBuy: !sell }), tf,
++      sell ? mirror(bars) : bars, { ...signal, direction: sell ? 'bearish' : 'bullish' }, 'HALF_3R_ZONE',
++      { opposingZones: [sell ? { ...target, isBuy: true, bottom: 203 - target.top, top: 203 - target.bottom } : target], h1Zones: [] });
++    for (const sell of [false, true]) {
++      const unfilled = make(pending, sell)!;
++      assert.equal(unfilled.pendingAtCreation, true);
++      assert.equal(unfilled.status, 'pending');
++      assert.equal(unfilled.riskPips, 50);
++      const broker = tradeToMt5Signal({ source: 'ENGULFING', zoneName: 'TJL2', zoneTimeframe: tf,
++        trade: { ...unfilled, status: 'active' }, now: unfilled.calculatedAt, pendingExpiryMinutes: 240 });
++      assert.equal(broker.orderType, 'LIMIT');
++      assert.equal(broker.expiresAt, SESSION + 9060);
++      assert.equal(broker.zoneTarget?.timeframe, tf);
++      assert.deepEqual(broker.zoneEntry, unfilled.zoneEntry);
++      assert.equal(applySignalOppositePositionTarget({ ...broker, tradeStyle: 'SCALPING' }, [{ direction: 'SELL' }]).takeProfit,
++        broker.takeProfit);
++      const fill = [...pending, bar(4 * step, entry, entry, entry, entry)];
++      assert.equal(make(fill, sell)?.filledAt, SESSION + 4 * step);
++      const partial = [...fill, bar(5 * step, entry + 15, entry + 15, entry + 15, entry + 15)];
++      const stopped = make([...partial, bar(6 * step, stop, stop, stop, stop)], sell)!;
++      assert.equal(stopped.result, 'sl');
++      assert.equal(stopped.realizedReturnR, 1);
++      assert.equal(stopped.riskFreeEnabled, false);
++      const full = make([...partial, bar(6 * step, targetPrice, targetPrice, targetPrice, targetPrice)], sell)!;
++      assert.equal(full.result, 'tp');
++      assert.ok(Math.abs(full.realizedReturnR! - 4) < 1e-8);
++      const cancelled = make([...pending, bar(4 * step, targetPrice, targetPrice, targetPrice, targetPrice)], sell)!;
++      assert.equal(cancelled.status, 'closed');
++      assert.equal(cancelled.filledAt, undefined);
++      assert.equal(cancelled.result, undefined);
++      assert.equal(cancelled.realizedReturnR, undefined);
++    }
++    const atCap = goldScalpingEntryLevels(zone(), tf, [...pattern, bar(3 * step, entry, entry, entry, entry)], signal,
++      'HALF_3R_ZONE', { opposingZones: [target], h1Zones: [] })!;
++    assert.equal(atCap.pendingAtCreation, false);
++  }
++});
++
++test('exact 3R opposing target closes fully; uncertain pending fill/target order is not a chart win', () => {
++  const signal = findGoldScalpingCandleSignal(zone(), 'M15', t1)!;
++  const plan = (bars: Bar[], price: number) => goldScalpingEntryLevels(zone(), 'M15', bars, signal,
++    'HALF_3R_ZONE', { opposingZones: [zone({ id: 'target', isBuy: false, bottom: price, top: price + 1 })], h1Zones: [] });
++  const immediate = [...t1, bar(180, 103, 103, 103, 103), bar(240, 112, 112, 112, 112)];
++  assert.equal(plan(immediate, 112)?.realizedReturnR, 3);
++  const ambiguous = plan([...t1, bar(180, 110, 130, 105, 110)], 130)!;
++  assert.equal(ambiguous.zoneOutcomeUncertain, true);
++  assert.equal(ambiguous.result, undefined);
++});
+diff --git a/tests/test_mt5_bridge.py b/tests/test_mt5_bridge.py
+index 5c3f96b..7a9c7e9 100644
+--- a/tests/test_mt5_bridge.py
++++ b/tests/test_mt5_bridge.py
+@@ -56,6 +56,64 @@ class StrategyRiskTests(BridgeTestCase):
+             with self.assertRaises(RuntimeError):
+                 bridge.validate_zone_engulfing(signal, {})
+ 
++    def test_new_zone_rule_validates_limits_zone_target_and_iss_l4_risk(self):
++        epoch = 1800000000
++        for zone_tf, entry_tf, step, buffer in [('M15', 'M1', 60, .5), ('H1', 'M5', 300, .8)]:
++            bars = [{'time': epoch + step, 'open': 102, 'high': 102.2, 'low': 100.5, 'close': 101},
++                    {'time': epoch + 2 * step, 'open': 100.9, 'high': 103.1, 'low': 100.7, 'close': 102.9}]
++            stop = 100.5 - buffer
++            signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING', 'zoneTimeframe': zone_tf,
++                      'signalTimeframe': entry_tf, 'zoneName': 'ISS L4', 'zoneRiskMultiplier': 1,
++                      'zoneExitMode': 'HALF_3R_ZONE', 'engulfingType': 'T1', 'orderType': 'LIMIT',
++                      'direction': 'BUY', 'signalAt': epoch + 2 * step, 'calculatedAt': epoch + 3 * step,
++                      'entry': stop + 5, 'stopLoss': stop, 'takeProfit': 130,
++                      'zoneTarget': {'id': 'target', 'timeframe': zone_tf, 'bottom': 130, 'top': 132,
++                                     'price': 130, 'knownAt': epoch + 3 * step},
++                      'journalContext': {'biasAtEntry': {'H1': 'bullish'}, 'entrySnapshotCandles': bars}}
++            config = {'zoneEngulfingExitMode': 'HALF_3R_ZONE'}
++            with patch.object(bridge, 'is_nepal_trading_time', return_value=True):
++                bridge.validate_zone_engulfing(signal, config)
++                for update in [{'entry': stop + 5.1}, {'zoneRiskMultiplier': .5},
++                               {'takeProfit': 119}, {'zoneTarget': {**signal['zoneTarget'], 'timeframe': 'H4'}},
++                               {'zoneTarget': {**signal['zoneTarget'], 'knownAt': epoch + 4 * step}}]:
++                    with self.assertRaises(RuntimeError):
++                        bridge.validate_zone_engulfing({**signal, **update}, config)
++            self.assertFalse(bridge.pending_order_passed_one_and_half_r(signal, SimpleNamespace(bid=120, ask=120.1)))
++            self.assertTrue(bridge.pending_order_passed_one_and_half_r(signal, SimpleNamespace(bid=130, ask=130.1)))
++
++    def test_new_zone_live_quote_cannot_break_cap_or_minimum_target_space(self):
++        signal = {'direction': 'BUY', 'orderType': 'MARKET', 'entry': 104, 'stopLoss': 100,
++                  'takeProfit': 130, 'zoneExitMode': 'HALF_3R_ZONE'}
++        info = SimpleNamespace(name='XAUUSD')
++        with self.assertRaisesRegex(RuntimeError, '50 pips'):
++            bridge.checked_live_entry_price(signal, {}, info, SimpleNamespace(ask=105.01, bid=105), .01)
++        with self.assertRaisesRegex(RuntimeError, '3R'):
++            bridge.checked_live_entry_price({**signal, 'takeProfit': 115}, {}, info,
++                                            SimpleNamespace(ask=104.01, bid=104), .01)
++
++    def test_new_zone_partial_is_at_three_r_and_never_moves_stop_or_repeats(self):
++        position = SimpleNamespace(price_open=100, sl=99, tp=105, symbol='XAUUSD', ticket=7,
++                                   type=bridge.mt5.POSITION_TYPE_BUY, volume=.02)
++        record = {'zoneExitMode': 'HALF_3R_ZONE', 'stopLoss': 99, 'takeProfit': 105, 'volume': .02}
++        details = {'partialClosedAt': 123, 'partialClosedVolume': .01, 'remainingVolume': .01}
++        with patch.object(bridge.mt5, 'symbol_info', return_value=SimpleNamespace(volume_step=.01)), \
++             patch.object(bridge.mt5, 'symbol_info_tick', return_value=SimpleNamespace(bid=103, ask=103.1)), \
++             patch.object(bridge, 'close_half_position', return_value=details) as close, \
++             patch.object(bridge, 'move_zone_stop_to_entry') as move, \
++             patch.object(bridge, 'update_status') as update:
++            self.assertTrue(bridge.manage_zone_target_partial(position, record, 'signal'))
++            close.assert_called_once()
++            self.assertEqual(update.call_args.args[1], 'ACTIVE')
++            self.assertEqual(position.sl, 99)
++            bridge.manage_zone_target_partial(position, record, 'signal')
++            close.assert_called_once()
++            move.assert_not_called()
++        with patch.object(bridge.mt5, 'symbol_info', return_value=SimpleNamespace(volume_step=.01)), \
++             patch.object(bridge.mt5, 'symbol_info_tick', return_value=SimpleNamespace(bid=102.9, ask=103)), \
++             patch.object(bridge, 'close_half_position') as close:
++            bridge.manage_zone_target_partial(position, {**record, 'partialClosedAt': None}, 'signal')
++            close.assert_not_called()
++
+     def test_gold_zone_break_even_stop_preserves_target_and_never_widens(self):
+         position = SimpleNamespace(price_open=100, sl=99, tp=103, symbol='XAUUSD', ticket=7,
+                                    type=bridge.mt5.POSITION_TYPE_BUY)
+diff --git a/tests/tradeJournal.test.ts b/tests/tradeJournal.test.ts
+index fc577d8..5aa8123 100644
+--- a/tests/tradeJournal.test.ts
++++ b/tests/tradeJournal.test.ts
+@@ -168,3 +168,13 @@ test('Gold intraday journal uses full-position R while scalping keeps half-at-1R
+   ]);
+   assert.equal(performance.totalR, 4);
+ });
++
++
++test('zone 3R partial results never use the legacy 1R/breakeven payoff', () => {
++  const base: JournalTradeRecord = { ...setupLeg(10, 'tp'), tradeStyle: 'SCALPING', scalpEntry: undefined,
++    intradayEntry: undefined, zoneExitMode: 'HALF_3R_ZONE', rewardRisk: 5 };
++  assert.equal(calculateJournalPerformance([base]).totalR, 4);
++  assert.equal(calculateJournalPerformance([{ ...base, result: 'sl' }]).totalR, -1);
++  assert.equal(calculateJournalPerformance([{ ...base, result: 'sl', partialClosedAt: 123 }]).totalR, 1);
++  assert.equal(calculateJournalPerformance([{ ...base, realizedReturnR: 3.75 }]).totalR, 3.75);
++});
+diff --git a/tests/tradingTime.test.ts b/tests/tradingTime.test.ts
+index 8ba8de8..5ef0695 100644
+--- a/tests/tradingTime.test.ts
++++ b/tests/tradingTime.test.ts
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import { isNepalTradingTime } from '../src/services/tradingTime';
++import { isNepalTradingTime, nepalTradingSessionEnd } from '../src/services/tradingTime';
+ 
+ const nepalTime = (hour: number, minute: number) => (
+   Date.UTC(2026, 9, 17, hour - 5, minute - 45) / 1000
+@@ -17,3 +17,11 @@ test('Nepal trading time rejects minutes outside the three sessions', () => {
+     assert.equal(isNepalTradingTime(nepalTime(hour, minute)), false, `${hour}:${minute}`);
+   }
+ });
++
++test('pending expiry includes the final session minute but cannot reach the next session', () => {
++  assert.equal(nepalTradingSessionEnd(nepalTime(5, 45)), nepalTime(8, 16));
++  assert.equal(nepalTradingSessionEnd(nepalTime(8, 15) + 59), nepalTime(8, 16));
++  assert.equal(nepalTradingSessionEnd(nepalTime(11, 45)), nepalTime(14, 46));
++  assert.equal(nepalTradingSessionEnd(nepalTime(17, 45)), nepalTime(20, 46));
++  assert.equal(nepalTradingSessionEnd(nepalTime(8, 16)), undefined);
++});
+diff --git a/tests/zoneConfluence.test.ts b/tests/zoneConfluence.test.ts
+index a142e88..39fd828 100644
+--- a/tests/zoneConfluence.test.ts
++++ b/tests/zoneConfluence.test.ts
+@@ -336,7 +336,7 @@ test('Extreme A+ permits only the lower of two structural BUY TJL2 zones within
+ 
+   const selection = selectExtremeAPlusTjl2Zones([higherInternalDb, higher, lower], 0.1);
+   assert.deepEqual([...selection.extremeZoneIds], ['lower-tjl2']);
+-  assert.deepEqual([...selection.blockedZoneIds].sort(), ['higher-internal-db', 'higher-tjl2']);
++  assert.deepEqual([...selection.blockedZoneIds], ['higher-tjl2']);
+ });
+ 
+ test('Extreme A+ does not pair TJL2 zones separated by more than 50 pips', () => {
+@@ -348,11 +348,25 @@ test('Extreme A+ does not pair TJL2 zones separated by more than 50 pips', () =>
+   assert.equal(selection.blockedZoneIds.size, 0);
+ });
+ 
+-test('Extreme A+ does not infer an untaught bearish mirror rule', () => {
++test('Extreme A+ permits only the higher SELL TJL2 and leaves Internal DT independent', () => {
+   const lowerSell = zone({ id: 'lower-sell', isBuy: false, bottom: 4150, top: 4152 });
+-  const higherSell = zone({ id: 'higher-sell', isBuy: false, bottom: 4156, top: 4160 });
++  const higherSell = zone({ id: 'higher-sell', isBuy: false, bottom: 4157, top: 4160 });
++  const internalDt = zone({ ...lowerSell, id: 'lower-internal-dt', name: 'Internal DT', category: 'internal' });
+ 
+-  const selection = selectExtremeAPlusTjl2Zones([lowerSell, higherSell], 0.1);
++  const selection = selectExtremeAPlusTjl2Zones([internalDt, lowerSell, higherSell], 0.1);
++  assert.deepEqual([...selection.extremeZoneIds], ['higher-sell']);
++  assert.deepEqual([...selection.blockedZoneIds], ['lower-sell']);
++  const distant = selectExtremeAPlusTjl2Zones([lowerSell, { ...higherSell, bottom: 4157.1 }], 0.1);
++  assert.equal(distant.extremeZoneIds.size, 0);
++  assert.equal(distant.blockedZoneIds.size, 0);
++});
++
++test('Extreme A+ does not pair opposite directions or use internal or inactive TJL2 zones', () => {
++  const buy = zone({ id: 'buy', bottom: 4150, top: 4152 });
++  const sell = zone({ id: 'sell', isBuy: false, bottom: 4156, top: 4160 });
++  const internal = zone({ id: 'internal', name: 'Internal TJL2', category: 'internal', bottom: 4145, top: 4148 });
++  const inactive = zone({ id: 'inactive', active: false, bottom: 4145, top: 4148 });
++  const selection = selectExtremeAPlusTjl2Zones([buy, sell, internal, inactive], 0.1);
+   assert.equal(selection.extremeZoneIds.size, 0);
+   assert.equal(selection.blockedZoneIds.size, 0);
+ });

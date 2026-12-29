@@ -1,0 +1,681 @@
+{
+  "createdLocal": "2026-12-18T13:27:34.308361",
+  "scope": "Four session code/test changes and all session research artifacts; no runtime account/state data. Local snapshot, not a Git commit.",
+  "files": [
+    {
+      "path": "reports/SAVED-WORK-2026-12-18.md",
+      "bytes": 4206,
+      "sha256": "08a34fdf0bd316d0b0f6e9ce493b9ad991d3da35246c84f0b7662e9a2dde6416"
+    },
+    {
+      "path": "reports/audit-different-sweep-research-2026-12-18.py",
+      "bytes": 6456,
+      "sha256": "e90ef66228d8a92dbe1b99a6d81f80f491629e66ab875ed39591a62ca4f33137"
+    },
+    {
+      "path": "reports/audit-existing-code-methods-2026-12-18.py",
+      "bytes": 8971,
+      "sha256": "ea04577fe73a89fb76fe46e9cb82a21cf154c32c6881d6cdbf6b716b17daa96b"
+    },
+    {
+      "path": "reports/audit-h1-m15-m1-contract-2026-12-18.py",
+      "bytes": 6060,
+      "sha256": "5a144c852face4efdd6d6d838ab3da7fb1746f3d26c8c2b829b3a11df3703ea1"
+    },
+    {
+      "path": "reports/audit-m15-sweep-2026-12-18.py",
+      "bytes": 3546,
+      "sha256": "41792b403e1ac651863d543a9d37a936f473e7a46a4e538f7bf6fe57869f1155"
+    },
+    {
+      "path": "reports/audit-m15-sweep-improvements-2026-12-18.py",
+      "bytes": 4201,
+      "sha256": "6919254c52691aca42d8c805c4926dcc815d0365753bca08eb0dd56a11f4dac8"
+    },
+    {
+      "path": "reports/audit-more-sweep-trades-2026-12-18.py",
+      "bytes": 4648,
+      "sha256": "5e85d42f2789bb53edd72cba197f5b8038c91fdc621102a4ecaa17d2d99d1512"
+    },
+    {
+      "path": "reports/audit-structural-r-entry-2026-12-18.py",
+      "bytes": 5164,
+      "sha256": "e0feb011e87207fe015450b3233c5a0bb8e12b9b7ace9e1a15e53b97322bc5eb"
+    },
+    {
+      "path": "reports/audit-sweep-exit-refinement-2026-12-18.py",
+      "bytes": 3831,
+      "sha256": "2269c6b9b70516fd3df404455e3b6cc3cb34773d959a556e282432348d34f1b8"
+    },
+    {
+      "path": "reports/audit-sweep-payoff-2026-12-18.py",
+      "bytes": 5639,
+      "sha256": "8334a4acd0ef69e435ce9f93c356f492f03f95664345d7211003886e959c5851"
+    },
+    {
+      "path": "reports/audit-true-r-targets-2026-12-18.py",
+      "bytes": 6488,
+      "sha256": "d231a67f7170fd8eafe328f696341d81b3069fdb49a2fc64490ecd0ca383d498"
+    },
+    {
+      "path": "reports/audit-true-tp-filters-2026-12-18.py",
+      "bytes": 7637,
+      "sha256": "bdab805ebc116cce73d07d3794202b361ea816273aae7127b8896ed3239c3239"
+    },
+    {
+      "path": "reports/backtest-existing-code-methods-2026-12-18.ts",
+      "bytes": 14261,
+      "sha256": "a0c92acb585281304e80d9c6f5072af2fa6d33017cbfbc751640ec6f6898248a"
+    },
+    {
+      "path": "reports/backtest-h1-m15-m1-contract-2026-12-18.ts",
+      "bytes": 15658,
+      "sha256": "75b204e7efa1195c9b66a15ee332fdd0f5ebb1c36c30e038d376a18b846523a6"
+    },
+    {
+      "path": "reports/backtest-m15-sweep-2026-12-18.ts",
+      "bytes": 19121,
+      "sha256": "0eb61758797f8ce5827a4042af558cf9b1bed19994540d5d142aa1090c70fc68"
+    },
+    {
+      "path": "reports/compare-m15-sweep-improvements-2026-12-18.ts",
+      "bytes": 11343,
+      "sha256": "18624749ec5cd585c10ae3c59e604dba461ca787d8646f6969adbdcf25dd33df"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18-HL-trades.csv",
+      "bytes": 108510,
+      "sha256": "09259796697f68286ccd7355af2bb5a39cee8abf09a2560c3e7900526da772a2"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18-LH-trades.csv",
+      "bytes": 108450,
+      "sha256": "3a999278db3ff8d8427fbf77e5d8577da1ded4a62a7051e679c6a333dc7b4e04"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18-audit.json",
+      "bytes": 1010,
+      "sha256": "ec294fa304392de43118422c7983194eac5fa25e5adc1ba1f9c5a6d037fe33e7"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18-frozen-selection.json",
+      "bytes": 395,
+      "sha256": "ed51db83f97ae47bb211ae7d6d29cdb07083ab49e11d49bf6dd6054fada0d1bf"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18-plan.json",
+      "bytes": 3761,
+      "sha256": "0cd6b1ceaf6315bb9d4662b3d1acad92277d175365f9caac75b9603e00a67e0d"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18.json",
+      "bytes": 4403703,
+      "sha256": "1f18943735d45e013ee23b1735f71cfa560f40f2e6d40e0a3237d06bc41ebdce"
+    },
+    {
+      "path": "reports/different-sweep-research-2026-12-18.md",
+      "bytes": 6943,
+      "sha256": "11a6916b2357c6d457763cf92fa2e1df48151422dfcf2694ac505d30a9c2fdbd"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-HL-trades.csv",
+      "bytes": 394524,
+      "sha256": "fa7f59f2bf71182c14ec540d7abedef6ab9081f78e81fd6ec9cd8d98fba21cdb"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-LH-trades.csv",
+      "bytes": 394524,
+      "sha256": "fa7f59f2bf71182c14ec540d7abedef6ab9081f78e81fd6ec9cd8d98fba21cdb"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-audit.json",
+      "bytes": 764,
+      "sha256": "24e5c625b72d7001599e7e49757a1cd36e0520230a28be89541f031e32451015"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-candidates.json",
+      "bytes": 947226,
+      "sha256": "26c0c187d3713dee3050c516c0dd2287214cb35b46e6c7a35b4743391abf4ace"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-frozen-selection.json",
+      "bytes": 107,
+      "sha256": "a50438915555ba866782d858a3404614a7070f6c30fe92462bb1d32d8b020768"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-generation-plan.json",
+      "bytes": 2768,
+      "sha256": "d275e7143fbf3251a7d15ca23200f5e65cce1860c377c188cc9986e693d1165b"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18-plan.json",
+      "bytes": 3869,
+      "sha256": "1e6efc5cd29674e48b4ee87fdc5a165899fa034d0d4791ca52786f3be357d9dd"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18.json",
+      "bytes": 20035064,
+      "sha256": "9cc7d5d6b2ba9376f3db29273d79e02e02e987c39ddf39280f8975ccc7514329"
+    },
+    {
+      "path": "reports/existing-code-methods-2026-12-18.md",
+      "bytes": 7671,
+      "sha256": "bb716abb0488be2a2ce3fe94e1a9d2304278b2a3ddb79d8c1eeed7d60662a70e"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18-HL-trades.csv",
+      "bytes": 467368,
+      "sha256": "aedf8892e3a9748f1373d0703ef55f18f2428e90a78edf42d02c3822e93f6617"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18-LH-trades.csv",
+      "bytes": 467368,
+      "sha256": "aedf8892e3a9748f1373d0703ef55f18f2428e90a78edf42d02c3822e93f6617"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18-candidates.json",
+      "bytes": 1506101,
+      "sha256": "e60d28273f6f398ca3d7eaa2682b75d12674cdb252a7e3435cf9ce233b6c1000"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18-frozen-selection.json",
+      "bytes": 107,
+      "sha256": "2671ac0370aa0d961047f5b5a40669b9f2c9fc7c6ab98d4335e6730bbf1f024a"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18-generation-plan.json",
+      "bytes": 3646,
+      "sha256": "aed7eab565de55bba9468640b3a2fcc8130111c39b54d685042804c5d68acc1c"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18-plan.json",
+      "bytes": 4337,
+      "sha256": "b9db6d15324600045846da257c495199934e3a186a335415cea19e2878410d3f"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18.json",
+      "bytes": 26251164,
+      "sha256": "20407b6cefa8ea2d5207bc4af2598e147213f7257b08ecf2d7d61f9acaa806c5"
+    },
+    {
+      "path": "reports/existing-code-methods-abhi-2026-12-18.md",
+      "bytes": 9363,
+      "sha256": "9ffe379373602a5ba5659fe8bbf30f851ca4a92f1d12f926d9045a2e80287214"
+    },
+    {
+      "path": "reports/export-m15-sweep-history-2026-12-18.py",
+      "bytes": 2238,
+      "sha256": "7f0f33115ef3cdaf932555da0cfb3109a1bf10e9dc480b97c1cd53ba08f6448a"
+    },
+    {
+      "path": "reports/generate-code-methods-2026-12-18.ts",
+      "bytes": 12031,
+      "sha256": "9104fb29d7329d9c8af97f27c68fe4907d598d88d818d5635e726502a1bb4707"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18-HL-trades.csv",
+      "bytes": 129038,
+      "sha256": "026dc8e62bd4dc58a0ef9062dec6a4de62d636dc1bcc3775dc86ffc336859fe3"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18-LH-trades.csv",
+      "bytes": 129038,
+      "sha256": "026dc8e62bd4dc58a0ef9062dec6a4de62d636dc1bcc3775dc86ffc336859fe3"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18-audit.json",
+      "bytes": 577,
+      "sha256": "3fae12560d8701442eb46060e2d7e1bfee303fbde2b29002feb6f755ac7d61a3"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18-frozen-selection.json",
+      "bytes": 113,
+      "sha256": "5952f629ed20997b4dcab0e7bc7535b665dec945a1b28a079968a53d3f95c0eb"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18-plan.json",
+      "bytes": 4084,
+      "sha256": "8c356d64d0435b26e3c7d9b09868e6e5c033d4e968fa6f59c20318f88d55c753"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18.json",
+      "bytes": 5463096,
+      "sha256": "dc6403e4a0254bf0a78197c95265bfa3804017547b4b9394b58b065500d557df"
+    },
+    {
+      "path": "reports/h1-m15-m1-contract-2026-12-18.md",
+      "bytes": 6715,
+      "sha256": "65085bacc446dc70ddaf48f42377e74940f204b2bd8667fd436698952a00be84"
+    },
+    {
+      "path": "reports/m15-sweep-all-hours-2026-12-18-HL-trades.csv",
+      "bytes": 93270,
+      "sha256": "c767c83355b644f95fb6828c0b316e1d2b0a2f64215ca458b1748e818adcdf94"
+    },
+    {
+      "path": "reports/m15-sweep-all-hours-2026-12-18-LH-trades.csv",
+      "bytes": 92830,
+      "sha256": "d4c3f4e2ac611504b79a1f8e2ffa4183ca2099fbcd1973115dad9be00b060c55"
+    },
+    {
+      "path": "reports/m15-sweep-all-hours-2026-12-18-candidates.json",
+      "bytes": 1571677,
+      "sha256": "0c79219df62c6a225044594208c487fdde6c85a378842f9918ae2d7ac4589e96"
+    },
+    {
+      "path": "reports/m15-sweep-all-hours-2026-12-18-plan.json",
+      "bytes": 3709,
+      "sha256": "5fe559d22dc26ab40b65f23a0617bc289560f5395a2cb74736cd961b269ea002"
+    },
+    {
+      "path": "reports/m15-sweep-all-hours-2026-12-18.json",
+      "bytes": 827641,
+      "sha256": "ec9abde3aa692537df6590f63772f8fc883216cbee0f65752a95b4d66ac59aa0"
+    },
+    {
+      "path": "reports/m15-sweep-all-hours-2026-12-18.md",
+      "bytes": 5197,
+      "sha256": "ba7f93b765862718b655ca9a3572422183f71e8242ecf55f661f9d59451dc011"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18-HL-trades.csv",
+      "bytes": 50614,
+      "sha256": "d42c2ea922657309f2275a22df9e5b65442396fe361df754f3642e34b27587a9"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18-LH-trades.csv",
+      "bytes": 50614,
+      "sha256": "d42c2ea922657309f2275a22df9e5b65442396fe361df754f3642e34b27587a9"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18-audit.json",
+      "bytes": 7787,
+      "sha256": "f303a53c9b83ffdec19aa3dbdb56e9f936a9ce0c3fd5f8b0dc9ce986bd755a15"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18-candidates.json",
+      "bytes": 582561,
+      "sha256": "b22ec2f8e0a462b0ea95ba828ad8b32c62a570988954474338b8303683a8010a"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18-plan.json",
+      "bytes": 4010,
+      "sha256": "efdb2a500cf6ab78ce3d65eab9b879b84c1cd6e6402c24ff6bc309d1cfa38066"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18.json",
+      "bytes": 464613,
+      "sha256": "a2b967555fbd9261ac51352d2841b36200e3f96a7a44ddd3a2c8a28d81510546"
+    },
+    {
+      "path": "reports/m15-sweep-backtest-2026-12-18.md",
+      "bytes": 5387,
+      "sha256": "f80d0bbcacc91ecadc12f97f020d4f8092d85abc95061e5c0ad486656dc2cd58"
+    },
+    {
+      "path": "reports/m15-sweep-improvements-2026-12-18-HL-trades.csv",
+      "bytes": 233883,
+      "sha256": "b93a6969e5c9f56587d3c08c2072c6d5e97427dcf515024e054768de14541f85"
+    },
+    {
+      "path": "reports/m15-sweep-improvements-2026-12-18-LH-trades.csv",
+      "bytes": 233868,
+      "sha256": "c144921708154f93ec74d8a7b46c441550dee95671d436ca7338f55c50f38769"
+    },
+    {
+      "path": "reports/m15-sweep-improvements-2026-12-18-audit.json",
+      "bytes": 6823,
+      "sha256": "ea2c3feda2d855474967c55e90181b067128313033770084f66d13717c2b7573"
+    },
+    {
+      "path": "reports/m15-sweep-improvements-2026-12-18-plan.json",
+      "bytes": 3111,
+      "sha256": "c64cd9bda1934e32de614328063df36c324773461be133295c81f4ae384e70da"
+    },
+    {
+      "path": "reports/m15-sweep-improvements-2026-12-18.json",
+      "bytes": 3218145,
+      "sha256": "59318c8b5e30473251b8081ca7fdf670a52e1656f12bad3aa11e5c7b4aaa4abe"
+    },
+    {
+      "path": "reports/m15-sweep-improvements-2026-12-18.md",
+      "bytes": 6857,
+      "sha256": "dadb9be7598b784a419cd7df8dafb9ca8bd879d8c70d2ca7705f104309d29bd5"
+    },
+    {
+      "path": "reports/m15-sweep-market-data-2026-12-18.json",
+      "bytes": 15808813,
+      "sha256": "a1d4b100f0b338c52dee93f0e8ff7c419b14d5cd3634f11049677bd06818a79c"
+    },
+    {
+      "path": "reports/m15-sweep-replay-2026-12-18.ts",
+      "bytes": 6044,
+      "sha256": "66c298467a9094ce9e466c523d6d7666e36abdb974e72c01bad3af37440b9dbc"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18-HL-trades.csv",
+      "bytes": 1052598,
+      "sha256": "2c7d33ca5a8167ddbc3e0e6b95b687243cd24db462ba533be67d5aeb0ce1d201"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18-LH-trades.csv",
+      "bytes": 1051182,
+      "sha256": "51fb5059cdf793aedb96fe5a6d9c7c9bc33f62ed5a33da2310be29bea19e0349"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18-audit.json",
+      "bytes": 525,
+      "sha256": "8893ddddaf4378778145841e087d3d69b2dbcce848cc2f3cb0d8a97d4b176610"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18-frozen-selection.json",
+      "bytes": 328,
+      "sha256": "f2e984df81d72a3c32c31240426771310df70c9f58e2bafd98d759174f0eed61"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18-plan.json",
+      "bytes": 7163,
+      "sha256": "640457fce619129a499f55c71d3df2cdbffbd63fbf7092334bcdfffc492d88e8"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18.json",
+      "bytes": 34721782,
+      "sha256": "af90ff2cc7b67e9fa20399c3165fd3bd69dc14377281f179aa8389a4d06e0389"
+    },
+    {
+      "path": "reports/more-sweep-trades-2026-12-18.md",
+      "bytes": 9834,
+      "sha256": "9f948f258d79efb56eefe784950e9ea4d64ad7b9fd2e80f8e5da53bcd404053d"
+    },
+    {
+      "path": "reports/more-sweep-trades-regime-check-2026-12-18-HL-trades.csv",
+      "bytes": 1232630,
+      "sha256": "db4f9d5e0e2d5863edd5ea06bc9e53d99a982ff85d85c1747d86de3a3b62411e"
+    },
+    {
+      "path": "reports/more-sweep-trades-regime-check-2026-12-18-LH-trades.csv",
+      "bytes": 1230488,
+      "sha256": "9b5b5346c522e4f3414675e834e0ebeb81c1f63bfa7fc4557cd9d5c1681d7fe2"
+    },
+    {
+      "path": "reports/more-sweep-trades-regime-check-2026-12-18-frozen-selection.json",
+      "bytes": 328,
+      "sha256": "1f8aec135e99466d1f08158cba5ccfb50aa321c4a251058cb8b3da2ef5a13daf"
+    },
+    {
+      "path": "reports/more-sweep-trades-regime-check-2026-12-18-plan.json",
+      "bytes": 9253,
+      "sha256": "a24d67a2af1382121d45baa59a924fd2d0e878ee673ea6788dced522c89fa545"
+    },
+    {
+      "path": "reports/more-sweep-trades-regime-check-2026-12-18.json",
+      "bytes": 40593346,
+      "sha256": "1a7d3b76474fc78a8c66ab008840d3ddb0204e33a7be79ba3aef488d59d9428e"
+    },
+    {
+      "path": "reports/more-sweep-trades-regime-check-2026-12-18.md",
+      "bytes": 12540,
+      "sha256": "5d851bb8a980cd70f25e0d86d240ee3ca8cf6fc4eb33de4e629557a6d19ce718"
+    },
+    {
+      "path": "reports/native-higher-history-2026-12-18.json",
+      "bytes": 2760861,
+      "sha256": "629ca803e9c89b5329bb832f7e9c3a07a0525891707fe2edf05e8e76ee872594"
+    },
+    {
+      "path": "reports/research-different-sweep-2026-12-18.ts",
+      "bytes": 14400,
+      "sha256": "435c96d279c234e10506e3612f85da016e7e6f184e525c395c8044c8d2698a66"
+    },
+    {
+      "path": "reports/research-more-sweep-trades-2026-12-18.ts",
+      "bytes": 14436,
+      "sha256": "a410f65278dec5efd4578882077d12fe930370027ec30e6dc649722c43c1a9af"
+    },
+    {
+      "path": "reports/research-sweep-exit-refinement-2026-12-18.ts",
+      "bytes": 11986,
+      "sha256": "801e789387160529d56227c3ed61e8b1df2bf8b6b14c3f4f20eb914df60e878c"
+    },
+    {
+      "path": "reports/research-sweep-payoff-2026-12-18.ts",
+      "bytes": 21032,
+      "sha256": "b017710fd5ee15005e8a505bee045dcbd6d2ef64384d4184a043a72bb419c1fb"
+    },
+    {
+      "path": "reports/research-true-r-targets-2026-12-18.ts",
+      "bytes": 13292,
+      "sha256": "3f0927bdc6a81c4e0889e733f9d5edacb77f1a9aad7fc6aa04736b1611b4b7b6"
+    },
+    {
+      "path": "reports/research-true-tp-filters-2026-12-18.ts",
+      "bytes": 16893,
+      "sha256": "04c87b4b564866f61b7d3553db595b584f9b92ea6ad6f045ab7f467dbe2fb32b"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18-HL-trades.csv",
+      "bytes": 786328,
+      "sha256": "d1a91bc74d7bdfa937cc3fce9d72320fd5f078705017fd2bc84434fc0b06bf09"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18-LH-trades.csv",
+      "bytes": 786424,
+      "sha256": "c6cd94ceb8792cb9bb4de693ac22c146be6da4add906167ef85b6d353e7be10b"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18-audit.json",
+      "bytes": 636,
+      "sha256": "52dddbc832b3f499ea10418e5d68503e293d284098632cda04ba82b893bbcdfc"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18-frozen-selection.json",
+      "bytes": 324,
+      "sha256": "21a49ae5986a695df3a61a9b7d37b220544a26ab458697bd8e6bf1039221aec8"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18-plan.json",
+      "bytes": 10545,
+      "sha256": "e696198af0f5d5621720d7fd25cbb9dfcee347e65bd26ecd8fa3cedbb11561f5"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18.json",
+      "bytes": 37008884,
+      "sha256": "6bea82230e0b1e6b6bca7f021708a145019dbb9770d58c1b833749512135999d"
+    },
+    {
+      "path": "reports/structural-r-entry-study-2026-12-18.md",
+      "bytes": 16248,
+      "sha256": "0584d7d326590d6fd394f0012ac50099d2d6eac2702af00143baa7bf68e04afe"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18-HL-trades.csv",
+      "bytes": 574659,
+      "sha256": "e32f3b210077ea486696f220701c4e6c7551f096cb1f1d61658663a8d022b5ce"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18-LH-trades.csv",
+      "bytes": 574625,
+      "sha256": "9bc6681bc88b5f8f954dad0faa3a36906a9613248a5bd1204f531a0bb985ccc7"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18-audit.json",
+      "bytes": 508,
+      "sha256": "5e9f743a23cb86e366caf37e3c1edfde88d4b42f9e8bc41ad2de4b1f76943ef3"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18-frozen-selection.json",
+      "bytes": 244,
+      "sha256": "da4b9d85b276c45a8679c414db9343ba05e24e3101ceee35de4cfa35dbf35562"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18-plan.json",
+      "bytes": 6012,
+      "sha256": "78f7909f516ffbf896b2083fdd8e929a9562d00264a0e63d97f0d7a7d573f20f"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18.json",
+      "bytes": 18361021,
+      "sha256": "fd6d9e3ceac3c17be381d2046415c63e749e0ab97f13bb219459fd5fd718b021"
+    },
+    {
+      "path": "reports/sweep-exit-refinement-2026-12-18.md",
+      "bytes": 10140,
+      "sha256": "fbd58e6e5c961b31d524790988e09aa6da826f887dc8ab231311e9b11e49818e"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18-HL-trades.csv",
+      "bytes": 423232,
+      "sha256": "65f2a0b385746c2f3d76b7b6ca765996ff329cff5ebd04b21d9f7a6ef4fd8310"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18-LH-trades.csv",
+      "bytes": 423051,
+      "sha256": "adfa2ba796a7f4237d6472707daf193487e86ab3ae2d58cb2cc34640b50abca2"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18-audit.json",
+      "bytes": 540,
+      "sha256": "ddf85ddf57546582428d8e04e5d6cf20e8dd36b2fcb098791915887a153c3d2f"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18-frozen-selection.json",
+      "bytes": 220,
+      "sha256": "b05188516a68167ca077fce34fa08bf6590951a1c3480300f98a9ade7d801fdd"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18-plan.json",
+      "bytes": 5702,
+      "sha256": "34566cdfb95b2fcd9644b5b1802d2165b3159a099520d054a29cd037ff126fb6"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18.json",
+      "bytes": 17651094,
+      "sha256": "fd11ac92dcabf620d073849b1efa5242915bca5632635660884325043bc64e8a"
+    },
+    {
+      "path": "reports/sweep-payoff-research-2026-12-18.md",
+      "bytes": 9573,
+      "sha256": "b738e35161744ca27c3d933f8d87fc3f5bde9dc83df27637b4f0407b3c3b3686"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18-HL-trades.csv",
+      "bytes": 448505,
+      "sha256": "73fd57df09a38558dc39aecae7000d9534cb3a7ddf48456cad0951b1c66b75b8"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18-LH-trades.csv",
+      "bytes": 448505,
+      "sha256": "73fd57df09a38558dc39aecae7000d9534cb3a7ddf48456cad0951b1c66b75b8"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18-audit.json",
+      "bytes": 600,
+      "sha256": "3b30e559ef88cf83c288e56cc216438ce6ddab267d0522281b1ac1f378db09dd"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18-frozen-selection.json",
+      "bytes": 783,
+      "sha256": "4967a5cf936a19238dcaa2fca2f79a56a6646748c85703e45867bfe5b7e98abe"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18-plan.json",
+      "bytes": 8724,
+      "sha256": "b93d0dd8e4d7703f20f0b5cfa782f491bf3821e04ddc598c11a2966b40f4f88d"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18.json",
+      "bytes": 18000030,
+      "sha256": "05c525b13e6756d870285ac48a72eb8e8530c8a630445b1d8d7df94afcf3caab"
+    },
+    {
+      "path": "reports/true-r-targets-2026-12-18.md",
+      "bytes": 13052,
+      "sha256": "5121e554808b2799f6e7132e122cf01145ae0115bc99fedff41152b4e13bd8d6"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18-HL-trades.csv",
+      "bytes": 680851,
+      "sha256": "84652dceaf2048f712e6486240a1973c098da37bca79fab1b6cb4c3e4c381507"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18-LH-trades.csv",
+      "bytes": 680851,
+      "sha256": "84652dceaf2048f712e6486240a1973c098da37bca79fab1b6cb4c3e4c381507"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18-audit.json",
+      "bytes": 615,
+      "sha256": "23302512fb9efeed0103f94dbd062a92c6722727bef0ca5103bd774c737c20c5"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18-frozen-selection.json",
+      "bytes": 228,
+      "sha256": "8bee8aeac2bed61ef6035062d5e7ad0b591e3371736153221a1ef05d3e34b6db"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18-plan.json",
+      "bytes": 7917,
+      "sha256": "ca53385600f2b7390e7df87bd84573bca77365717b9cd6ec6f28da298420caff"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18.json",
+      "bytes": 28243847,
+      "sha256": "34243e486e3ba7e1a643d03363bdf9378a2071a781fdd92214e2727ed1aebf38"
+    },
+    {
+      "path": "reports/true-tp-filters-2026-12-18.md",
+      "bytes": 11964,
+      "sha256": "f13d5ae126e1e5dfc32fb4bb1e9d45c1fe604937727afa12dce90db2e1807e2f"
+    },
+    {
+      "path": "reports/true-tp-hybrid-check-2026-12-18-HL-trades.csv",
+      "bytes": 798642,
+      "sha256": "eda20b19cf34d00f038a5352531d2c4f5fd0de9e2c1ab6ded7f7bee0fc05f132"
+    },
+    {
+      "path": "reports/true-tp-hybrid-check-2026-12-18-LH-trades.csv",
+      "bytes": 798642,
+      "sha256": "eda20b19cf34d00f038a5352531d2c4f5fd0de9e2c1ab6ded7f7bee0fc05f132"
+    },
+    {
+      "path": "reports/true-tp-hybrid-check-2026-12-18-frozen-selection.json",
+      "bytes": 239,
+      "sha256": "f441ab4c5fa4c0dd9fcbb1d3907c0b76098c309c3453d6b8c88c710e64217add"
+    },
+    {
+      "path": "reports/true-tp-hybrid-check-2026-12-18-plan.json",
+      "bytes": 9080,
+      "sha256": "f4de33e0c68dd57cc6a36bd1490dd6bfad95a2a39845879713e17deb777d538c"
+    },
+    {
+      "path": "reports/true-tp-hybrid-check-2026-12-18.json",
+      "bytes": 33030315,
+      "sha256": "69e141ca37da971ed2c307fe00b958edc28cd7514b3774faae870386cf1418e5"
+    },
+    {
+      "path": "reports/true-tp-hybrid-check-2026-12-18.md",
+      "bytes": 13758,
+      "sha256": "15b6e2407f2fedeced3e8748752cfbbac3ffc4b1d82216deae1887fe5ea6b13b"
+    },
+    {
+      "path": "src/components/OneMinuteEntryOverlay.tsx",
+      "bytes": 15746,
+      "sha256": "9a4585d8bce243ccf125fe110eff88e9be373b73746a2361d815a4bc53edc3da"
+    },
+    {
+      "path": "src/services/oneMinuteEntry.ts",
+      "bytes": 15419,
+      "sha256": "8b77066da51b07823401ca644098b33ebeaadf68201e477cb6c2c92c85db5e62"
+    },
+    {
+      "path": "tests/oneMinuteEntry.test.ts",
+      "bytes": 6169,
+      "sha256": "0d8560d4a936e09ee00b906e26186bf84b641ce2212492bb77cbfa884f99e9a2"
+    },
+    {
+      "path": "tests/oneMinuteEntryStudy.test.ts",
+      "bytes": 3927,
+      "sha256": "85944616173ec31d5e32a8bd4d99203769ede640050c1506ee1633a24c69aa33"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "enabled": true,
+  "tradingTimeEnabled": false,
+  "telegramMessagesEnabled": false,
+  "dryRun": false,
+  "scalpingEnabled": true,
+  "intradayEnabled": true,
+  "scalpOneToOneEnabled": true,
+  "bollingerM5Enabled": true,
+  "scalpingRiskPercent": 0.5,
+  "intradayRiskPercent": 0.5,
+  "scalpOneToOneRiskPercent": 0.5,
+  "bollingerM5RiskPercent": 1,
+  "maximumDailyLossPercent": 1,
+  "mtfLtfFibRequired": false,
+  "symbol": "XAUUSD",
+  "brokerSymbol": "XAUUSD",
+  "enabledTimeframes": [
+    "M5",
+    "M15",
+    "M30",
+    "H1"
+  ],
+  "riskPercent": 1,
+  "maximumOpenTrades": 2,
+  "maximumSpreadPoints": 80,
+  "signalMaxAgeSeconds": 120,
+  "pendingExpiryMinutes": 240,
+  "moveStopToBreakEvenAtR": 1,
+  "brokerSymbolAccount": "538197",
+  "brokerSymbolServer": "BlackBullMarkets-Live",
+  "manualTradeTimeframes": {
+    "[\"538197\",\"BlackBullMarkets-Live\",\"XAUUSD\",104806161,104806161,1794849312064]": "M15",
+    "[\"538197\",\"BlackBullMarkets-Live\",\"XAUUSD\",104807522,104807522,1794849478855]": "M15"
+  },
+  "scalpingEngulfingTimeframes": [
+    "M1",
+    "M5"
+  ],
+  "scalpingMtfTimeframes": [
+    "M5"
+  ]
+}

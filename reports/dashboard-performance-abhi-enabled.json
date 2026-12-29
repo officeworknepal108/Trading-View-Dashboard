@@ -1,0 +1,554 @@
+{
+  "label": "abhi-enabled",
+  "fixture": "reports/dec28-fib-exit-candles.json",
+  "abhiEnabled": true,
+  "fixtureCounts": {
+    "M15": 5000,
+    "H1": 1500,
+    "H4": 1500,
+    "D": 1500
+  },
+  "initialLoadMs": 3208,
+  "idleCommits": {
+    "connected": true,
+    "count": 1,
+    "components": {
+      "TD:terminalId,onTerminalChange,userRole": 1,
+      "kR:": 1,
+      "RR:open,enabled,showArrows,timeframe,symbol,candles,cutoff,historySeed": 1,
+      "mD:rows,liveTrades,intradayPullbacks,fillEvidence,records,timeZone,entryCandles,requiredTimeframes": 1,
+      "eD:rows,replayActive": 1
+    }
+  },
+  "tableFactsMatchBaseline": null,
+  "next": {
+    "medianMs": 902,
+    "maxMs": 1166,
+    "samples": [
+      930,
+      823,
+      873,
+      985,
+      715,
+      1166
+    ]
+  },
+  "previous": {
+    "medianMs": 532,
+    "maxMs": 551,
+    "samples": [
+      549,
+      527,
+      536,
+      433,
+      505,
+      551
+    ]
+  },
+  "indicatorPanel": {
+    "medianMs": 65,
+    "maxMs": 74,
+    "samples": [
+      74,
+      52,
+      74,
+      56
+    ]
+  },
+  "longTasks": [
+    {
+      "start": 7761.799999952316,
+      "duration": 191
+    },
+    {
+      "start": 8474.200000047684,
+      "duration": 399
+    },
+    {
+      "start": 8928.099999904633,
+      "duration": 274
+    },
+    {
+      "start": 9668.399999856949,
+      "duration": 391
+    },
+    {
+      "start": 10115.099999904633,
+      "duration": 272
+    },
+    {
+      "start": 10912.099999904633,
+      "duration": 369
+    },
+    {
+      "start": 11321.599999904633,
+      "duration": 274
+    },
+    {
+      "start": 12260.599999904633,
+      "duration": 365
+    },
+    {
+      "start": 12666.799999952316,
+      "duration": 271
+    },
+    {
+      "start": 13382.700000047684,
+      "duration": 303
+    },
+    {
+      "start": 13716.599999904633,
+      "duration": 197
+    },
+    {
+      "start": 14019.5,
+      "duration": 661
+    },
+    {
+      "start": 14696,
+      "duration": 369
+    },
+    {
+      "start": 15116,
+      "duration": 270
+    },
+    {
+      "start": 15493.899999856949,
+      "duration": 448
+    },
+    {
+      "start": 15997.5,
+      "duration": 283
+    },
+    {
+      "start": 16395.200000047684,
+      "duration": 386
+    },
+    {
+      "start": 16840,
+      "duration": 228
+    },
+    {
+      "start": 17159.099999904633,
+      "duration": 410
+    },
+    {
+      "start": 17636.5,
+      "duration": 269
+    },
+    {
+      "start": 17985.099999904633,
+      "duration": 333
+    },
+    {
+      "start": 18378.099999904633,
+      "duration": 258
+    },
+    {
+      "start": 18726.099999904633,
+      "duration": 381
+    },
+    {
+      "start": 19181.599999904633,
+      "duration": 311
+    },
+    {
+      "start": 19583.099999904633,
+      "duration": 449
+    },
+    {
+      "start": 20072.89999985695,
+      "duration": 262
+    },
+    {
+      "start": 20494,
+      "duration": 59
+    }
+  ],
+  "loadingTop": [
+    {
+      "name": "(idle)",
+      "ms": 1228
+    },
+    {
+      "name": "(anonymous)",
+      "ms": 447
+    },
+    {
+      "name": "(program)",
+      "ms": 400
+    },
+    {
+      "name": "kh",
+      "ms": 125
+    },
+    {
+      "name": "dN",
+      "ms": 61
+    },
+    {
+      "name": "(garbage collector)",
+      "ms": 59
+    },
+    {
+      "name": "Ss",
+      "ms": 55
+    },
+    {
+      "name": "CS",
+      "ms": 54
+    },
+    {
+      "name": "kS",
+      "ms": 47
+    },
+    {
+      "name": "t._invalidateBitmapSize",
+      "ms": 37
+    },
+    {
+      "name": "qm",
+      "ms": 34
+    },
+    {
+      "name": "df",
+      "ms": 33
+    },
+    {
+      "name": "DS",
+      "ms": 27
+    },
+    {
+      "name": "hg",
+      "ms": 27
+    },
+    {
+      "name": "lN",
+      "ms": 26
+    },
+    {
+      "name": "ug",
+      "ms": 24
+    },
+    {
+      "name": "analyze",
+      "ms": 21
+    },
+    {
+      "name": "ZE",
+      "ms": 20
+    },
+    {
+      "name": "window.fetch",
+      "ms": 20
+    },
+    {
+      "name": "w1",
+      "ms": 18
+    },
+    {
+      "name": "vy",
+      "ms": 17
+    },
+    {
+      "name": "dg",
+      "ms": 15
+    },
+    {
+      "name": "t.useBitmapCoordinateSpace",
+      "ms": 14
+    },
+    {
+      "name": "qs",
+      "ms": 13
+    },
+    {
+      "name": "Cm",
+      "ms": 13
+    }
+  ],
+  "replayTop": [
+    {
+      "name": "nw",
+      "ms": 3327
+    },
+    {
+      "name": "(anonymous)",
+      "ms": 2896
+    },
+    {
+      "name": "(idle)",
+      "ms": 1454
+    },
+    {
+      "name": "(program)",
+      "ms": 1402
+    },
+    {
+      "name": "(garbage collector)",
+      "ms": 272
+    },
+    {
+      "name": "nC",
+      "ms": 254
+    },
+    {
+      "name": "CS",
+      "ms": 250
+    },
+    {
+      "name": "w1",
+      "ms": 247
+    },
+    {
+      "name": "kS",
+      "ms": 243
+    },
+    {
+      "name": "dg",
+      "ms": 172
+    },
+    {
+      "name": "QE",
+      "ms": 127
+    },
+    {
+      "name": "hg",
+      "ms": 126
+    },
+    {
+      "name": "L.onmessage",
+      "ms": 121
+    },
+    {
+      "name": "Ss",
+      "ms": 110
+    },
+    {
+      "name": "Ub",
+      "ms": 106
+    },
+    {
+      "name": "dN",
+      "ms": 97
+    },
+    {
+      "name": "IN",
+      "ms": 91
+    },
+    {
+      "name": "DS",
+      "ms": 81
+    },
+    {
+      "name": "YS",
+      "ms": 79
+    },
+    {
+      "name": "kh",
+      "ms": 66
+    },
+    {
+      "name": "ko",
+      "ms": 65
+    },
+    {
+      "name": "$r",
+      "ms": 64
+    },
+    {
+      "name": "lN",
+      "ms": 61
+    },
+    {
+      "name": "GE",
+      "ms": 52
+    },
+    {
+      "name": "Pw",
+      "ms": 50
+    }
+  ],
+  "sectionChecks": [
+    {
+      "name": "Show or hide HH, HL, LH and LL structure markings",
+      "onMs": 63,
+      "offMs": 59
+    },
+    {
+      "name": "Show or hide TJL1, TJL2, QML, SBR, RBS, DT and DB zones",
+      "onMs": 58,
+      "offMs": 59
+    },
+    {
+      "name": "Show or hide supply and demand zones; available only on H1, H4 and D",
+      "onMs": 47,
+      "offMs": 48
+    },
+    {
+      "name": "Show or hide ISS 0–5 wave markings",
+      "onMs": 60,
+      "offMs": 62
+    },
+    {
+      "name": "Show or hide post-ISS internal structure, zones, BOS and CHoCH",
+      "onMs": 212,
+      "offMs": 215
+    },
+    {
+      "name": "Show or hide confirmed Type 1–4 engulfing signals and their mapped fallback timeframe",
+      "onMs": 55,
+      "offMs": 62
+    },
+    {
+      "name": "Show or hide rejected, invalidated, and superseded zones",
+      "onMs": 63,
+      "offMs": 61
+    },
+    {
+      "name": "Show or hide continuation and breakout trend lines",
+      "onMs": 62,
+      "offMs": 59
+    },
+    {
+      "name": "Mark a price and time area",
+      "selectMs": 64
+    },
+    {
+      "name": "Draw Fibonacci retracement levels",
+      "selectMs": 78
+    },
+    {
+      "name": "Measure bars and price movement",
+      "selectMs": 78
+    },
+    {
+      "name": "Draw connected custom segments",
+      "selectMs": 71
+    },
+    {
+      "name": "Connect two chart points",
+      "selectMs": 45
+    },
+    {
+      "name": "Attach a written note to a price",
+      "selectMs": 35
+    },
+    {
+      "name": "All six drawing tools save successfully",
+      "savedTools": [
+        "rectangle",
+        "fib",
+        "measure",
+        "path",
+        "trend",
+        "note"
+      ]
+    },
+    {
+      "name": "Accuracy table opens and closes"
+    },
+    {
+      "name": "Journal opens and closes"
+    },
+    {
+      "name": "Backtesting menu removed from indicator controls"
+    },
+    {
+      "name": "MT5 settings opens and closes"
+    }
+  ],
+  "facts": [
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ]
+  ],
+  "errors": []
+}

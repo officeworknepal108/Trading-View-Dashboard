@@ -1,0 +1,562 @@
+{
+  "label": "abhi-cached",
+  "fixture": "reports/dec28-fib-exit-candles.json",
+  "abhiEnabled": true,
+  "fixtureCounts": {
+    "M15": 5000,
+    "H1": 1500,
+    "H4": 1500,
+    "D": 1500
+  },
+  "initialLoadMs": 2847,
+  "idleCommits": {
+    "connected": true,
+    "count": 4,
+    "components": {
+      "SD:terminalId,onTerminalChange,userRole": 2,
+      "DR:": 4,
+      "LR:open,enabled,showArrows,timeframe,symbol,candles,cutoff,historySeed": 2,
+      "pD:rows,liveTrades,intradayPullbacks,fillEvidence,records,timeZone,entryCandles,requiredTimeframes": 2,
+      "tD:rows,replayActive": 4
+    }
+  },
+  "tableFactsMatchBaseline": null,
+  "next": {
+    "medianMs": 868,
+    "maxMs": 1069,
+    "samples": [
+      886,
+      684,
+      1063,
+      1069,
+      801,
+      849
+    ]
+  },
+  "previous": {
+    "medianMs": 527,
+    "maxMs": 596,
+    "samples": [
+      511,
+      548,
+      596,
+      542,
+      462,
+      357
+    ]
+  },
+  "indicatorPanel": {
+    "medianMs": 53,
+    "maxMs": 82,
+    "samples": [
+      82,
+      48,
+      55,
+      51
+    ]
+  },
+  "longTasks": [
+    {
+      "start": 7217.099999904633,
+      "duration": 191
+    },
+    {
+      "start": 8213.399999856949,
+      "duration": 385
+    },
+    {
+      "start": 8654,
+      "duration": 263
+    },
+    {
+      "start": 9269,
+      "duration": 327
+    },
+    {
+      "start": 9631.899999856949,
+      "duration": 253
+    },
+    {
+      "start": 9968.899999856949,
+      "duration": 71
+    },
+    {
+      "start": 10561.799999952316,
+      "duration": 455
+    },
+    {
+      "start": 11048.199999809265,
+      "duration": 292
+    },
+    {
+      "start": 12018.399999856949,
+      "duration": 433
+    },
+    {
+      "start": 12495.5,
+      "duration": 305
+    },
+    {
+      "start": 13218.799999952316,
+      "duration": 413
+    },
+    {
+      "start": 13667.799999952316,
+      "duration": 258
+    },
+    {
+      "start": 13933.199999809265,
+      "duration": 636
+    },
+    {
+      "start": 14583.5,
+      "duration": 62
+    },
+    {
+      "start": 14659.099999904633,
+      "duration": 239
+    },
+    {
+      "start": 15040.399999856949,
+      "duration": 375
+    },
+    {
+      "start": 15456,
+      "duration": 238
+    },
+    {
+      "start": 15805,
+      "duration": 408
+    },
+    {
+      "start": 16266.699999809265,
+      "duration": 278
+    },
+    {
+      "start": 16615.099999904633,
+      "duration": 435
+    },
+    {
+      "start": 17123.599999904633,
+      "duration": 295
+    },
+    {
+      "start": 17560.39999985695,
+      "duration": 430
+    },
+    {
+      "start": 18045.5,
+      "duration": 271
+    },
+    {
+      "start": 18404,
+      "duration": 437
+    },
+    {
+      "start": 18889,
+      "duration": 277
+    },
+    {
+      "start": 19249.89999985695,
+      "duration": 365
+    },
+    {
+      "start": 19649.599999904633,
+      "duration": 196
+    },
+    {
+      "start": 19902.89999985695,
+      "duration": 291
+    },
+    {
+      "start": 20223.199999809265,
+      "duration": 216
+    }
+  ],
+  "loadingTop": [
+    {
+      "name": "(idle)",
+      "ms": 1087
+    },
+    {
+      "name": "(program)",
+      "ms": 354
+    },
+    {
+      "name": "analyzeMarketStructure ../../src/services/marketStructure.ts:1795",
+      "ms": 211
+    },
+    {
+      "name": "candle ../../src/services/marketStructure.ts:962",
+      "ms": 163
+    },
+    {
+      "name": "detectAutoTrendlines ../../src/services/autoTrendlines.ts:44",
+      "ms": 126
+    },
+    {
+      "name": "(garbage collector)",
+      "ms": 98
+    },
+    {
+      "name": "extreme ../../src/services/marketStructure.ts:339",
+      "ms": 94
+    },
+    {
+      "name": "engulfingReferenceStarts ../../src/services/marketStructure.ts:952",
+      "ms": 86
+    },
+    {
+      "name": "findZoneTapIndices ../../src/services/marketStructure.ts:698",
+      "ms": 84
+    },
+    {
+      "name": "findIssFiveWaves ../../src/services/marketStructure.ts:2582",
+      "ms": 73
+    },
+    {
+      "name": "findDeepFibInvalidationTime ../../src/services/marketStructure.ts:875",
+      "ms": 67
+    },
+    {
+      "name": "endIndex ../../src/services/marketStructure.ts:991",
+      "ms": 58
+    },
+    {
+      "name": "requiresMappedConfirmation ../../src/services/marketStructure.ts:810",
+      "ms": 54
+    },
+    {
+      "name": "doesInvalidateZone ../../src/services/marketStructure.ts:522",
+      "ms": 54
+    },
+    {
+      "name": "detectEngulfingPatternAt ../../src/services/marketStructure.ts:1020",
+      "ms": 49
+    },
+    {
+      "name": "zone ../../src/services/mt5Automation.ts:125",
+      "ms": 48
+    },
+    {
+      "name": "(anonymous) :null",
+      "ms": 46
+    },
+    {
+      "name": "candle ../../src/services/marketStructure.ts:881",
+      "ms": 45
+    },
+    {
+      "name": "length ../../src/services/goldCountertrend.ts:31",
+      "ms": 39
+    },
+    {
+      "name": "event ../../src/components/OandaProChart.tsx:8593",
+      "ms": 35
+    },
+    {
+      "name": "getGoldZoneTapState ../../src/services/marketStructure.ts:735",
+      "ms": 35
+    },
+    {
+      "name": "collectStudySupport ../../src/services/trendlineStudy.ts:258",
+      "ms": 34
+    },
+    {
+      "name": "t._invalidateBitmapSize ../../node_modules/fancy-canvas/canvas-element-bitmap-size.mjs:162",
+      "ms": 33
+    },
+    {
+      "name": "findZoneEngulfingPattern ../../src/services/marketStructure.ts:1115",
+      "ms": 31
+    },
+    {
+      "name": "renderWithHooks ../../node_modules/react-dom/cjs/react-dom-client.production.js:4627",
+      "ms": 26
+    }
+  ],
+  "replayTop": [
+    {
+      "name": "detectAutoTrendlines ../../src/services/autoTrendlines.ts:44",
+      "ms": 3452
+    },
+    {
+      "name": "(idle)",
+      "ms": 1520
+    },
+    {
+      "name": "(program)",
+      "ms": 1320
+    },
+    {
+      "name": "candle ../../src/services/marketStructure.ts:962",
+      "ms": 457
+    },
+    {
+      "name": "(garbage collector)",
+      "ms": 311
+    },
+    {
+      "name": "engulfingReferenceStarts ../../src/services/marketStructure.ts:952",
+      "ms": 296
+    },
+    {
+      "name": "detectEngulfingPatternAt ../../src/services/marketStructure.ts:1020",
+      "ms": 238
+    },
+    {
+      "name": "findZoneTapIndices ../../src/services/marketStructure.ts:698",
+      "ms": 214
+    },
+    {
+      "name": "analyzeMarketStructure ../../src/services/marketStructure.ts:1795",
+      "ms": 204
+    },
+    {
+      "name": "getGoldZoneTapState ../../src/services/marketStructure.ts:735",
+      "ms": 181
+    },
+    {
+      "name": "candle ../../src/services/marketStructure.ts:729",
+      "ms": 156
+    },
+    {
+      "name": "candle ../../src/services/marketStructure.ts:881",
+      "ms": 155
+    },
+    {
+      "name": "findDeepFibInvalidationTime ../../src/services/marketStructure.ts:875",
+      "ms": 153
+    },
+    {
+      "name": "(anonymous) ../../src/services/structureAnalysis.ts:40",
+      "ms": 151
+    },
+    {
+      "name": "endIndex ../../src/services/marketStructure.ts:991",
+      "ms": 147
+    },
+    {
+      "name": "zoneWasUsableAt ../../src/services/mtf.ts:125",
+      "ms": 147
+    },
+    {
+      "name": "zone ../../src/services/mt5Automation.ts:125",
+      "ms": 134
+    },
+    {
+      "name": "event ../../src/components/OandaProChart.tsx:8593",
+      "ms": 121
+    },
+    {
+      "name": "zonesShareDisplayArea ../../src/services/zoneConfluence.ts:28",
+      "ms": 116
+    },
+    {
+      "name": "extreme ../../src/services/marketStructure.ts:339",
+      "ms": 106
+    },
+    {
+      "name": "prepareGoldOpposingZones ../../src/services/mt5Automation.ts:83",
+      "ms": 98
+    },
+    {
+      "name": "findZoneEngulfingPattern ../../src/services/marketStructure.ts:1115",
+      "ms": 92
+    },
+    {
+      "name": "chartPullbackState ../../src/services/pullbackEntryDisplay.ts:47",
+      "ms": 85
+    },
+    {
+      "name": "consolidateZonesForDisplay ../../src/services/zoneConfluence.ts:49",
+      "ms": 83
+    },
+    {
+      "name": "(anonymous) ../../src/components/OandaProChart.tsx:8613",
+      "ms": 73
+    }
+  ],
+  "sectionChecks": [
+    {
+      "name": "Show or hide HH, HL, LH and LL structure markings",
+      "onMs": 40,
+      "offMs": 43
+    },
+    {
+      "name": "Show or hide TJL1, TJL2, QML, SBR, RBS, DT and DB zones",
+      "onMs": 40,
+      "offMs": 44
+    },
+    {
+      "name": "Show or hide supply and demand zones; available only on H1, H4 and D",
+      "onMs": 43,
+      "offMs": 45
+    },
+    {
+      "name": "Show or hide ISS 0–5 wave markings",
+      "onMs": 62,
+      "offMs": 60
+    },
+    {
+      "name": "Show or hide post-ISS internal structure, zones, BOS and CHoCH",
+      "onMs": 155,
+      "offMs": 151
+    },
+    {
+      "name": "Show or hide confirmed Type 1–4 engulfing signals and their mapped fallback timeframe",
+      "onMs": 44,
+      "offMs": 28
+    },
+    {
+      "name": "Show or hide rejected, invalidated, and superseded zones",
+      "onMs": 45,
+      "offMs": 30
+    },
+    {
+      "name": "Show or hide continuation and breakout trend lines",
+      "onMs": 62,
+      "offMs": 47
+    },
+    {
+      "name": "Mark a price and time area",
+      "selectMs": 33
+    },
+    {
+      "name": "Draw Fibonacci retracement levels",
+      "selectMs": 181
+    },
+    {
+      "name": "Measure bars and price movement",
+      "selectMs": 61
+    },
+    {
+      "name": "Draw connected custom segments",
+      "selectMs": 54
+    },
+    {
+      "name": "Connect two chart points",
+      "selectMs": 31
+    },
+    {
+      "name": "Attach a written note to a price",
+      "selectMs": 44
+    },
+    {
+      "name": "All six drawing tools save successfully",
+      "savedTools": [
+        "rectangle",
+        "fib",
+        "measure",
+        "path",
+        "trend",
+        "note"
+      ]
+    },
+    {
+      "name": "Accuracy table opens and closes"
+    },
+    {
+      "name": "Journal opens and closes"
+    },
+    {
+      "name": "Backtesting menu removed from indicator controls"
+    },
+    {
+      "name": "MT5 settings opens and closes"
+    }
+  ],
+  "facts": [
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ],
+    [
+      "a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}",
+      "",
+      "ZoneTypePrice rangeEngulfTap / Trade",
+      "Unable to load zone candle data (M1, M5, M30, W).Retry",
+      "IDMTFSetupHTF Zone TappedLTF Zone TappedSignalEntry Time / Bars",
+      "Unable to load MTF candle data (M1, M5).Retry",
+      "TimeframeTrendTime left",
+      "1 MINUNAVAILABLE—",
+      "5 MINUNAVAILABLE—",
+      "15 MIN▼ BEARISH—",
+      "1 HOUR▼ BEARISH—",
+      "4 HOUR▼ BEARISH—",
+      "1 DAY▼ BEARISH—"
+    ]
+  ],
+  "errors": []
+}

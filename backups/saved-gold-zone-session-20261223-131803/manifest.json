@@ -1,0 +1,450 @@
+{
+  "createdNepal": "20261223-131803",
+  "baseCommit": "4ae00087a44d081dbfc8e6df8e4ff75fd847bd14",
+  "gitCommitPending": true,
+  "pendingReason": "gold, forex and shared require local unlock before normal pre-commit authorization",
+  "changedTrackedFiles": [
+    "mt5_bridge.py",
+    "reports/GOLD-ZONE-ENGULFING-2026-12-23.md",
+    "server.ts",
+    "src/components/OandaProChart.tsx",
+    "src/components/TradeJournal.tsx",
+    "src/services/goldScalping.ts",
+    "src/services/mt5Automation.ts",
+    "src/services/tradeLevels.ts",
+    "src/services/tradingTime.ts",
+    "src/services/zoneConfluence.ts",
+    "tests/goldScalping.test.ts",
+    "tests/goldZoneEngulfing.test.ts",
+    "tests/test_mt5_bridge.py",
+    "tests/tradeJournal.test.ts",
+    "tests/tradingTime.test.ts",
+    "tests/zoneConfluence.test.ts"
+  ],
+  "newSessionFiles": [
+    "reports/SAVED-GOLD-ZONE-SESSION-2026-12-23.md",
+    "reports/audit-gold-zone-current-rules-2026-12-23.py",
+    "reports/audit-m15-zone-engulfing-updated-2026-12-23.py",
+    "reports/backtest-gold-zone-current-rules-2026-12-23.ts",
+    "reports/backtest-m15-zone-engulfing-updated-2026-12-23.ts",
+    "reports/export-gold-zone-current-rules-2026-12-23.mjs",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-OBSERVED_BARS-HL-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-OBSERVED_BARS-LH-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-STRICT_GAP_STOP-HL-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-STRICT_GAP_STOP-LH-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-audit.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-candidates.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-plan.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.html",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.md",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.xlsx",
+    "reports/gold-zone-display-15m-2026-12-23.png",
+    "reports/gold-zone-display-1h-2026-12-23.png",
+    "reports/gold-zone-display-1m-2026-12-23.png",
+    "reports/gold-zone-display-5m-2026-12-23.png",
+    "reports/gold-zone-display-browser-2026-12-23.json",
+    "reports/gold-zone-display-replay-2026-12-23.png",
+    "reports/gold-zone-display-validation-2026-12-23.md",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-FULL_3R-HL-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-FULL_3R-LH-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-HALF_1R_BE-HL-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-HALF_1R_BE-LH-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-audit.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-candidates.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-plan.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23.md",
+    "reports/save-gold-zone-session-2026-12-23.py",
+    "reports/verify-gold-zone-display-2026-12-23.mjs",
+    "reports/zone-entry-revision-validation-2026-12-23.md",
+    "src/services/goldZoneTradeDisplay.ts",
+    "src/studyAssets/goldZoneBacktest20261223.ts",
+    "tests/goldZoneTradeDisplay.test.ts"
+  ],
+  "commitPaths": [
+    "mt5_bridge.py",
+    "reports/GOLD-ZONE-ENGULFING-2026-12-23.md",
+    "reports/SAVED-GOLD-ZONE-SESSION-2026-12-23.md",
+    "reports/audit-gold-zone-current-rules-2026-12-23.py",
+    "reports/audit-m15-zone-engulfing-updated-2026-12-23.py",
+    "reports/backtest-gold-zone-current-rules-2026-12-23.ts",
+    "reports/backtest-m15-zone-engulfing-updated-2026-12-23.ts",
+    "reports/export-gold-zone-current-rules-2026-12-23.mjs",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-OBSERVED_BARS-HL-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-OBSERVED_BARS-LH-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-STRICT_GAP_STOP-HL-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-STRICT_GAP_STOP-LH-trades.csv",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-audit.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-candidates.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-plan.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.html",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.json",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.md",
+    "reports/gold-zone-current-rules-backtest-2026-12-23.xlsx",
+    "reports/gold-zone-display-15m-2026-12-23.png",
+    "reports/gold-zone-display-1h-2026-12-23.png",
+    "reports/gold-zone-display-1m-2026-12-23.png",
+    "reports/gold-zone-display-5m-2026-12-23.png",
+    "reports/gold-zone-display-browser-2026-12-23.json",
+    "reports/gold-zone-display-replay-2026-12-23.png",
+    "reports/gold-zone-display-validation-2026-12-23.md",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-FULL_3R-HL-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-FULL_3R-LH-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-HALF_1R_BE-HL-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-HALF_1R_BE-LH-trades.csv",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-audit.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-candidates.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23-plan.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23.json",
+    "reports/m15-zone-engulfing-updated-backtest-2026-12-23.md",
+    "reports/save-gold-zone-session-2026-12-23.py",
+    "reports/verify-gold-zone-display-2026-12-23.mjs",
+    "reports/zone-entry-revision-validation-2026-12-23.md",
+    "server.ts",
+    "src/components/OandaProChart.tsx",
+    "src/components/TradeJournal.tsx",
+    "src/services/goldScalping.ts",
+    "src/services/goldZoneTradeDisplay.ts",
+    "src/services/mt5Automation.ts",
+    "src/services/tradeLevels.ts",
+    "src/services/tradingTime.ts",
+    "src/services/zoneConfluence.ts",
+    "src/studyAssets/goldZoneBacktest20261223.ts",
+    "tests/goldScalping.test.ts",
+    "tests/goldZoneEngulfing.test.ts",
+    "tests/goldZoneTradeDisplay.test.ts",
+    "tests/test_mt5_bridge.py",
+    "tests/tradeJournal.test.ts",
+    "tests/tradingTime.test.ts",
+    "tests/zoneConfluence.test.ts"
+  ],
+  "backupOnlyLogs": [
+    "reports/zone-entry-revision-tests-2026-12-23.log",
+    "reports/zone-entry-revision-focused-tests-2026-12-23.log",
+    "reports/zone-entry-revision-broker-tests-2026-12-23.log",
+    "reports/gold-zone-current-rules-backtest-2026-12-23-run.log",
+    "reports/gold-zone-display-tests-2026-12-23.log"
+  ],
+  "buildFiles": [
+    "dist/assets/bollingerBrokerHistory-CW-QYuCe.json",
+    "dist/assets/bollingerM5.worker-kiqvW1yd.js",
+    "dist/assets/index-BCV4tZc6.css",
+    "dist/assets/index-Bo3EkxR5.js",
+    "dist/assets/index-CgJtiJsK.js",
+    "dist/assets/index-CoZwJp-A.js",
+    "dist/assets/scalpOneToOne.worker-DXwetb7z.js",
+    "dist/assets/structureAnalysis.worker-C0GJT9kd.js",
+    "dist/assets/trendlineStudy.worker-BPurFY3O.js",
+    "dist/assets/volumeEngulfingStudy.worker-BFAnkJrP.js",
+    "dist/assets/xlsx-CkFp8p6R.js",
+    "dist/index.html",
+    "dist/server.cjs",
+    "dist/server.cjs.map"
+  ],
+  "removedFiles": [],
+  "files": {
+    "files/mt5_bridge.py": {
+      "bytes": 125379,
+      "sha256": "948b2038354fdea0a03ee53a8dcb5fe39b0e01e1920b19bc5416967c666d3ab7"
+    },
+    "files/reports/GOLD-ZONE-ENGULFING-2026-12-23.md": {
+      "bytes": 3545,
+      "sha256": "a30bb681a309b6d289a8fe3328c93a0c26cb2727887d0bd7e87722a3dd7e9dad"
+    },
+    "files/reports/SAVED-GOLD-ZONE-SESSION-2026-12-23.md": {
+      "bytes": 2280,
+      "sha256": "25dddcc5bef5a097389617d283339f9bbe295493782bed572b4e14c1fefefd8d"
+    },
+    "files/reports/audit-gold-zone-current-rules-2026-12-23.py": {
+      "bytes": 11111,
+      "sha256": "95581e1a9ebe7016eb9ab0e85ccfd85c5196fc01ca70715345119a5d9ebed69e"
+    },
+    "files/reports/audit-m15-zone-engulfing-updated-2026-12-23.py": {
+      "bytes": 7271,
+      "sha256": "c2218cdf013785fcff0fa1a249f8b011146b7a0720d9893f43f7cb0e2e9f0aef"
+    },
+    "files/reports/backtest-gold-zone-current-rules-2026-12-23.ts": {
+      "bytes": 23181,
+      "sha256": "ea89bae907fb3c259fc3e9711d61ea166c4b31b45ba35a04be5a0f8b0b67311b"
+    },
+    "files/reports/backtest-m15-zone-engulfing-updated-2026-12-23.ts": {
+      "bytes": 19490,
+      "sha256": "8cc58faa72581ba48c905ecaf937a369755e85f285114a5669ad46a0c15fdad1"
+    },
+    "files/reports/export-gold-zone-current-rules-2026-12-23.mjs": {
+      "bytes": 14294,
+      "sha256": "56b8775a4c5b161f9414c5c9f83627a0d9a8f30d9e4bd7bccbfcb4e6f83d18da"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-OBSERVED_BARS-HL-trades.csv": {
+      "bytes": 6484,
+      "sha256": "5a8b01f8e749c8c2d142492cf07324f79a8415fe43edada6291aacb614da4032"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-OBSERVED_BARS-LH-trades.csv": {
+      "bytes": 6484,
+      "sha256": "5a8b01f8e749c8c2d142492cf07324f79a8415fe43edada6291aacb614da4032"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-STRICT_GAP_STOP-HL-trades.csv": {
+      "bytes": 1173,
+      "sha256": "359a3cfcea9f710e0946e9ecf8d8975e265ba5345e289d55e2b46448a369a295"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-STRICT_GAP_STOP-LH-trades.csv": {
+      "bytes": 1173,
+      "sha256": "359a3cfcea9f710e0946e9ecf8d8975e265ba5345e289d55e2b46448a369a295"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-audit.json": {
+      "bytes": 407,
+      "sha256": "e472e71ce86e9c2942f5abd161374b4225323b9c1021129057d4f72366b56a5a"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-candidates.json": {
+      "bytes": 170260,
+      "sha256": "d2b445ebd90b71195c7fb813cffa997c7ad519c22e833d3874d45bd19d25cd53"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-plan.json": {
+      "bytes": 6020,
+      "sha256": "ffcdcff5400c750a029de74abb76611ebb39512cf74d13762883c0c649918689"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23.html": {
+      "bytes": 25169,
+      "sha256": "34e5cdf25273e4858c9e6b4117312b2b27f993cdab1cea2c2f425039507507a8"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23.json": {
+      "bytes": 525151,
+      "sha256": "80b43118d3cdca3a2a0edf0bfc9b5723f7a3a59b5356f8d7676205dfa9a74530"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23.md": {
+      "bytes": 10892,
+      "sha256": "4f431c8f10f4b324d02175275ad23295f656e535735be8a0d09ab9590f8d4178"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23.xlsx": {
+      "bytes": 194850,
+      "sha256": "f5167b8dd9af67dc5d2d5ed9118d3ad374ea017f8c01d668d4ad54cb380d9c0c"
+    },
+    "files/reports/gold-zone-display-15m-2026-12-23.png": {
+      "bytes": 124608,
+      "sha256": "0604582e3513d562ca6e25f97360adc521c0e743ddc9d9bfa47e420a2119ee26"
+    },
+    "files/reports/gold-zone-display-1h-2026-12-23.png": {
+      "bytes": 130371,
+      "sha256": "e41b9a9b9fc14ca0fdd866caa544c4a6dfe76b06b05ab04584c24de91a084c89"
+    },
+    "files/reports/gold-zone-display-1m-2026-12-23.png": {
+      "bytes": 119359,
+      "sha256": "e572966f2dd64a369d5034af738533d8ff8a2554c1b1bb3e2c3a15e0aacda4ff"
+    },
+    "files/reports/gold-zone-display-5m-2026-12-23.png": {
+      "bytes": 147751,
+      "sha256": "8c2518e8862dc19d080bf2eb16633cd7892e76ccd19436ed8550bc74a2873f11"
+    },
+    "files/reports/gold-zone-display-browser-2026-12-23.json": {
+      "bytes": 3171,
+      "sha256": "aad68e79a26616d50fa8dcf54f9e1b0c08bc51785a6d45784a30264efc342e49"
+    },
+    "files/reports/gold-zone-display-replay-2026-12-23.png": {
+      "bytes": 115280,
+      "sha256": "3ccc0762246f9f71d396b2c8d9071eb4b5d9e2d36b44a4caef3a9a60cf1428af"
+    },
+    "files/reports/gold-zone-display-validation-2026-12-23.md": {
+      "bytes": 1279,
+      "sha256": "960725273cd457826113b00d9670529c5ec237b24ac77a385d807151c89c22a9"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-FULL_3R-HL-trades.csv": {
+      "bytes": 10456,
+      "sha256": "5749fe8f7ca0b2ae0e11b06fd78d0a24c50915390d0ddc856f9a3815b82e6007"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-FULL_3R-LH-trades.csv": {
+      "bytes": 10456,
+      "sha256": "5749fe8f7ca0b2ae0e11b06fd78d0a24c50915390d0ddc856f9a3815b82e6007"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-HALF_1R_BE-HL-trades.csv": {
+      "bytes": 10855,
+      "sha256": "1698e46acd8b568dc5e3c7e3f24c15023e0c50b790e86a9c883be5097f1314af"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-HALF_1R_BE-LH-trades.csv": {
+      "bytes": 10855,
+      "sha256": "1698e46acd8b568dc5e3c7e3f24c15023e0c50b790e86a9c883be5097f1314af"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-audit.json": {
+      "bytes": 204,
+      "sha256": "d4d110bd7ce3c8c467e9632c171e5840b92dce765c049ec50eded7bd99b6d06c"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-candidates.json": {
+      "bytes": 68471,
+      "sha256": "6ae437ea8d054788e3836e4a276b6d24ca4731bf0cf938adfdc905b1e1284cf5"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23-plan.json": {
+      "bytes": 4799,
+      "sha256": "982b995fde38b4d2288e68a9a3c5f9ccb6893dd5189fc11e9d4f740d844d7b5a"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23.json": {
+      "bytes": 430978,
+      "sha256": "ca89ffd61423e41e34d53eb7e22b3cd3a8e0a27474db06b35f57e9baa54c6ebc"
+    },
+    "files/reports/m15-zone-engulfing-updated-backtest-2026-12-23.md": {
+      "bytes": 10336,
+      "sha256": "c4d93c96c15648818d82bb346a25315c42195ba7ecf0ea61234faa283a75e5af"
+    },
+    "files/reports/save-gold-zone-session-2026-12-23.py": {
+      "bytes": 4436,
+      "sha256": "23ccd752cf1171b9c1bd430d260b17bde021939eaf905ca98d53b764d059ac79"
+    },
+    "files/reports/verify-gold-zone-display-2026-12-23.mjs": {
+      "bytes": 10394,
+      "sha256": "1e1e74831b261e07d7bc06470127d82f221a20b7bd9dd63e55d4c448db256f77"
+    },
+    "files/reports/zone-entry-revision-validation-2026-12-23.md": {
+      "bytes": 1660,
+      "sha256": "d55c6373646a7ac8c6123bb96ef902768740575d230a80fdbc4293437cebbbc3"
+    },
+    "files/server.ts": {
+      "bytes": 169403,
+      "sha256": "51a8a7523e6c84564841e2ffb0b17bb3950d6701f6e51bcc5e573637b381b96a"
+    },
+    "files/src/components/OandaProChart.tsx": {
+      "bytes": 707705,
+      "sha256": "0f6c2267e4f0713a5651720ca570654389a84e1acf0cb389bb6f3a63eaeda3e6"
+    },
+    "files/src/components/TradeJournal.tsx": {
+      "bytes": 77425,
+      "sha256": "ab25f21693d10360de011b16aaa6462e21714a9b3c78efc3e039fd70330274f4"
+    },
+    "files/src/services/goldScalping.ts": {
+      "bytes": 24518,
+      "sha256": "a9460a6023b6653cf51721e7a0414b25cde2bb838c57ad613ba353fb2cd4bf07"
+    },
+    "files/src/services/goldZoneTradeDisplay.ts": {
+      "bytes": 5070,
+      "sha256": "5f8695dc7725cc33f93ed6441c7ab5de7097f97c8db4e19c7ae7c661eaa8a357"
+    },
+    "files/src/services/mt5Automation.ts": {
+      "bytes": 70095,
+      "sha256": "778b4575362df23f84a94accf07387c60af8075d39e3ee0967caca3c7b2aef9e"
+    },
+    "files/src/services/tradeLevels.ts": {
+      "bytes": 30362,
+      "sha256": "eb52a31730afea420d0dfcb81e0c25cf0129ffe612cd14bca06062fc20a1cf0a"
+    },
+    "files/src/services/tradingTime.ts": {
+      "bytes": 1562,
+      "sha256": "9bf8841582e5019db3aa437fa7566ffa4d242e70cdd401115217a844100222a4"
+    },
+    "files/src/services/zoneConfluence.ts": {
+      "bytes": 12937,
+      "sha256": "833680d6f27363bb22d998c1f8607669683764d28e94c32810038d578a295a13"
+    },
+    "files/src/studyAssets/goldZoneBacktest20261223.ts": {
+      "bytes": 22454,
+      "sha256": "4ace809417c9ef690f4b549b53e754a3b85fb4a46f3bc7c9a09ba91fef730e01"
+    },
+    "files/tests/goldScalping.test.ts": {
+      "bytes": 10568,
+      "sha256": "017e9a0b75cecb49239423a29419b7f31cca6a0d3b5d97af147585e1fec1804c"
+    },
+    "files/tests/goldZoneEngulfing.test.ts": {
+      "bytes": 20308,
+      "sha256": "e3e57764a7a2104ad11b374d612fc64198515b2f1856982eb4b4ee77b0b8001c"
+    },
+    "files/tests/goldZoneTradeDisplay.test.ts": {
+      "bytes": 4253,
+      "sha256": "273d39199c383b5eacd003d0c92e4795bc2414215e3d6ace5ea1cd9e35239f00"
+    },
+    "files/tests/test_mt5_bridge.py": {
+      "bytes": 145136,
+      "sha256": "4af893770206d50cd2ff5ff7b70a0f09d378d5dc39b7df63147fb07f8927f296"
+    },
+    "files/tests/tradeJournal.test.ts": {
+      "bytes": 9203,
+      "sha256": "26bd03e08eeac639261b6d515c366dc064ea49479fd86043b6c3536c97fcee05"
+    },
+    "files/tests/tradingTime.test.ts": {
+      "bytes": 1313,
+      "sha256": "bdcafb3dde4a1e8e37f78f2bc18adce60f7b200365c9ba29f0a2cceec79165e3"
+    },
+    "files/tests/zoneConfluence.test.ts": {
+      "bytes": 17581,
+      "sha256": "29a4b356d3dde727df88bee90fb7512074905f688c16a667f98b5b7c2c7f5c7b"
+    },
+    "files/reports/zone-entry-revision-tests-2026-12-23.log": {
+      "bytes": 154912,
+      "sha256": "4dc4f1b3dcd2c1b0200c8f9a5a58688517e5591c21a5beb88351f3f9d7b35ce4"
+    },
+    "files/reports/zone-entry-revision-focused-tests-2026-12-23.log": {
+      "bytes": 28262,
+      "sha256": "981d213ea6d2f0fac08454ba06b793ea3e91dcdec60d42626c205b91d2f281eb"
+    },
+    "files/reports/zone-entry-revision-broker-tests-2026-12-23.log": {
+      "bytes": 15612,
+      "sha256": "802ec41d63ef448517b4f88a7bdcc08607b9450bd8941fa0809071363c3d0eda"
+    },
+    "files/reports/gold-zone-current-rules-backtest-2026-12-23-run.log": {
+      "bytes": 11200,
+      "sha256": "cdb0fc33d79221d8d2c01063780038802a23f49bb3277e7b6e102ccf3ffa7889"
+    },
+    "files/reports/gold-zone-display-tests-2026-12-23.log": {
+      "bytes": 27550,
+      "sha256": "128a12e77921fea9dee31634c5350ecbb84616b32a99b77e9f2d2e6568fbb54f"
+    },
+    "files/dist/assets/bollingerBrokerHistory-CW-QYuCe.json": {
+      "bytes": 4616582,
+      "sha256": "94794aede130d9b3f0bc7f943b7935db7ff8cffe5cf9fc08d4a8b761792a1e8c"
+    },
+    "files/dist/assets/bollingerM5.worker-kiqvW1yd.js": {
+      "bytes": 5121,
+      "sha256": "744e82b298146ebfc4925cac85fdb7cb39f98bfcf8d09f32d569f039f6f9c727"
+    },
+    "files/dist/assets/index-BCV4tZc6.css": {
+      "bytes": 51931,
+      "sha256": "ea8e33e420503a15be139a7de666b1f50138a1e4eb047a178e6d3d0bde756196"
+    },
+    "files/dist/assets/index-Bo3EkxR5.js": {
+      "bytes": 1132680,
+      "sha256": "a3496f341f9b155b9dd1956f0b319b349bc70563a6a267ea6b0d2c309eeec939"
+    },
+    "files/dist/assets/index-CgJtiJsK.js": {
+      "bytes": 13750,
+      "sha256": "4b500d5da2e4963503a227aadabc7e67f5b5459070ff4e0e324193342012ada1"
+    },
+    "files/dist/assets/index-CoZwJp-A.js": {
+      "bytes": 448156,
+      "sha256": "12577ee7088b81a532fef876da9734ea9b81d26384e6db01038c27e23fcc9244"
+    },
+    "files/dist/assets/scalpOneToOne.worker-DXwetb7z.js": {
+      "bytes": 74921,
+      "sha256": "93ad077d75b3d96e1135298de88dbc3859b60f4b297b05c0526a34ae434801e5"
+    },
+    "files/dist/assets/structureAnalysis.worker-C0GJT9kd.js": {
+      "bytes": 42908,
+      "sha256": "c5447c3a7de37b87a984282b453db3770dd6a1bd59bd4e97bf63fbed95a1a09e"
+    },
+    "files/dist/assets/trendlineStudy.worker-BPurFY3O.js": {
+      "bytes": 83036,
+      "sha256": "16823f937ec4aee5d7b52c3468e95967d985ec754f3e14e453248d869c29252d"
+    },
+    "files/dist/assets/volumeEngulfingStudy.worker-BFAnkJrP.js": {
+      "bytes": 56132,
+      "sha256": "a13e624cbcbe2a1cea475c8cfb129dca76acba99a9c9b86bdba4e87e2df090b4"
+    },
+    "files/dist/assets/xlsx-CkFp8p6R.js": {
+      "bytes": 429534,
+      "sha256": "d6662376ca5639f10e1aaa0fd4761322b1fed8c0a602e339d61d9892ae7ff56c"
+    },
+    "files/dist/index.html": {
+      "bytes": 2343,
+      "sha256": "711ebc112858af88659146da8119c65d8d1d7fb0763ab0ae5cf32cfd259dc3f0"
+    },
+    "files/dist/server.cjs": {
+      "bytes": 527787,
+      "sha256": "5b6c7313edb3b7b13291aacb31d1a8aaff17716d9369c9240dde3b0d3243fac6"
+    },
+    "files/dist/server.cjs.map": {
+      "bytes": 1169414,
+      "sha256": "16672f0a97d312ca7ed8342daaebb4500fb9798fb6f0ad9dce0feeedfa780e07"
+    },
+    "changes.patch": {
+      "bytes": 108466,
+      "sha256": "2a6ebf8561b6c65a7b17b20c9f7cb2c2c7901a918bc05800ed7d45416397718a"
+    }
+  },
+  "restore": "Apply changes.patch to baseCommit; copy saved new files from files/. Build and logs are optional. Removed files must remain absent.",
+  "excluded": "Private runtime/account/credential files, environment files, lock secrets and unrelated old backups."
+}

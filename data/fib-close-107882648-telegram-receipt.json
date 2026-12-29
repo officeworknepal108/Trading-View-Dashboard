@@ -1,0 +1,10 @@
+{
+  "ticket": 107882648,
+  "signalId": "SCALP_1_1:M15:1796175900:SELL:3582.885:3595.920:3569.850:P10",
+  "tradeNumber": 1,
+  "tradeDate": "2026-12-02",
+  "telegramMessageId": 246,
+  "sentAt": 1796182525,
+  "text": "🔔 Trade #1 CLOSED — FIB EXIT\nXAUUSD | SELL\n\nEntry: 3,583.98\nExit: 3,580.38\nNet result: +0.30R\n\nReason: M15 Internal RBS zone · structure Fib deep\n\n✅ Trade ended. No need to wait for TP or SL.",
+  "editedAt": 1796183133
+}

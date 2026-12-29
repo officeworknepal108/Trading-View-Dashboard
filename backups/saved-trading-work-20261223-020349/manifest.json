@@ -1,0 +1,349 @@
+{
+  "createdNepal": "20261223-020349",
+  "baseCommit": "d75b048aab63ddef97f6115fb8d539e8ab0d7741",
+  "commitPending": true,
+  "trackedChanges": [
+    {
+      "status": " M",
+      "path": "code-lock.config.json"
+    },
+    {
+      "status": " M",
+      "path": "mt5_bridge.py"
+    },
+    {
+      "status": " D",
+      "path": "reports/check-one-minute-aligned-newer-2026-12-17.py"
+    },
+    {
+      "status": " D",
+      "path": "reports/export-one-minute-newer-history-2026-12-17.py"
+    },
+    {
+      "status": " D",
+      "path": "reports/improve-one-minute-aligned-2026-12-17.py"
+    },
+    {
+      "status": " D",
+      "path": "reports/one-minute-entry-engine.ts"
+    },
+    {
+      "status": " D",
+      "path": "reports/render-one-minute-entry-study.py"
+    },
+    {
+      "status": " D",
+      "path": "reports/render-one-minute-qml-tjl2-2026-12-17.py"
+    },
+    {
+      "status": " D",
+      "path": "reports/study-one-minute-alignment-2026-12-17.ts"
+    },
+    {
+      "status": " D",
+      "path": "reports/study-one-minute-entry-2026-12-17.ts"
+    },
+    {
+      "status": " D",
+      "path": "reports/study-one-minute-qml-tjl2-2026-12-17.ts"
+    },
+    {
+      "status": " D",
+      "path": "reports/study-one-minute-target-fallback-2026-12-17.ts"
+    },
+    {
+      "status": " D",
+      "path": "reports/verify-one-minute-entry-parity-2026-12-17.ts"
+    },
+    {
+      "status": " D",
+      "path": "reports/verify-one-minute-entry-ui-2026-12-17.mjs"
+    },
+    {
+      "status": " M",
+      "path": "server.ts"
+    },
+    {
+      "status": " M",
+      "path": "src/components/OandaProChart.tsx"
+    },
+    {
+      "status": " D",
+      "path": "src/components/OneMinuteEntryOverlay.tsx"
+    },
+    {
+      "status": " M",
+      "path": "src/components/TradeJournal.tsx"
+    },
+    {
+      "status": " M",
+      "path": "src/services/goldScalping.ts"
+    },
+    {
+      "status": " M",
+      "path": "src/services/mt5Automation.ts"
+    },
+    {
+      "status": " D",
+      "path": "src/services/oneMinuteEntry.ts"
+    },
+    {
+      "status": " D",
+      "path": "src/services/oneMinuteEntry.worker.ts"
+    },
+    {
+      "status": " M",
+      "path": "src/services/tradeLevels.ts"
+    },
+    {
+      "status": " M",
+      "path": "tests/goldScalping.test.ts"
+    },
+    {
+      "status": " D",
+      "path": "tests/oneMinuteEntry.test.ts"
+    },
+    {
+      "status": " D",
+      "path": "tests/oneMinuteEntryStudy.test.ts"
+    },
+    {
+      "status": " M",
+      "path": "tests/test_mt5_bridge.py"
+    }
+  ],
+  "untrackedSessionFiles": [
+    "reports/GOLD-ZONE-ENGULFING-2026-12-23.md",
+    "reports/SAVED-WORK-2026-12-23.md",
+    "reports/audit-gold-zone-engulfing-2026-12-23.py",
+    "reports/backtest-gold-zone-engulfing-2026-12-23.ts",
+    "reports/export-gold-zone-history-2026-12-23.py",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-FULL_3R-HL-trades.csv",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-FULL_3R-LH-trades.csv",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-HALF_1R_BE-HL-trades.csv",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-HALF_1R_BE-LH-trades.csv",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-audit.json",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-candidates.json",
+    "reports/gold-zone-engulfing-backtest-2026-12-23-plan.json",
+    "reports/gold-zone-engulfing-backtest-2026-12-23.json",
+    "reports/gold-zone-engulfing-backtest-2026-12-23.md",
+    "reports/gold-zone-market-data-2026-12-23.json",
+    "reports/save-current-trading-work-2026-12-23.py",
+    "tests/goldZoneEngulfing.test.ts"
+  ],
+  "backupOnlyLogs": [
+    "reports/zone-engulfing-tests-2026-12-23.log",
+    "reports/zone-engulfing-bridge-tests-2026-12-23.log"
+  ],
+  "deletedFromWorkspace": [
+    "reports/check-one-minute-aligned-newer-2026-12-17.py",
+    "reports/export-one-minute-newer-history-2026-12-17.py",
+    "reports/improve-one-minute-aligned-2026-12-17.py",
+    "reports/one-minute-entry-engine.ts",
+    "reports/render-one-minute-entry-study.py",
+    "reports/render-one-minute-qml-tjl2-2026-12-17.py",
+    "reports/study-one-minute-alignment-2026-12-17.ts",
+    "reports/study-one-minute-entry-2026-12-17.ts",
+    "reports/study-one-minute-qml-tjl2-2026-12-17.ts",
+    "reports/study-one-minute-target-fallback-2026-12-17.ts",
+    "reports/verify-one-minute-entry-parity-2026-12-17.ts",
+    "reports/verify-one-minute-entry-ui-2026-12-17.mjs",
+    "src/components/OneMinuteEntryOverlay.tsx",
+    "src/services/oneMinuteEntry.ts",
+    "src/services/oneMinuteEntry.worker.ts",
+    "tests/oneMinuteEntry.test.ts",
+    "tests/oneMinuteEntryStudy.test.ts"
+  ],
+  "files": {
+    "files/code-lock.config.json": {
+      "bytes": 5002,
+      "sha256": "5b3efb9284dc9e9b0d9cfc36d072327703271834ade4a5f98ed99f43a0e7b8d6"
+    },
+    "files/mt5_bridge.py": {
+      "bytes": 121386,
+      "sha256": "acd3add979f7d0a0bc0d48ed70b35b9627a9227104573afaed92cc371d94c730"
+    },
+    "files/reports/GOLD-ZONE-ENGULFING-2026-12-23.md": {
+      "bytes": 2957,
+      "sha256": "0c00207eac58096a413adfed300b12256fa731435711e52239be17004fe2ca35"
+    },
+    "files/reports/SAVED-WORK-2026-12-23.md": {
+      "bytes": 2652,
+      "sha256": "b7255d233e9d531627fd49a93d73dac2082eff6c883e9953ac56d061abc2ce96"
+    },
+    "files/reports/audit-gold-zone-engulfing-2026-12-23.py": {
+      "bytes": 7122,
+      "sha256": "899bd962db56130668591664a6c210fce9f1176f3b8b2a400d53d6e7f4aea0b4"
+    },
+    "files/reports/backtest-gold-zone-engulfing-2026-12-23.ts": {
+      "bytes": 18867,
+      "sha256": "16f3f1fd900c324c10a6779010fe057a4fd1925dcef16aee7fa5b4398e9140d9"
+    },
+    "removed-from-workspace/reports/check-one-minute-aligned-newer-2026-12-17.py": {
+      "bytes": 12091,
+      "sha256": "0e707f99389721d5b2bd2452fb003b83c3451e55e951036f73daa80d667138f6"
+    },
+    "files/reports/export-gold-zone-history-2026-12-23.py": {
+      "bytes": 2350,
+      "sha256": "c4f46da4a2bfb34737e039ee64d5df12fc1b367487bb48615fa5303bd5b1cb1a"
+    },
+    "removed-from-workspace/reports/export-one-minute-newer-history-2026-12-17.py": {
+      "bytes": 2045,
+      "sha256": "c978f13cdb38a5279695aee76b0c3c01b53b4e6f515cbad4501d6373428ab0e2"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-FULL_3R-HL-trades.csv": {
+      "bytes": 14443,
+      "sha256": "5d26f7e99c07ff74d3ffb4cffbaa18c47b716d78795743bbdf48b15c9ba1242f"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-FULL_3R-LH-trades.csv": {
+      "bytes": 14443,
+      "sha256": "5d26f7e99c07ff74d3ffb4cffbaa18c47b716d78795743bbdf48b15c9ba1242f"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-HALF_1R_BE-HL-trades.csv": {
+      "bytes": 14903,
+      "sha256": "9d0ac0abc0149b1484d0ce4a4d2d6c89904515981126513f6c197d4b14ff1654"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-HALF_1R_BE-LH-trades.csv": {
+      "bytes": 14903,
+      "sha256": "9d0ac0abc0149b1484d0ce4a4d2d6c89904515981126513f6c197d4b14ff1654"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-audit.json": {
+      "bytes": 204,
+      "sha256": "079dfc4af9c5c1719ce07fc1629b98808735f373588a6edc11e46c0409b12f6a"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-candidates.json": {
+      "bytes": 99272,
+      "sha256": "1cf5acd01a20f1b5cce64fb693ad0e96c375c9a722a073ddae5e8ab9267d7917"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23-plan.json": {
+      "bytes": 4562,
+      "sha256": "f59f37593fac99bfa29a9897a0ffd4aca20afd62653785254f993c58df6f344e"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23.json": {
+      "bytes": 588529,
+      "sha256": "aaaccd924c17e5ed61f617f91ff3c5f235db53a0b207cfaeb3bd40d802bd4e23"
+    },
+    "files/reports/gold-zone-engulfing-backtest-2026-12-23.md": {
+      "bytes": 9350,
+      "sha256": "057b0b9a0adcc586255f411cf17e171d3dca8b13fcf1e61cbd30e500e9b34298"
+    },
+    "files/reports/gold-zone-market-data-2026-12-23.json": {
+      "bytes": 20639963,
+      "sha256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a"
+    },
+    "removed-from-workspace/reports/improve-one-minute-aligned-2026-12-17.py": {
+      "bytes": 15441,
+      "sha256": "16c827c0f7530c35929a36035ba5daa0bc2d918b19b1faa1ccc3e1d9de64f0ec"
+    },
+    "removed-from-workspace/reports/one-minute-entry-engine.ts": {
+      "bytes": 262,
+      "sha256": "c1bc725f266a72ceb0f346f7ab42b193764dfd508bd7b06cb07d4d29443781de"
+    },
+    "removed-from-workspace/reports/render-one-minute-entry-study.py": {
+      "bytes": 7949,
+      "sha256": "48015be2db2f9052b534cb5b9bf049607f9c20bad8db0d1a75f4de49910bd334"
+    },
+    "removed-from-workspace/reports/render-one-minute-qml-tjl2-2026-12-17.py": {
+      "bytes": 7283,
+      "sha256": "b4e6a384d7129fa3de7bed5a09214ca95c98f74d06b5939e1f1e7166ca506e1c"
+    },
+    "files/reports/save-current-trading-work-2026-12-23.py": {
+      "bytes": 3980,
+      "sha256": "c27973c569b3f1269f06a987c1a9b5d4dac86a935d1d65987f80a5a950e97f12"
+    },
+    "removed-from-workspace/reports/study-one-minute-alignment-2026-12-17.ts": {
+      "bytes": 9519,
+      "sha256": "ee773a17406b95b552661c9d69742e7ed4a626cea19fae65bdb4a1f1125bc3f1"
+    },
+    "removed-from-workspace/reports/study-one-minute-entry-2026-12-17.ts": {
+      "bytes": 11847,
+      "sha256": "594b807f2f356bd8420188372c95bba47bc16555ada6b53381e0f03f1bef7e68"
+    },
+    "removed-from-workspace/reports/study-one-minute-qml-tjl2-2026-12-17.ts": {
+      "bytes": 10975,
+      "sha256": "87f54109cc979d030655f17d51f001962f7bac3cbebf8e1b684ba55e525dbd55"
+    },
+    "removed-from-workspace/reports/study-one-minute-target-fallback-2026-12-17.ts": {
+      "bytes": 12037,
+      "sha256": "9e51a034052ca6df9ec5e4974e7849bb08ba12b2b2084a8cd271d1b0012bec04"
+    },
+    "removed-from-workspace/reports/verify-one-minute-entry-parity-2026-12-17.ts": {
+      "bytes": 1884,
+      "sha256": "92b9552f956ea8eb757ae9423e836c4df5364a8339f623e768cd96b6f227a8be"
+    },
+    "removed-from-workspace/reports/verify-one-minute-entry-ui-2026-12-17.mjs": {
+      "bytes": 11192,
+      "sha256": "7e1a6c57f34c34498eb560827c05f692ed541f34ddc528e7ded21e24345d88e0"
+    },
+    "files/server.ts": {
+      "bytes": 169353,
+      "sha256": "887a7c0b9390243d8a2b1f686f9984ac5afa8dc37e95a8647cb90eea1779e162"
+    },
+    "files/src/components/OandaProChart.tsx": {
+      "bytes": 694442,
+      "sha256": "dfc35f112e4c45e57f2bc680e993a84fe71da93bd2899f05a8bc4f91cc38dda5"
+    },
+    "removed-from-workspace/src/components/OneMinuteEntryOverlay.tsx": {
+      "bytes": 15746,
+      "sha256": "9a4585d8bce243ccf125fe110eff88e9be373b73746a2361d815a4bc53edc3da"
+    },
+    "files/src/components/TradeJournal.tsx": {
+      "bytes": 77045,
+      "sha256": "27053689ad50dd5bf5cced2b7e32201255cf9de615183b295eb7945f1456570a"
+    },
+    "files/src/services/goldScalping.ts": {
+      "bytes": 17651,
+      "sha256": "d7df75ef2e59e5b8fdcf0519bebfdbbb613a253fcc6d12fd01c72f9b77210c59"
+    },
+    "files/src/services/mt5Automation.ts": {
+      "bytes": 69525,
+      "sha256": "8ef5eb3839af15fa7b009913d1dccdd8a5e7cbeed80f4b9b052537499a57b9d7"
+    },
+    "removed-from-workspace/src/services/oneMinuteEntry.ts": {
+      "bytes": 15419,
+      "sha256": "8b77066da51b07823401ca644098b33ebeaadf68201e477cb6c2c92c85db5e62"
+    },
+    "removed-from-workspace/src/services/oneMinuteEntry.worker.ts": {
+      "bytes": 492,
+      "sha256": "2758df119d681e1be7c65a5e5ee67a590ab34d23b6e132b301c3f67ce016289f"
+    },
+    "files/src/services/tradeLevels.ts": {
+      "bytes": 30088,
+      "sha256": "35b882529fafe52b3cb58d0eb788af5b994ea7e602a6736503595432f15752ef"
+    },
+    "files/tests/goldScalping.test.ts": {
+      "bytes": 10568,
+      "sha256": "ce80604ec3e33b5ce78450634a038f3885a682223116741779fb4b64d05bddca"
+    },
+    "files/tests/goldZoneEngulfing.test.ts": {
+      "bytes": 12606,
+      "sha256": "948725263c73bd2e9c4f67a3d9589a7ac15fa60573992fd320fb9c9510bf2a21"
+    },
+    "removed-from-workspace/tests/oneMinuteEntry.test.ts": {
+      "bytes": 6169,
+      "sha256": "0d8560d4a936e09ee00b906e26186bf84b641ce2212492bb77cbfa884f99e9a2"
+    },
+    "removed-from-workspace/tests/oneMinuteEntryStudy.test.ts": {
+      "bytes": 3927,
+      "sha256": "85944616173ec31d5e32a8bd4d99203769ede640050c1506ee1633a24c69aa33"
+    },
+    "files/tests/test_mt5_bridge.py": {
+      "bytes": 140591,
+      "sha256": "09e9ae7669636e5b3d6ce90043763904bbd7566c7bbf5da57853434cb7ce54de"
+    },
+    "files/reports/zone-engulfing-tests-2026-12-23.log": {
+      "bytes": 153650,
+      "sha256": "a79462598e3f07bc74c9413cda3b23e32abce5691f55ae17ab73433a89a14808"
+    },
+    "files/reports/zone-engulfing-bridge-tests-2026-12-23.log": {
+      "bytes": 15606,
+      "sha256": "7e19e83b1e72961fc2228c1314672e8bd16797fb2f1113d32cec4efa95e3b76a"
+    },
+    "changes.patch": {
+      "bytes": 220949,
+      "sha256": "d3d2c6a63627d50d97460547e1a4cc97cc9853a286f8037a80a86f0146012ab2"
+    }
+  },
+  "excluded": "Private runtime/account files, credentials, environment files and unrelated older backups.",
+  "restore": "files/ contains saved current files. deletedFromWorkspace must remain absent. removed-from-workspace/ contains historical HEAD versions for reference only. changes.patch applies tracked changes to baseCommit; copy new files separately."
+}
