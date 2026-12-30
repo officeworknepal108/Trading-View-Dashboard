@@ -6,7 +6,7 @@ import { TRADE_STRATEGIES, matchesTradeStrategies, tradeHistoryStrategy, tradeHi
 import { abhi15OneHistoryOutcome } from '../src/services/abhi15OneHistory';
 import { DEFAULT_TRADE_RECORD_FILTERS, filterAccuracyTradeRecords, filterTradeRecords, selectAccuracyChartEntries } from '../src/services/tradeRecordFilters';
 import { TradeStrategyCheckboxes } from '../src/components/TradeMultiSelect';
-import { abhi15OneAccuracyCounts, EngulfingAccuracyTable } from '../src/components/OandaProChart';
+import { abhi15OneAccuracyCounts, EngulfingAccuracyTable, entryArrowResultLabel, goldZoneChartEntryDisplays, tradeDrawingFromRecord } from '../src/components/OandaProChart';
 import { calculateJournalPerformance, journalResultLabel, tradeResultR, type JournalTradeRecord } from '../src/components/TradeJournal';
 
 const at = Date.UTC(2026, 11, 25, 12) / 1000;
@@ -93,4 +93,76 @@ test('history selectors and the trade-style summary display Abhi 15/1 without a 
   assert.match(html, /Abhi 15\/1 Strategy/);
   assert.doesNotMatch(html, /abhi-15-1-accuracy-summary/);
   assert.doesNotMatch(html, /Trade ID: general-scalp/);
+});
+
+test('Gold entry arrows and accuracy retain the same chart result when broker and stale simulation results disagree', () => {
+  for (const [zoneTimeframe, signalTimeframe] of [['M15', 'M1'], ['H1', 'M5']] as const) {
+    const chart = { ...abhi, zoneTimeframe, signalTimeframe, signalAt: at - 600,
+      openedAt: at - 300, result: 'sl' as const, realizedReturnR: -1, realizedProfit: undefined };
+    const broker = { ...chart, id: 'MT5:123', brokerTicket: 123, mt5Managed: true,
+      result: 'tp' as const, realizedReturnR: 6 };
+    const stale = { id: 'stale-simulation', origin: 'CHART' as const, zoneName: chart.zoneName,
+      zoneTimeframe, resultKnownAt: chart.completedAt, trade: tradeDrawingFromRecord({ ...chart, result: 'tp' }) };
+    const before = JSON.stringify([chart, broker, stale]);
+    for (const timeframe of [zoneTimeframe, signalTimeframe]) {
+      const arrows = goldZoneChartEntryDisplays([stale, { ...stale, id: broker.id, origin: 'MT5' }],
+        [chart, broker], timeframe, [{ time: at - 300 }], at + 60);
+      assert.equal(arrows.length, 1);
+      assert.equal(arrows[0].id, chart.id);
+      assert.equal(arrows[0].trade.result, 'sl');
+      assert.equal(arrows[0].trade.realizedReturnR, -1);
+      assert.equal(entryArrowResultLabel(arrows[0].trade, 'ABHI_15_1'), journalResultLabel(chart));
+      const html = renderToStaticMarkup(React.createElement(EngulfingAccuracyTable, {
+        records: [chart], allRecords: [chart], mt5Records: [broker],
+        entryArrows: arrows.map(({ id }) => ({ id })), timeframe, historyAsOf: at + 60,
+        timeZone: 'UTC', marketSymbol: 'XAUUSD', showAllTrades: true, entryArrowsVisible: true,
+        selectedStrategies: ['ABHI_15_1'], onStrategiesChange: () => {}, onClose: () => {},
+      }));
+      assert.match(html, /1 setup · 1 arrow/);
+      assert.match(html, /Trade ID: GOLD_SCALP:M15:entry/);
+      assert.doesNotMatch(html, /Trade ID: MT5:123/);
+    }
+    assert.equal(JSON.stringify([chart, broker, stale]), before);
+    const retained = goldZoneChartEntryDisplays([stale], [], zoneTimeframe, [{ time: at - 300 }], at + 60);
+    assert.equal(retained.length, 1, 'completed arrows survive missing or still-loading accuracy history');
+    assert.equal(retained[0].id, stale.id);
+    assert.equal(retained[0].markerTime, at - 300);
+    assert.equal(retained[0].trade.result, 'tp');
+    const replay = goldZoneChartEntryDisplays([], [chart], signalTimeframe, [{ time: at - 300 }], at - 1)[0];
+    assert.equal(replay.trade.result, undefined, 'replay masks future results');
+    assert.equal(replay.trade.realizedReturnR, undefined);
+    assert.equal(entryArrowResultLabel(replay.trade, 'ABHI_15_1'), undefined);
+  }
+});
+
+test('Gold chart and broker arrows remain visible while shared history loads and when only some trades match', () => {
+  const record = { ...abhi, signalAt: at - 600, openedAt: at - 300, realizedProfit: undefined };
+  const current = [
+    { id: 'chart-completed', origin: 'CHART' as const, zoneName: record.zoneName,
+      zoneTimeframe: record.zoneTimeframe, trade: tradeDrawingFromRecord(record) },
+    { id: 'broker-completed', origin: 'MT5' as const, zoneName: record.zoneName,
+      zoneTimeframe: record.zoneTimeframe, trade: tradeDrawingFromRecord({ ...record, signalAt: at - 540 }) },
+    { id: 'chart-active', origin: 'CHART' as const, zoneName: record.zoneName,
+      zoneTimeframe: record.zoneTimeframe, trade: tradeDrawingFromRecord({ ...record, signalAt: at - 480, result: 'open' }) },
+    { id: 'broker-active', origin: 'MT5' as const, zoneName: record.zoneName,
+      zoneTimeframe: record.zoneTimeframe, trade: tradeDrawingFromRecord({ ...record, signalAt: at - 420, result: 'open' }) },
+  ];
+  for (const timeframe of ['M1', 'M15'] as const) {
+    const candles = [{ time: at - 300 }];
+    const before = goldZoneChartEntryDisplays(current, [], timeframe, candles, at + 60);
+    assert.deepEqual(new Set(before.map(item => item.id)), new Set(current.map(item => item.id)));
+    assert.ok(before.every(item => item.markerTime === at - 300));
+    const after = goldZoneChartEntryDisplays(current, [{ ...record, result: 'sl' }], timeframe, candles, at + 60);
+    assert.equal(after.length, before.length, 'synchronizing a result must not hide another entry');
+    assert.equal(after.find(item => item.id === record.id)?.trade.result, 'sl');
+    for (const id of ['broker-completed', 'chart-active', 'broker-active']) {
+      assert.equal(after.find(item => item.id === id)?.markerTime, at - 300);
+    }
+  }
+});
+
+test('staged arrow labels match accuracy labels including partial-profit break-even results', () => {
+  for (const record of completed) {
+    assert.equal(entryArrowResultLabel(tradeDrawingFromRecord(record), 'ABHI_15_1'), journalResultLabel(record));
+  }
 });

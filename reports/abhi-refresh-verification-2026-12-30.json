@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "initial": {
+    "setups": 4,
+    "arrows": 4
+  },
+  "afterToggle": {
+    "setups": 4,
+    "arrows": 4
+  },
+  "afterRefresh": {
+    "setups": 4,
+    "arrows": 4
+  },
+  "afterRecovery": {
+    "setups": 4,
+    "arrows": 4
+  },
+  "recoveredStartupFailures": 1,
+  "workerErrors": [],
+  "browserErrors": []
+}

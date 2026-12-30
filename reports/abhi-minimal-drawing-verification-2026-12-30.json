@@ -1,0 +1,70 @@
+{
+  "passed": true,
+  "views": [
+    {
+      "timeframe": "15m",
+      "drawings": [
+        {
+          "id": "MOCK-BROKER-ZONE",
+          "levels": [
+            {
+              "name": "ENTRY",
+              "label": "ENTRY 3,655.670 · RR 1:10.56"
+            },
+            {
+              "name": "SL",
+              "label": "SL 3,652.630"
+            },
+            {
+              "name": "1R",
+              "label": "1R 3,658.710"
+            },
+            {
+              "name": "TP1",
+              "label": "TP1 3,664.790"
+            },
+            {
+              "name": "TP2",
+              "label": "TP2 3,687.758"
+            }
+          ],
+          "zoneBands": 0,
+          "retestBands": 0
+        }
+      ]
+    },
+    {
+      "timeframe": "1m",
+      "drawings": [
+        {
+          "id": "MOCK-BROKER-ZONE",
+          "levels": [
+            {
+              "name": "ENTRY",
+              "label": "ENTRY 3,655.670 · RR 1:10.56"
+            },
+            {
+              "name": "SL",
+              "label": "SL 3,652.630"
+            },
+            {
+              "name": "1R",
+              "label": "1R 3,658.710"
+            },
+            {
+              "name": "TP1",
+              "label": "TP1 3,664.790"
+            },
+            {
+              "name": "TP2",
+              "label": "TP2 3,687.758"
+            }
+          ],
+          "zoneBands": 0,
+          "retestBands": 0
+        }
+      ]
+    }
+  ],
+  "browserErrors": []
+}

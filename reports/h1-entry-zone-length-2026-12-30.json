@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "extensionBars": 30,
+  "views": [
+    {
+      "futureBars": 100,
+      "actualRight": 1213.94,
+      "expectedRight": 1213.9411764705883,
+      "chartRight": 1794,
+      "label": "1H ENTRY · SBR"
+    },
+    {
+      "futureBars": 160,
+      "actualRight": 954.523,
+      "expectedRight": 954.5231316725979,
+      "chartRight": 1794,
+      "label": "1H ENTRY · SBR"
+    }
+  ],
+  "browserErrors": []
+}

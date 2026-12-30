@@ -325,7 +325,7 @@ export function abhi15OneM15Turns(candles: readonly StructureCandle[], at: numbe
   return turns;
 }
 
-/** Nearest confirmed M15 turn or opposing zone strictly beyond 3R. */
+/** Prefer an opposing M15 zone beyond 3R; confirmed turns are a fallback only. */
 export function abhi15OneTp2Target(zone: StructureZone, zones: readonly StructureZone[],
   m15Candles: readonly StructureCandle[], entry: number, stopLoss: number, at: number): TradeLevels['zoneTarget'] {
   const sign = zone.isBuy ? 1 : -1, risk = sign * (entry - stopLoss);
@@ -333,10 +333,15 @@ export function abhi15OneTp2Target(zone: StructureZone, zones: readonly Structur
   const eligible = (price: number) => Number.isFinite(price) && price > 0
     && sign * (price - entry) - 3 * risk > 1e-8;
   const targets: NonNullable<TradeLevels['zoneTarget']>[] = zones.filter(z => z.id !== zone.id
-    && z.isBuy !== zone.isBuy && goldZoneAvailableAt(z, at))
+    && z.isBuy !== zone.isBuy && goldZoneAvailableAt(z, at)
+    && (z.invalidatedAt === undefined || z.invalidatedAt > at))
     .map(z => ({ id: z.id, timeframe: 'M15' as const, bottom: z.bottom, top: z.top,
       price: zone.isBuy ? z.bottom : z.top, knownAt: at, kind: 'zone' as const }))
     .filter(target => eligible(target.price));
+  if (targets.length) {
+    return targets.sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry)
+      || a.id.localeCompare(b.id))[0];
+  }
   for (const { candle, confirmationCandle, kind } of abhi15OneM15Turns(m15Candles, at)) {
     if (kind !== (zone.isBuy ? 'price-high' : 'price-low')) continue;
     const price = zone.isBuy ? candle.high : candle.low;

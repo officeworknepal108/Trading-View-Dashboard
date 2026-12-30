@@ -20,6 +20,9 @@ import { buildPullbackChartSetups, buildLiveScalpTableSignals, chartSignalFromRe
 import { pullbackTelegramAlerts } from '../services/pullbackTelegram';
 import { chartExecutionStatus, chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, filledPullbackLegs, groupPullbackTableSignals, scalpReplayTableSignals, type PullbackFillEvidence, type PullbackTableSignal } from '../services/pullbackEntryDisplay';
 import { LatestWorkerTask } from '../services/latestWorkerTask';
+import { abhi15OneDrawingLevels } from '../services/minimalTradeDrawing';
+import { h1ZoneNoEntryExpired } from '../services/h1ZoneTouchVisibility';
+import { scalpHistoryReady, ScalpHistoryPublication, type ScalpHistorySnapshot } from '../services/scalpHistoryPublication';
 export { detectAutoTrendlines } from '../services/autoTrendlines';
 import { Mt5CapitalPanel } from './Mt5CapitalPanel';
 import { bestTrendlineSetupRank, collectStudySupport, measureStudySupportDistance, preEntryTrendlineMarks, studyClosedCandles, studyTimeframes, trendlineSupportsBuy, type EntryArrowStudyEntry } from '../services/trendlineStudy';
@@ -2348,6 +2351,87 @@ export function tradeDrawingFromRecord(record: JournalTradeRecord): TradeLevels 
   };
 }
 
+/** Preserve arrow history while matching known outcomes to the accuracy table. */
+export function goldZoneChartEntryDisplays(
+  current: readonly GoldZoneDisplayInput[], records: readonly JournalTradeRecord[],
+  timeframe: TradeTimeframe, candles: readonly { time: number }[], asOf: number,
+): GoldZoneTradeDisplay[] {
+  const key = (item: GoldZoneDisplayInput) =>
+    `${item.zoneTimeframe}:${item.trade.signal.time}:${item.trade.signal.direction}`;
+  const history: GoldZoneDisplayInput[] = chartOnlyTradeRecords(records)
+    .filter(record => isGoldZoneTargetExitMode(record.zoneExitMode))
+    .map(record => ({ id: record.id, trade: tradeDrawingFromRecord(record),
+      zoneName: record.zoneName, zoneTimeframe: record.zoneTimeframe,
+      origin: 'CHART', resultKnownAt: record.completedAt }));
+  const outcomes = new Map(history.map(item => [key(item), item]));
+  const inputs = current.map(item => {
+    const known = outcomes.get(key(item));
+    return known ? { ...item, ...known, zone: item.zone } : item;
+  });
+  const existing = new Set(inputs.map(key));
+  inputs.push(...history.filter(item => !existing.has(key(item))));
+  return buildGoldZoneTradeDisplays(inputs, timeframe, candles, asOf);
+}
+
+export function entryArrowResultLabel(trade: TradeLevels, strategy?: TradeStrategy): string | undefined {
+  return (trade.result ? abhi15OneHistoryOutcome({ ...trade, tradeStyle: strategy })?.label : undefined)
+    ?? tradeExitMarkerText(trade);
+}
+
+/** One performance row per completed marker, including fills absent from saved history. */
+export function accuracyRecordsFromEntryArrows(
+  entries: readonly Pick<EntryHover, 'id' | 'trade' | 'style' | 'source' | 'zone' | 'historyStrategy'
+    | 'pullbackSetup' | 'display' | 'tradingTimeBlocked'>[],
+  history: readonly JournalTradeRecord[], symbol: OandaMarketSymbol, asOf: number,
+): JournalTradeRecord[] {
+  const saved = new Map(history.map(record => [record.id, record]));
+  const rows = new Map<string, JournalTradeRecord>();
+  for (const entry of entries) {
+    const { trade, pullbackSetup: setup } = entry;
+    const record = saved.get(entry.id) ?? setup?.memberIds.map(id => saved.get(id)).find(Boolean);
+    const result = trade.result;
+    const completedAt = trade.resolvedAt ?? record?.completedAt;
+    if (!result || !Number.isFinite(completedAt) || completedAt! > asOf
+      || trade.filledAt === undefined || trade.filledAt > asOf) continue;
+    const style = entry.style === 'INTRADAY' || entry.style === 'SCALPING' || entry.style === 'SCALP_1_1'
+      || entry.style === 'BOLLINGER_M5' ? entry.style : record?.tradeStyle ?? 'INTRADAY';
+    let setupNetR = setup?.netReturnR;
+    if (setup && setupNetR === undefined) {
+      const filled = setup.legs.filter(leg => leg.filled && !leg.brokerCancelled);
+      const returns = filled.map(leg => {
+        const risk = Math.abs(leg.entry - trade.stopLoss);
+        const outcome = leg.outcome;
+        const r = leg.realizedReturnR ?? (outcome === 'sl' ? -1 : outcome === 'tp' && risk > 0
+          ? Math.abs((leg.takeProfit ?? trade.takeProfit) - leg.entry) / risk : undefined);
+        return r === undefined ? undefined : r * (setup.secondOnly ? 1 : leg.riskShare ?? 1);
+      });
+      if (returns.length && returns.every(value => value !== undefined)) {
+        setupNetR = returns.reduce<number>((sum, value) => sum + value!, 0);
+      }
+    }
+    rows.set(entry.id, { ...sanitizeTradeExitMetadata(trade),
+      id: entry.id, symbol, result, completedAt: completedAt!, openedAt: trade.filledAt,
+      signalAt: trade.signal.time, signalTimeframe: trade.signal.timeframe,
+      direction: trade.signal.direction, engulfingType: trade.signal.type,
+      engulfingCandleCount: trade.signal.candleCount,
+      zoneName: record?.zoneName ?? entry.zone,
+      zoneTimeframe: setup?.zoneTimeframe ?? trade.zoneEntry?.timeframe
+        ?? entry.display?.zoneTimeframe ?? record?.zoneTimeframe ?? trade.signal.timeframe,
+      source: setup?.source ?? record?.source ?? (style === 'BOLLINGER_M5' ? 'BOLLINGER'
+        : entry.source.includes('MTF') ? 'MTF' : 'ENGULFING'),
+      tradeStyle: style, entry: trade.entry, stopLoss: trade.stopLoss, takeProfit: trade.takeProfit,
+      riskPips: trade.riskPips, rewardRisk: trade.rewardRisk,
+      zoneExitMode: trade.zoneExitMode, zoneExitStage: trade.zoneExitStage,
+      zoneEntry: trade.zoneEntry, zoneTarget: trade.zoneTarget,
+      setupEntries: undefined, setupNetR,
+      scalpEntry: setup ? undefined : record?.scalpEntry,
+      intradayEntry: setup ? undefined : record?.intradayEntry,
+      outsideTradingTime: record?.outsideTradingTime,
+    });
+  }
+  return [...rows.values()].sort((a, b) => b.completedAt - a.completedAt);
+}
+
 export function reconcileSavedMtfTrade(
   record: JournalTradeRecord, candles: readonly OandaCandle[], asOf: number,
 ): { record: JournalTradeRecord; verified: boolean } {
@@ -2763,6 +2847,7 @@ function journalVolumeMetadata(
 
 export const EngulfingAccuracyTable: React.FC<{
   records: AccuracyTradeRecord[];
+  arrowRecords?: AccuracyTradeRecord[];
   entryArrows: Array<{ id: string; memberIds?: readonly string[] }>;
   allRecords: AccuracyTradeRecord[];
   mt5Records: AccuracyTradeRecord[];
@@ -2776,8 +2861,8 @@ export const EngulfingAccuracyTable: React.FC<{
   onClose: () => void;
   selectedStrategies: TradeStrategy[];
   onStrategiesChange: (selected: TradeStrategy[]) => void;
-}> = ({ records, entryArrows, allRecords, mt5Records, canViewMt5 = false, timeframe, showAllTrades, historyAsOf, timeZone, marketSymbol, entryArrowsVisible, onClose, selectedStrategies, onStrategiesChange }) => {
-  const [activeTab, setActiveTab] = useState<'SETUPS' | 'MT5'>('SETUPS');
+}> = ({ records, arrowRecords, entryArrows, allRecords, mt5Records, canViewMt5 = false, timeframe, showAllTrades, historyAsOf, timeZone, marketSymbol, entryArrowsVisible, onClose, selectedStrategies, onStrategiesChange }) => {
+  const [activeTab, setActiveTab] = useState<'ARROWS' | 'SETUPS' | 'MT5'>(() => arrowRecords ? 'ARROWS' : 'SETUPS');
   const [filters, setFilters] = useState<TradeRecordFilters>(() => ({
     ...DEFAULT_TRADE_RECORD_FILTERS,
     timeframes: [timeframe],
@@ -2785,6 +2870,11 @@ export const EngulfingAccuracyTable: React.FC<{
   useEffect(() => {
     setFilters((current) => ({ ...current, timeframes: [timeframe] }));
   }, [timeframe]);
+  const hasArrowRecords = arrowRecords !== undefined;
+  useEffect(() => {
+    setActiveTab(hasArrowRecords ? 'ARROWS' : 'SETUPS');
+    setFilters({ ...DEFAULT_TRADE_RECORD_FILTERS, timeframes: [timeframe] });
+  }, [hasArrowRecords, marketSymbol]);
   const [tradingTimeFilter, setTradingTimeFilter] = useState<AccuracyTradingTimeFilter>('ALL');
   const historyWindow = twoMonthAccuracyWindow(historyAsOf);
   const formatHistoryDate = (time: number) => new Date(time * 1000).toLocaleDateString('en-GB', {
@@ -2792,17 +2882,25 @@ export const EngulfingAccuracyTable: React.FC<{
   });
   const filteredAllRecords = useMemo(
     () => filterAccuracyTradeRecords<AccuracyTradeRecord>(
-      activeTab === 'MT5'
+      activeTab === 'ARROWS'
+        ? (arrowRecords ?? []).filter(record => record.completedAt <= historyAsOf)
+        : activeTab === 'MT5'
         ? selectTwoMonthJournalRecords(combineJournalTradeSetups(mt5Records), historyAsOf)
         : selectTwoMonthAccuracyRecords(combineJournalTradeSetups(allRecords), historyAsOf),
-      { ...filters, tradeStyle: selectedStrategies }, timeZone, marketSymbol)
+      { ...filters, timeframes: activeTab === 'ARROWS' ? 'ALL' : filters.timeframes,
+        tradeStyle: activeTab === 'ARROWS' ? 'ALL' : selectedStrategies }, timeZone, marketSymbol)
       .filter((record) => matchesAccuracyTradingTime(record, tradingTimeFilter)),
-    [activeTab, allRecords, mt5Records, filters, timeZone, tradingTimeFilter, selectedStrategies, historyAsOf, marketSymbol],
+    [activeTab, arrowRecords, allRecords, mt5Records, filters, timeZone, tradingTimeFilter, selectedStrategies, historyAsOf, marketSymbol],
   );
   const summaryRecords = useMemo(() => filteredAllRecords.filter((record) => (
     record.result === 'tp' || record.result === 'sl' || record.result === 'rf' || record.result === 'closed'
   )), [filteredAllRecords]);
   const visibleChartLinks = useMemo(() => {
+    if (activeTab === 'ARROWS') {
+      const ids = new Set(entryArrows.map(arrow => arrow.id));
+      return new Map(summaryRecords.filter(record => ids.has(record.id))
+        .map(record => [record.id, new Set([record.id])]));
+    }
     const links = new Map<string, Set<string>>();
     for (const setup of summaryRecords) {
       const selectedIds = new Set((setup.setupEntries ?? [setup]).map(record => record.id));
@@ -2810,7 +2908,7 @@ export const EngulfingAccuracyTable: React.FC<{
       links.set(setup.id, new Set([...entryLinks.values()].flatMap(ids => [...ids])));
     }
     return new Map([...links].filter(([, ids]) => ids.size > 0));
-  }, [records, entryArrows, summaryRecords]);
+  }, [activeTab, records, entryArrows, summaryRecords]);
   const visibleChartIds = new Set(visibleChartLinks.keys());
   const visibleArrowIds = new Set([...visibleChartLinks.values()].flatMap(ids => [...ids]));
   const timeframeCounts = accuracyCounts(summaryRecords);
@@ -2821,8 +2919,8 @@ export const EngulfingAccuracyTable: React.FC<{
       ...mt5Records.map((record) => record.signalTimeframe)],
   )).sort((first, second) => TIMEFRAME_SECONDS[first] - TIMEFRAME_SECONDS[second]), [allRecords, mt5Records]);
   const availableZones = useMemo(() => Array.from(new Set(
-    [...allRecords, ...mt5Records].map((record) => record.zoneName),
-  )).sort(), [allRecords, mt5Records]);
+    [...allRecords, ...mt5Records, ...(arrowRecords ?? [])].map((record) => record.zoneName),
+  )).sort(), [allRecords, mt5Records, arrowRecords]);
   const extraZoneRows: string[] = Array.from(new Set<string>(
     summaryRecords.map((record) => record.zoneName),
   ))
@@ -2874,7 +2972,7 @@ export const EngulfingAccuracyTable: React.FC<{
         <span>
           {marketSymbol} trade accuracy · {summarySetupCount} {summarySetupCount === 1 ? 'setup' : 'setups'} · {entryArrowsVisible ? visibleArrowIds.size : 0} {visibleArrowIds.size === 1 ? 'arrow' : 'arrows'}
         </span>
-        <TradeMultiSelect
+        {activeTab === 'ARROWS' ? <span>{formatTradeTimeframe(timeframe)} CHART</span> : <TradeMultiSelect
           allLabel="ALL TIMEFRAMES"
           emptyLabel="NO TIMEFRAMES"
           selected={filters.timeframes}
@@ -2883,7 +2981,7 @@ export const EngulfingAccuracyTable: React.FC<{
             ...current,
             timeframes: timeframes as TradeRecordFilters['timeframes'],
           }))}
-        />
+        />}
         <select
           value={tradingTimeFilter}
           onChange={(event) => setTradingTimeFilter(event.target.value as AccuracyTradingTimeFilter)}
@@ -2907,9 +3005,19 @@ export const EngulfingAccuracyTable: React.FC<{
         </button>
       </div>
       <div className="shrink-0 border-b border-indigo-100 bg-white px-2 py-1 text-[9px] font-bold text-indigo-700">
-        {formatHistoryDate(historyWindow.from)} – {formatHistoryDate(historyWindow.to)}
+        {activeTab === 'ARROWS'
+          ? `Completed entry arrows on the loaded chart · one result per arrow · ${filters.date === 'ALL' ? 'all dates by default' : 'date filter active — select ALL DATES to include every arrow'}`
+          : `${formatHistoryDate(historyWindow.from)} – ${formatHistoryDate(historyWindow.to)}`}
       </div>
       <div className="flex shrink-0 items-center gap-1 border-b border-indigo-100 bg-white px-2 py-1 text-[9px] font-bold">
+        {hasArrowRecords && <button type="button" onClick={() => {
+          setActiveTab('ARROWS');
+          setFilters({ ...DEFAULT_TRADE_RECORD_FILTERS, timeframes: [timeframe] });
+          setTradingTimeFilter('ALL');
+        }} aria-pressed={activeTab === 'ARROWS'}
+          className={`rounded px-2 py-1 ${activeTab === 'ARROWS' ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-50'}`}>
+          CHART ARROWS
+        </button>}
         <button type="button" onClick={() => {
           setActiveTab('SETUPS');
           setFilters((current) => ({ ...current, timeframes: [timeframe] }));
@@ -2938,7 +3046,7 @@ export const EngulfingAccuracyTable: React.FC<{
             </colgroup>
             <thead>{header('Timeframe')}</thead>
             <tbody>
-              {resultRow(filters.timeframes === 'ALL'
+              {resultRow(activeTab === 'ARROWS' ? `${formatTradeTimeframe(timeframe)} CHART` : filters.timeframes === 'ALL'
                 ? 'ALL'
                 : filters.timeframes.map((value) => GRANULARITY_LABELS[value].toUpperCase()).join(', ') || 'NONE', timeframeCounts)}
               {marketSymbol === 'XAUUSD' && <>
@@ -2968,7 +3076,7 @@ export const EngulfingAccuracyTable: React.FC<{
           <div className="accuracy-trade-pane min-h-0 min-w-0 overflow-auto">
             <div className="sticky left-0 top-0 z-20 border-b border-indigo-200 bg-indigo-50">
               <div className="bg-indigo-100 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-indigo-800">
-                {activeTab === 'MT5' ? 'MT5 broker executions' : 'All completed setups'} · {filteredAllRecords.length}/{activeTab === 'MT5' ? mt5Records.length : allRecords.length} shown · {entryArrowsVisible ? visibleArrowIds.size : 0} chart arrows · newest first
+                {activeTab === 'ARROWS' ? 'Completed chart arrows' : activeTab === 'MT5' ? 'MT5 broker executions' : 'All completed setups'} · {filteredAllRecords.length}/{activeTab === 'ARROWS' ? arrowRecords?.length ?? 0 : activeTab === 'MT5' ? mt5Records.length : allRecords.length} shown · {entryArrowsVisible ? visibleArrowIds.size : 0} chart arrows · newest first
               </div>
               <div className="flex flex-wrap items-center gap-1 border-t border-indigo-100 px-1.5 py-1">
                 <select value={filters.datePeriod} onChange={(event) => setFilters((current) => ({
@@ -5099,8 +5207,6 @@ export const OandaProChart: React.FC<{
   const [rawScalpOneToOnePreview, setScalpOneToOnePreview] = useState<Mt5SignalInput[]>([]);
   const [rawScalpOneToOneChartRecords, setScalpOneToOneChartRecords] = useState<JournalTradeRecord[]>([]);
   const [rawScalpOneToOneChartFills, setScalpOneToOneChartFills] = useState<ScalpOneToOneChartFill[]>([]);
-  const scalpHistoryStagedResultsRef = useRef<{ taskId: number; records: JournalTradeRecord[];
-    fills: ScalpOneToOneChartFill[] } | null>(null);
   const scalpOneToOnePreview = useMemo(() => rawScalpOneToOnePreview.filter(signal => !goldCountertrendGuard(signal).blocked),
     [rawScalpOneToOnePreview, goldCountertrendGuard]);
   const scalpOneToOneChartRecords = useMemo(() => rawScalpOneToOneChartRecords.filter(record => record.signalAt !== undefined
@@ -5109,8 +5215,8 @@ export const OandaProChart: React.FC<{
   const scalpOneToOneChartFills = useMemo(() => rawScalpOneToOneChartFills.filter(fill => fill.signal
     && !goldCountertrendGuard(fill.signal).blocked), [rawScalpOneToOneChartFills, goldCountertrendGuard]);
   const [scalpOneToOneHistoryStatus, setScalpOneToOneHistoryStatus] = useState('');
-  const historyProgressVisibleRef = useRef(showAccuracyTable || showJournal);
-  historyProgressVisibleRef.current = showAccuracyTable || showJournal;
+  const historyProgressVisibleRef = useRef(showAccuracyTable || showJournal || showScalpOneToOneArrows);
+  historyProgressVisibleRef.current = showAccuracyTable || showJournal || showScalpOneToOneArrows;
   const lastHistoryProgressAtRef = useRef(0);
   const scalpOneToOneHistoryRequested = marketSymbol === 'XAUUSD'
     && (showScalpOneToOneArrows || showAccuracyTable || showJournal || scalpOneToOneEnabled);
@@ -5118,9 +5224,15 @@ export const OandaProChart: React.FC<{
   const scalpScanTimeRef = useRef(scalpOneToOneScanTime);
   scalpScanTimeRef.current = scalpOneToOneScanTime;
   const scalpHistoryQueueRef = useRef<LatestWorkerTask<unknown> | null>(null);
+  const [scalpHistoryWorkerVersion, setScalpHistoryWorkerVersion] = useState(0);
+  const scalpHistoryWorkerFailuresRef = useRef(0);
   const scalpReplayActive = replayIndex !== null;
+  const scalpHistoryHasRequiredCandles = useMemo(() => scalpHistoryReady({
+    M15: tableTimeframeData.M15?.candles, H1: tableTimeframeData.H1?.candles,
+    H4: tableTimeframeData.H4?.candles,
+  }, scalpOneToOneScanTime), [tableTimeframeData, scalpOneToOneScanTime]);
   // Use an unfinished bar's open only, keeping long scans alive as its wick changes.
-  const scalpOneToOneHistoryInput = useMemo(() => !scalpOneToOneHistoryRequested ? '' : JSON.stringify({ candles: Object.fromEntries(
+  const scalpOneToOneHistoryInput = useMemo(() => !scalpOneToOneHistoryRequested || !scalpHistoryHasRequiredCandles ? '' : JSON.stringify({ candles: Object.fromEntries(
     (['M15', 'M30', 'H1', 'H4', 'D'] as const).map(timeframe => [timeframe,
       tableTimeframeData[timeframe]?.candles.map(candle => (
         candle.complete === false || candle.time + TIMEFRAME_SECONDS[timeframe] > scalpOneToOneScanTime
@@ -5129,10 +5241,9 @@ export const OandaProChart: React.FC<{
       )),
     ])), now: scalpOneToOneScanTime,
     pendingExpiryMinutes: mt5Status?.config.pendingExpiryMinutes ?? 240, requireLtfFib: mt5Status?.config.mtfLtfFibRequired === true }),
-    [scalpOneToOneHistoryRequested, tableTimeframeData, scalpOneToOneScanTime, mt5Status?.config.pendingExpiryMinutes, mt5Status?.config.mtfLtfFibRequired]);
+    [scalpOneToOneHistoryRequested, scalpHistoryHasRequiredCandles, tableTimeframeData, scalpOneToOneScanTime, mt5Status?.config.pendingExpiryMinutes, mt5Status?.config.mtfLtfFibRequired]);
   useEffect(() => {
     setScalpOneToOnePreview([]);
-    scalpHistoryStagedResultsRef.current = null;
     if (!scalpOneToOneHistoryRequested) {
       setScalpOneToOneChartRecords([]); setScalpOneToOneChartFills([]);
       setScalpOneToOneHistoryStatus(''); return;
@@ -5141,17 +5252,35 @@ export const OandaProChart: React.FC<{
     const task = new Worker(new URL('../services/scalpOneToOne.worker.ts', import.meta.url), { type: 'module' });
     const queue = new LatestWorkerTask<unknown>(message => task.postMessage(message));
     scalpHistoryQueueRef.current = queue;
+    const publication = new ScalpHistoryPublication<JournalTradeRecord, ScalpOneToOneChartFill>({
+      records: rawScalpOneToOneChartRecords, fills: rawScalpOneToOneChartFills,
+    });
+    let publishFrame: number | undefined;
+    let retryTimer: number | undefined;
+    let pendingPublication: ScalpHistorySnapshot<JournalTradeRecord, ScalpOneToOneChartFill> | undefined;
+    let pendingPublicationAsOf = 0;
+    const publish = (snapshot: ScalpHistorySnapshot<JournalTradeRecord, ScalpOneToOneChartFill>, asOf: number) => {
+      pendingPublication = snapshot;
+      pendingPublicationAsOf = asOf;
+      if (publishFrame !== undefined) return;
+      publishFrame = window.requestAnimationFrame(() => {
+        publishFrame = undefined;
+        if (!pendingPublication) return;
+        if (pendingPublicationAsOf <= scalpScanTimeRef.current) {
+          setScalpOneToOneChartRecords(pendingPublication.records);
+          setScalpOneToOneChartFills(pendingPublication.fills);
+        }
+        pendingPublication = undefined;
+      });
+    };
     task.onmessage = (event: MessageEvent<{ signals?: Mt5SignalInput[]; records?: JournalTradeRecord[];
       fills?: ScalpOneToOneChartFill[]; error?: string; progress?: number;
       taskId: number; now: number; done?: boolean }>) => {
       if (!queue.accepts(event.data.taskId)) return;
+      const snapshot = publication.receive(event.data, scalpScanTimeRef.current);
+      if (snapshot) publish(snapshot, event.data.now);
       if (event.data.done) {
-        const staged = scalpHistoryStagedResultsRef.current;
-        if (staged?.taskId === event.data.taskId) {
-          setScalpOneToOneChartRecords(staged.records);
-          setScalpOneToOneChartFills(staged.fills);
-          scalpHistoryStagedResultsRef.current = null;
-        }
+        if (snapshot) scalpHistoryWorkerFailuresRef.current = 0;
         queue.complete(event.data.taskId); return;
       }
       // A scan may finish after rewind. Never publish its future evidence.
@@ -5165,28 +5294,31 @@ export const OandaProChart: React.FC<{
         lastHistoryProgressAtRef.current = now;
       }
       if (event.data.signals) setScalpOneToOnePreview(event.data.signals);
-      if (!event.data.error && (event.data.records || event.data.fills)) {
-        const previous = scalpHistoryStagedResultsRef.current?.taskId === event.data.taskId
-          ? scalpHistoryStagedResultsRef.current : undefined;
-        scalpHistoryStagedResultsRef.current = {
-          taskId: event.data.taskId,
-          records: event.data.records ?? previous?.records ?? [],
-          fills: event.data.fills ?? previous?.fills ?? [],
-        };
-      }
       setScalpOneToOneHistoryStatus(event.data.error ?? (event.data.progress !== undefined
         ? `Loading Abhi Scalp Logic chart results... ${event.data.progress}%`
         : `Abhi Scalp Logic: ${event.data.fills?.length ?? 0} confirmed historical entry fills. Chart results include opposing Fib exits; MT5 executions remain separate.`));
     };
-    task.onerror = () => setScalpOneToOneHistoryStatus('Abhi Scalp Logic history unavailable.');
+    task.onerror = () => {
+      queue.dispose();
+      if (publishFrame !== undefined) window.cancelAnimationFrame(publishFrame);
+      pendingPublication = undefined;
+      const failures = ++scalpHistoryWorkerFailuresRef.current;
+      if (failures <= 3) {
+        setScalpOneToOneHistoryStatus('Loading Abhi Scalp arrows — retrying history...');
+        retryTimer = window.setTimeout(() => setScalpHistoryWorkerVersion(version => version + 1), 1000 * failures);
+      } else setScalpOneToOneHistoryStatus('Abhi Scalp Logic history unavailable.');
+    };
     return () => {
       queue.dispose(); scalpHistoryQueueRef.current = null;
-      task.onmessage = null; task.terminate();
+      if (publishFrame !== undefined) window.cancelAnimationFrame(publishFrame);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      task.onmessage = null; task.onerror = null; task.terminate();
     };
-  }, [scalpOneToOneHistoryRequested, liveChartDataSource, scalpReplayActive]);
+  }, [scalpOneToOneHistoryRequested, liveChartDataSource, scalpReplayActive, scalpHistoryWorkerVersion]);
   useEffect(() => {
     if (scalpOneToOneHistoryInput) scalpHistoryQueueRef.current?.submit(JSON.parse(scalpOneToOneHistoryInput));
-  }, [scalpOneToOneHistoryInput, liveChartDataSource, scalpReplayActive]);
+    else if (scalpOneToOneHistoryRequested) setScalpOneToOneHistoryStatus('Waiting for Abhi Scalp candle history...');
+  }, [scalpOneToOneHistoryRequested, scalpOneToOneHistoryInput, liveChartDataSource, scalpReplayActive, scalpHistoryWorkerVersion]);
 
   const openChartJournalTrades = useMemo<JournalTradeRecord[]>(() => {
     if (replayIndex !== null) return [];
@@ -5887,7 +6019,8 @@ export const OandaProChart: React.FC<{
       const signal = chartSignalFromHistoryFill(fill);
       return signal ? [signal] : [];
     });
-    const records = rawChartEntryHistory.flatMap(record => {
+    const records = [...new Map([...rawChartEntryHistory, ...sharedChartEntryHistory]
+      .map(record => [record.id, record])).values()].flatMap(record => {
       const signal = chartSignalFromRecord(record); return signal ? [signal] : [];
     });
     const previews: PullbackTableSignal[] = [...scalpOneToOnePreview, ...intradayPullbackPreview].map(signal => ({
@@ -5901,7 +6034,7 @@ export const OandaProChart: React.FC<{
         : tradeStyleEnabled({ symbol: setup.symbol, tradeStyle: setup.style, source: setup.source,
           zoneTimeframe: setup.zoneTimeframe, signalTimeframe: setup.chartTimeframe }) || setup.alwaysVisible)),
       mt5Status?.fibExitDisplaySignals ?? mt5Status?.recentSignals ?? [], tradeDisplayAsOf, mt5Status?.bridge ?? {});
-  }, [marketSymbol, granularity, scalpOneToOneChartFills, rawChartEntryHistory, scalpOneToOnePreview,
+  }, [marketSymbol, granularity, scalpOneToOneChartFills, rawChartEntryHistory, sharedChartEntryHistory, scalpOneToOnePreview,
     intradayPullbackPreview, tradeDisplayAsOf, tableTimeframeData, scalpOneToOneEnabled, intradayEnabled, tradeStyleEnabled, mt5Status, displayCandles]);
 
   const chartFillAlertBusy = useRef(false);
@@ -5960,9 +6093,10 @@ export const OandaProChart: React.FC<{
             direction: sign === 1 ? 'bullish' : 'bearish', timeframe: signal.signalTimeframe,
             candleCount: signal.engulfingType === 'T1' ? 2 : 3 } } });
     }
-    return buildGoldZoneTradeDisplays(inputs, granularity as TradeTimeframe, displayCandles, tradeDisplayAsOf);
+    return goldZoneChartEntryDisplays(inputs, sharedChartEntryHistory, granularity as TradeTimeframe,
+      displayCandles, tradeDisplayAsOf);
   }, [displayCandles, goldScalpingAccuracyTrades, granularity, marketSymbol, mt5Status?.recentSignals, mt5Status?.bridge,
-    scalpingEnabled, abhi15OneEnabled, tableTimeframeData, tradeDisplayAsOf, visibleCanonicalTradeRecords, tradeStyleEnabled]);
+    scalpingEnabled, abhi15OneEnabled, tableTimeframeData, tradeDisplayAsOf, visibleCanonicalTradeRecords, tradeStyleEnabled, sharedChartEntryHistory]);
 
   const activeH1EntryDrawingZones = useMemo(() => {
     if (marketSymbol !== 'XAUUSD' || granularity !== 'M15') return [];
@@ -5987,6 +6121,54 @@ export const OandaProChart: React.FC<{
       timeframe: 'H1' as const, endTime }));
   }, [displayCandles, granularity, marketSymbol, openChartJournalTrades, tableTimeframeData,
     visibleCanonicalTradeRecords, zoneEngulfingDisplays]);
+
+  const expiredNoEntryH1ZoneIds = useMemo(() => {
+    if (marketSymbol !== 'XAUUSD') return new Set<string>();
+    const entered = new Set<string>();
+    const addEntry = (id: string | undefined) => {
+      if (!id) return;
+      entered.add(id);
+      const origin = tradeOverlayZoneOriginKey(id);
+      if (origin) entered.add(origin);
+    };
+    for (const { zone } of activeH1EntryDrawingZones) addEntry(zone.id);
+    for (const item of zoneEngulfingDisplays) {
+      if (item.zoneTimeframe === 'H1' && item.trade.filledAt !== undefined
+        && item.trade.filledAt <= tradeDisplayAsOf) {
+        addEntry(item.zone?.id); addEntry(item.trade.zoneEntry?.id);
+      }
+    }
+    for (const record of [...openChartJournalTrades, ...visibleCanonicalTradeRecords, ...sharedChartEntryHistory]) {
+      if (record.openedAt === undefined || record.openedAt > tradeDisplayAsOf) continue;
+      if (record.zoneTimeframe === 'H1') { addEntry(record.zoneId); addEntry(record.zoneEntry?.id); }
+      if (record.mtfContext?.higherTimeframe === 'H1') addEntry(record.mtfContext.higherZone?.id);
+      if (record.mtfContext?.lowerTimeframe === 'H1') addEntry(record.mtfContext.entryZone?.id);
+    }
+    for (const row of mtfRows) {
+      if (row.trade?.filledAt === undefined || row.trade.filledAt > tradeDisplayAsOf) continue;
+      if (row.higherTimeframe === 'H1') addEntry(row.higherZone?.id ?? row.higherTimeframeZoneId);
+      if (row.lowerTimeframe === 'H1') addEntry(row.entryZone?.id);
+    }
+    for (const { signal } of liveMtfTableTrades) {
+      if (!signal || signal.openedAt === undefined || signal.openedAt > tradeDisplayAsOf) continue;
+      if (signal.zoneTimeframe === 'H1') { addEntry(signal.zoneId); addEntry(signal.zoneEntry?.id); }
+      const context = signal.journalContext?.mtfContext;
+      if (context?.higherTimeframe === 'H1') addEntry(context.higherZone?.id ?? context.higherTimeframeZoneId);
+      if (context?.lowerTimeframe === 'H1') addEntry(context.entryZone?.id);
+    }
+    const candidates = new Map([
+      ...(tableTimeframeData.H1?.structure.zones ?? []),
+      ...(granularity === 'H1' ? displayZones : []),
+      ...mtfDrawingZones.filter(item => item.timeframe === 'H1').map(item => item.zone),
+      ...(comparisonTimeframe === 'H1' ? visibleComparisonZones.map(item => item.zone) : []),
+    ].map(zone => [zone.id, zone]));
+    return new Set([...candidates.values()].filter(zone => h1ZoneNoEntryExpired(zone,
+      displayCandles, TIMEFRAME_SECONDS[granularity], tradeDisplayAsOf,
+      entered.has(zone.id) || entered.has(tradeOverlayZoneOriginKey(zone.id))))
+      .map(zone => zone.id));
+  }, [activeH1EntryDrawingZones, zoneEngulfingDisplays, openChartJournalTrades, visibleCanonicalTradeRecords,
+    sharedChartEntryHistory, mtfRows, liveMtfTableTrades, tableTimeframeData, granularity, displayZones, mtfDrawingZones,
+    comparisonTimeframe, visibleComparisonZones, displayCandles, tradeDisplayAsOf, marketSymbol]);
 
   const zoneEngulfingTouches = useMemo(() => new Map<string, GoldZoneDisplayTouch>(),
     [terminalId, marketSymbol, replayIndex, mt5Status?.bridge.account, mt5Status?.bridge.server]);
@@ -6534,6 +6716,9 @@ export const OandaProChart: React.FC<{
   const visibleEntryHovers = useMemo(() => entryHovers.filter(entry => (
     matchesTradeStrategies(entry.historyStrategy ?? entry.style, historyStrategies)
   )), [entryHovers, historyStrategies]);
+  const chartArrowAccuracyRecords = useMemo(() => marketSymbol === 'XAUUSD'
+    ? accuracyRecordsFromEntryArrows(visibleEntryHovers, sharedChartEntryHistory, marketSymbol, tradeDisplayAsOf)
+    : undefined, [visibleEntryHovers, sharedChartEntryHistory, marketSymbol, tradeDisplayAsOf]);
   const trendlineSetupLabel = useMemo(() => {
     const records = new Map<string, JournalTradeRecord>(chartEntryRecords.map(record => [record.id, record] as const));
     const key = (trade: TradeLevels) => `${trade.signal.time}:${tradeOverlayExecutionKey(trade)}`;
@@ -6741,13 +6926,13 @@ export const OandaProChart: React.FC<{
   }, [blockedGoldChartEntry, directTradeStyleEnabled, displayCandles, displayZones, expiredGoldZoneBeforeSignal, extremeAPlusTjl2Selection.blockedZoneIds, granularity, marketSymbol, pendingM15DbBlocksSignal, redundantStandaloneZoneIds, replayIndex, replayResultCutoff, tradingTimeEnabled]);
   // Keep completed SL/TP entry arrows and hover details in the same visible history.
   entryHoversRef.current = showEntryArrows ? visibleEntryHovers : [];
-  const entryMarkers = useMemo(() => visibleEntryHovers.filter(entry => !isGoldZoneTargetExitMode(entry.trade.zoneExitMode)).map(({ candleTime, trade, style, source, display, pullbackSetup }) => {
+  const entryMarkers = useMemo(() => visibleEntryHovers.filter(entry => !isGoldZoneTargetExitMode(entry.trade.zoneExitMode)).map(({ candleTime, trade, style, source, display, pullbackSetup, historyStrategy }) => {
     const bullish = trade.signal.direction === 'bullish';
     const projectedScalp = (granularity === 'M15' || granularity === 'H1') && style === 'SCALPING'
       && (trade.signal.timeframe === 'M1' || trade.signal.timeframe === 'M5');
     const setupLabel = trendlineSetupLabel(trade);
     const secondSetupLabel = setupLabel?.startsWith('2nd BEST TL') ? setupLabel : undefined;
-    const exitMarkerText = tradeExitMarkerText(trade);
+    const exitMarkerText = entryArrowResultLabel(trade, historyStrategy);
     return {
       time: candleTime as UTCTimestamp,
       position: bullish ? 'belowBar' as const : 'aboveBar' as const,
@@ -7080,6 +7265,7 @@ export const OandaProChart: React.FC<{
     const latestLogicalIndex = displayCandles.length - 1;
     const comparisonEndX = chart.timeScale().logicalToCoordinate(latestLogicalIndex + 50);
     for (const { zone, overlapsCurrentZone, visibleFromTime } of visibleComparisonZones) {
+      if (comparisonTimeframe === 'H1' && expiredNoEntryH1ZoneIds.has(zone.id)) continue;
       if (comparisonEndX === null) continue;
       const sourceStartTime = visibleFromTime ?? zone.startTime;
       let nextIndex = 0;
@@ -7240,6 +7426,7 @@ export const OandaProChart: React.FC<{
       }
     }
     for (const { zone, label, timeframe, endTime } of [...mtfDrawingZones, ...activeH1EntryDrawingZones]) {
+      if (timeframe === 'H1' && expiredNoEntryH1ZoneIds.has(zone.id)) continue;
       const sameTimeframe = timeframe === granularity;
       const key = zoneKey(`${sameTimeframe ? 'mtf' : 'mtf-higher'}:${label}`, zone.id);
       const firstIndex = candleIndexAtOrAfter(zone.startTime);
@@ -7253,15 +7440,20 @@ export const OandaProChart: React.FC<{
       const left = Math.max(0, sameTimeframe ? sourceLeft ?? 0 : zoneStartCoordinate(key, sourceLeft) ?? 0);
       const extendsActiveH1Entry = timeframe === 'H1' && granularity === 'M15'
         && label.startsWith('1H ENTRY · ');
-      const mtfEnd = extendsActiveH1Entry ? rightEdge : zoneLengthModes[key] === 'left'
+      const mtfEnd = zoneLengthModes[key] === 'left'
         ? sameTimeframe ? chart.timeScale().logicalToCoordinate(firstIndex + 10)
           : zoneEndCoordinate(key, chart.timeScale().logicalToCoordinate(displayCandles.length - 1 + 10))
-        : chart.timeScale().logicalToCoordinate(displayCandles.length - 1 + 10);
+        : chart.timeScale().logicalToCoordinate(displayCandles.length - 1 + (extendsActiveH1Entry ? 30 : 10));
+      if (extendsActiveH1Entry && mtfEnd === null) continue;
       const right = Math.min(rightEdge, mtfEnd ?? rightEdge);
       const top = series.priceToCoordinate(zone.top);
       const bottom = series.priceToCoordinate(zone.bottom);
       if (top === null || bottom === null || left >= right) continue;
       const box = document.createElement('div');
+      if (extendsActiveH1Entry) {
+        box.dataset.testid = 'active-h1-entry-zone';
+        box.dataset.zoneId = zone.id;
+      }
       Object.assign(box.style, {
         position: 'absolute', left: `${left}px`, width: `${right - left}px`,
         top: `${Math.min(top, bottom)}px`, height: `${Math.max(2, Math.abs(bottom - top))}px`,
@@ -7283,6 +7475,7 @@ export const OandaProChart: React.FC<{
     for (const zone of visualZonesRef.current) {
       if (!isVisualZoneVisible(zone)) continue;
       const listedInTable = displayZoneMembers(zone).some((member) => listedZoneIds.has(member.id));
+      if (granularity === 'H1' && displayZoneMembers(zone).every(member => expiredNoEntryH1ZoneIds.has(member.id))) continue;
       const extendedEndIndex = zoneDrawingEndIndices.get(zone.id);
       if (visibleTimeRange && ((zoneLengthModes[zoneKey('chart', zone.id)] === undefined && extendedEndIndex === undefined && zone.endTime < Number(visibleTimeRange.from))
         || zone.startTime > Number(visibleTimeRange.to))) continue;
@@ -8188,6 +8381,7 @@ export const OandaProChart: React.FC<{
       for (const overlay of tradeOverlaysRef.current) {
         if (!showTradeLevelsRef.current && !(overlay.alwaysVisible && !overlay.referenceOnly)) continue;
         const { trade } = overlay;
+        const minimalLevels = abhi15OneDrawingLevels({ ...overlay, symbol: marketSymbol });
         if (!overlay.zoneEngulfing && hasTradeDrawingExpired(trade)) continue;
         if (!overlay.zoneEngulfing && isSlTpTradeDisplayFinished(trade)) {
           const exitCandle = trade.resolvedAt === undefined ? undefined : candleContainingTime(trade.resolvedAt);
@@ -8249,7 +8443,7 @@ export const OandaProChart: React.FC<{
           range.style.opacity = '1';
           return range;
         };
-        if (overlay.zoneEngulfing && overlay.zoneContext) {
+        if (!minimalLevels && overlay.zoneEngulfing && overlay.zoneContext) {
           const zone = overlay.zoneContext;
           const zoneTop = series.priceToCoordinate(zone.top), zoneBottom = series.priceToCoordinate(zone.bottom);
           if (zoneTop !== null && zoneBottom !== null) {
@@ -8280,8 +8474,10 @@ export const OandaProChart: React.FC<{
             }
           }
         }
-        fragment.appendChild(makeRange(entryY, targetY, true));
-        fragment.appendChild(makeRange(entryY, stopY, false));
+        if (!minimalLevels) {
+          fragment.appendChild(makeRange(entryY, targetY, true));
+          fragment.appendChild(makeRange(entryY, stopY, false));
+        }
 
         const makeLevelLine = (
           y: number,
@@ -8292,6 +8488,7 @@ export const OandaProChart: React.FC<{
         ) => {
           const line = document.createElement('div');
           if (overlay.zoneEngulfing) { line.dataset.goldZoneTrade = overlay.id; line.dataset.levelLabel = label; }
+          if (minimalLevels) { line.dataset.minimalTrade = overlay.id; line.dataset.levelName = label.split(' ')[0]; }
           line.style.position = 'absolute';
           line.style.left = `${left}px`;
           line.style.top = `${y}px`;
@@ -8305,7 +8502,7 @@ export const OandaProChart: React.FC<{
           levelLabel.style.padding = '0 2px';
           levelLabel.style.background = 'rgba(255, 255, 255, 0.9)';
           levelLabel.style.color = color;
-          levelLabel.style.fontSize = entryLabel ? '6px' : '8px';
+          levelLabel.style.fontSize = minimalLevels ? '9px' : entryLabel ? '6px' : '8px';
           levelLabel.style.fontWeight = entryLabel ? '400' : '900';
           levelLabel.style.lineHeight = '10px';
           levelLabel.style.whiteSpace = 'nowrap';
@@ -8314,6 +8511,13 @@ export const OandaProChart: React.FC<{
           fragment.appendChild(line);
         };
 
+        if (minimalLevels) {
+          for (const level of minimalLevels) {
+            const y = series.priceToCoordinate(level.price);
+            if (y !== null) makeLevelLine(y, level.color, level.label, level.name === '1R' || level.name === 'TP1');
+          }
+          continue;
+        }
         if (overlay.pullbackSetup) {
           const primary = overlay.pullbackSetup.legs.find(leg => Math.abs(leg.entry - trade.entry) < 1e-6);
           makeLevelLine(entryY, '#1e40af', `${primary?.leg === 25 ? '2nd' : '1st'} Entry ${formatPrice(trade.entry)}`, false, true);
@@ -8408,7 +8612,7 @@ export const OandaProChart: React.FC<{
         arrow.setAttribute('fill', GOLD_ZONE_ARROW.fill); arrow.setAttribute('stroke', GOLD_ZONE_ARROW.border);
         arrow.setAttribute('stroke-width', String(GOLD_ZONE_ARROW.strokeWidth)); arrow.setAttribute('stroke-linejoin', 'round');
         arrows.appendChild(arrow);
-        const exitText = tradeExitMarkerText(item.trade);
+        const exitText = entryArrowResultLabel(item.trade, item.historyStrategy);
         if (exitText) {
           const label = document.createElementNS(namespace, 'text');
           label.dataset.testid = 'gold-zone-exit-arrow-label'; label.dataset.tradeId = item.id;
@@ -8417,7 +8621,7 @@ export const OandaProChart: React.FC<{
           label.setAttribute('y', String(sign > 0 ? Math.min(host.clientHeight - 5, y + 34) : Math.max(12, y - 26)));
           label.setAttribute('text-anchor', 'middle'); label.setAttribute('font-family', 'Arial, sans-serif');
           label.setAttribute('font-size', '9'); label.setAttribute('font-weight', '700');
-          label.setAttribute('fill', exitText === 'TP' ? '#047857' : exitText === 'BE' ? '#a16207' : '#be123c');
+          label.setAttribute('fill', exitText.includes('BE') ? '#a16207' : exitText.startsWith('TP') ? '#047857' : '#be123c');
           label.setAttribute('stroke', '#ffffff'); label.setAttribute('stroke-width', '3');
           label.setAttribute('paint-order', 'stroke'); label.setAttribute('pointer-events', 'none');
           arrows.appendChild(label);
@@ -8426,7 +8630,7 @@ export const OandaProChart: React.FC<{
       fragment.appendChild(arrows);
     }
     layer.replaceChildren(fragment);
-  }, [dayFibAsOf, autoTrendlines, hasTradeDrawingExpired, zoneLengthModes, hiddenCompletedTradeDrawings, hiddenHtfTrendlineIds, nearbyHtfTrendlines, shortenedTrendlineIds, comparisonTimeframe, directZoneTrades, displayCandles, extremeAPlusTjl2Selection, granularity, latestCandle?.time, ltfChochContext, marketConfig.pipSize, marketSymbol, mtfRows, mtfDrawingZones, activeH1EntryDrawingZones, oneMinuteScalpingZones, overlayCandlesByTime, preEntryTrendlineMarkMap, repeatedLtfChochLabels, replayIndex, scalpingEnabled, abhi15OneEnabled, tableTimeframeData, visibleComparisonZones, zoneDrawingEndIndices, zoneTableRows]);
+  }, [dayFibAsOf, autoTrendlines, hasTradeDrawingExpired, zoneLengthModes, hiddenCompletedTradeDrawings, hiddenHtfTrendlineIds, nearbyHtfTrendlines, shortenedTrendlineIds, comparisonTimeframe, directZoneTrades, displayCandles, extremeAPlusTjl2Selection, granularity, latestCandle?.time, ltfChochContext, marketConfig.pipSize, marketSymbol, mtfRows, mtfDrawingZones, activeH1EntryDrawingZones, expiredNoEntryH1ZoneIds, oneMinuteScalpingZones, overlayCandlesByTime, preEntryTrendlineMarkMap, repeatedLtfChochLabels, replayIndex, scalpingEnabled, abhi15OneEnabled, tableTimeframeData, visibleComparisonZones, zoneDrawingEndIndices, zoneTableRows]);
 
   redrawZonesRef.current = redrawZones;
 
@@ -12179,6 +12383,12 @@ export const OandaProChart: React.FC<{
           }}
         >
           <div ref={hostRef} className="absolute inset-0" />
+          {showScalpOneToOneArrows && !showAccuracyTable && !showJournal
+            && /^(Loading|Waiting)|unavailable/i.test(scalpOneToOneHistoryStatus) && (
+              <div role="status" className="pointer-events-none absolute bottom-8 left-3 z-20 rounded bg-white/90 px-2 py-1 text-[9px] font-semibold text-emerald-800">
+                {scalpOneToOneHistoryStatus}
+              </div>
+            )}
           {marketSymbol === 'XAUUSD' && <BollingerStudy open={canAdmin && showBollingerStudy}
             enabled={showBollingerStudy || (showEntryArrows && historyStrategies.includes('BOLLINGER_M5')) || showAccuracyTable || showJournal || bollingerM5Enabled}
             showArrows={historyStrategies.includes('BOLLINGER_M5') && showEntryArrows} timeframe={granularity} symbol={marketSymbol}
@@ -12665,6 +12875,7 @@ export const OandaProChart: React.FC<{
           {showAccuracyTable && (
             <EngulfingAccuracyTable
               canViewMt5={canAdmin}
+              arrowRecords={chartArrowAccuracyRecords}
               records={timeframeAccuracyRecords.filter(record => matchesTradeStrategies(record, historyStrategies))}
               entryArrows={visibleEntryHovers.map(entry => ({ id: entry.id, memberIds: entry.pullbackSetup?.memberIds }))}
               allRecords={replayVisibleAccuracyRecords}
