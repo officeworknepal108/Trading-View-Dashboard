@@ -28,6 +28,35 @@ const candle = (time: number, low: number, high = 3012, open = 3010): StructureC
 const build = (signals: PullbackTableSignal[], bars: StructureCandle[], asOf = 3600) =>
   buildPullbackChartSetups({ signals, candles: { M15: bars }, asOf });
 
+test('Abhi table keeps rejected and executed siblings together when the broker rounds its stop', () => {
+  const signals: PullbackTableSignal[] = [first, second].map((s, index) => ({ ...s,
+    tradeStyle: 'SCALP_1_1', intradayEntry: undefined, account: 'account-one', server: 'server-one', brokerSymbol: 'GOLD',
+    scalpEntry: { ...s.intradayEntry!, version: 4, confirmationClose: 3010, confirmationRange: 20,
+      setupKey: 'ABHI_SCALP:900:bullish', riskShare: index === 0 ? .4 : .6 },
+    takeProfit: s.entry + (s.entry - s.stopLoss) * 1.25,
+    ...(index === 1 ? { status: 'ACTIVE', openedAt: 1800, executionPrice: s.entry,
+      initialStopLoss: 2989.995, brokerTicket: 123 } : {}),
+  }));
+  const before = JSON.stringify(signals);
+  const render = (rows: PullbackTableSignal[]) => renderToStaticMarkup(React.createElement(PullbackSetupRows, {
+    signals: rows, style: 'SCALP_1_1', asOf: 2700, entryCandles: { M15: [candle(1800, 3007)] }, timeZone: 'UTC',
+  }));
+  const html = render(signals);
+  assert.equal((html.match(/ABHI SCALP LOGIC/g) ?? []).length, 1);
+  assert.match(html, /1st ENTRY/); assert.match(html, /2nd ENTRY/);
+  assert.match(html, /1st: CHART: Filled.*MT5: Not executed/);
+  assert.match(html, /2nd: CHART: Filled.*MT5: Executed/);
+  assert.equal(JSON.stringify(signals), before, 'display grouping preserves both broker records');
+  const secondary = signals.map(s => ({ ...s, account: 'account-two', initialStopLoss: undefined, status: 'REJECTED' as const,
+    openedAt: undefined, executionPrice: undefined, brokerTicket: undefined }));
+  assert.equal((render(secondary).match(/ABHI SCALP LOGIC/g) ?? []).length, 1);
+  assert.equal((render([...signals, ...secondary]).match(/ABHI SCALP LOGIC/g) ?? []).length, 2,
+    'different accounts remain separate');
+  const revised = signals.map(s => s.scalpEntry?.leg === 25 ? { ...s, stopLoss: 2980 } : s);
+  assert.equal((render(revised).match(/ABHI SCALP LOGIC/g) ?? []).length, 2,
+    'different planned stops remain separate');
+});
+
 test('Abhi simulated Fib closures reach live and Replay rows without closing rejected broker orders', () => {
   const signals = [first, second].map((s, i) => ({ ...s, tradeStyle: 'SCALP_1_1' as const,
     zoneName: 'Abhi Scalp Logic', intradayEntry: undefined,

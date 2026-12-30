@@ -148,10 +148,13 @@ export function groupPullbackTableSignals(signals: readonly PullbackTableSignal[
   for (const signal of signals) {
     const leg = signal.intradayEntry ?? signal.scalpEntry;
     const parent = signal.intradayEntry?.setupKey ?? signal.setupId?.replace(/:P(?:10|25)$/, '') ?? signal.id.replace(/:P(?:10|25)$/, '');
+    // Abhi broker fills can round initialStopLoss to the broker's tick size.
+    // The planned stop still identifies the two legs of the same table setup.
+    const setupStop = signal.scalpEntry?.version === 4 ? signal.stopLoss : signal.initialStopLoss ?? signal.stopLoss;
     const key = JSON.stringify([signal.account ?? context.account, signal.server ?? context.server,
       signal.brokerSymbol ?? context.brokerSymbol, signal.symbol, signal.tradeStyle, signal.source,
       signal.zoneTimeframe, signal.signalTimeframe, signal.signalAt, signal.direction,
-      leg ? parent : signal.id, leg?.referenceEntry, signal.initialStopLoss ?? signal.stopLoss,
+      leg ? parent : signal.id, leg?.referenceEntry, setupStop,
       signal.scalpEntry?.version === 4 ? ['ABHI', leg?.setupKey, leg?.confirmationClose] : signal.takeProfit]);
     let entries = groups.get(key);
     if (!entries) { entries = new Map(); groups.set(key, entries); }

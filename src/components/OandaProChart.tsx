@@ -3386,7 +3386,7 @@ export const OandaProChart: React.FC<{
   const [showInvalidZones, setShowInvalidZones] = useState(false);
   const [showTradeLevels, setShowTradeLevels] = useState(true);
   const [historyStrategies, setHistoryStrategies] = useState<TradeStrategy[]>([...TRADE_STRATEGIES]);
-  const [showEntryArrows, setShowEntryArrows] = useState(true);
+  const [showEntryArrows, setShowEntryArrows] = useState(false);
   const showScalpOneToOneArrows = showEntryArrows && historyStrategies.includes('SCALP_1_1');
   const [showAccuracyTable, setShowAccuracyTable] = useState(false);
   const [showTrendlineStudy, setShowTrendlineStudy] = useState(false);
@@ -6110,17 +6110,18 @@ export const OandaProChart: React.FC<{
       if (item.zoneTimeframe === 'H1' && item.trade.filledAt !== undefined && !isCompletedTrade(item.trade)) add(item.zone);
     }
     for (const record of [...openChartJournalTrades, ...visibleCanonicalTradeRecords]) {
-      if (record.zoneTimeframe !== 'H1' || !['open', 'risk-free'].includes(record.result)) continue;
+      if (record.zoneTimeframe !== 'H1' || !['open', 'risk-free'].includes(record.result)
+        || record.openedAt === undefined || record.openedAt > tradeDisplayAsOf) continue;
       const sameDirection = sourceZones.filter(zone => zone.isBuy === (record.direction === 'bullish'));
       const originKey = tradeOverlayZoneOriginKey(record.zoneId ?? '');
       add(sourceZones.find(zone => zone.id === record.zoneId)
         ?? sameDirection.find(zone => tradeOverlayZoneOriginKey(zone.id) === originKey)
         ?? sameDirection.find(zone => zone.name === record.zoneName));
     }
-    return [...zones.values()].map(zone => ({ zone, label: `1H ENTRY · ${zone.name}`,
+    return [...zones.values()].map(zone => ({ zone, label: `1Hr ${zone.name}`,
       timeframe: 'H1' as const, endTime }));
   }, [displayCandles, granularity, marketSymbol, openChartJournalTrades, tableTimeframeData,
-    visibleCanonicalTradeRecords, zoneEngulfingDisplays]);
+    visibleCanonicalTradeRecords, zoneEngulfingDisplays, tradeDisplayAsOf]);
 
   const expiredNoEntryH1ZoneIds = useMemo(() => {
     if (marketSymbol !== 'XAUUSD') return new Set<string>();
@@ -6163,7 +6164,7 @@ export const OandaProChart: React.FC<{
       ...(comparisonTimeframe === 'H1' ? visibleComparisonZones.map(item => item.zone) : []),
     ].map(zone => [zone.id, zone]));
     return new Set([...candidates.values()].filter(zone => h1ZoneNoEntryExpired(zone,
-      displayCandles, TIMEFRAME_SECONDS[granularity], tradeDisplayAsOf,
+      tableTimeframeData.M15?.candles ?? [], tradeDisplayAsOf,
       entered.has(zone.id) || entered.has(tradeOverlayZoneOriginKey(zone.id))))
       .map(zone => zone.id));
   }, [activeH1EntryDrawingZones, zoneEngulfingDisplays, openChartJournalTrades, visibleCanonicalTradeRecords,
@@ -7439,7 +7440,7 @@ export const OandaProChart: React.FC<{
       const sourceLeft = chart.timeScale().timeToCoordinate(first.time as UTCTimestamp);
       const left = Math.max(0, sameTimeframe ? sourceLeft ?? 0 : zoneStartCoordinate(key, sourceLeft) ?? 0);
       const extendsActiveH1Entry = timeframe === 'H1' && granularity === 'M15'
-        && label.startsWith('1H ENTRY · ');
+        && label.startsWith('1Hr ');
       const mtfEnd = zoneLengthModes[key] === 'left'
         ? sameTimeframe ? chart.timeScale().logicalToCoordinate(firstIndex + 10)
           : zoneEndCoordinate(key, chart.timeScale().logicalToCoordinate(displayCandles.length - 1 + 10))
