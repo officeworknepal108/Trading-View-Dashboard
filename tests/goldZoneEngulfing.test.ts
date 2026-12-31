@@ -178,6 +178,22 @@ test('60-pip zones require midpoint or deeper on both routes and sides', () => {
     'M15', mirror(deep))?.type, 'T1');
 });
 
+test('approved Internal zones retain midpoint depth and their existing Fib-based risk allocation', () => {
+  for (const name of ['Internal TJL2', 'Internal QML', 'Internal QML A+', 'Internal QML A++'] as const) {
+    for (const [higher, scale] of [['M15', 1], ['H1', 5]] as const) for (const sell of [false, true]) {
+      const source = zone({ name, category: 'internal', bottom: sell ? 100 : 97, top: sell ? 106 : 103, isBuy: !sell });
+      const bars = (sell ? mirror(t1) : t1).map(b => ({ ...b, time: SESSION + (b.time - SESSION) * scale }));
+      const trend = () => sell ? 'bearish' as const : 'bullish' as const;
+      assert.equal(findGoldScalpingCandleSignal(source, higher, bars, trend), undefined, 'shallow contact stays blocked');
+      const deep = bars.map((b, i) => i === 0 ? sell ? { ...b, high: 103 } : { ...b, low: 100 } : b);
+      assert.equal(findGoldScalpingCandleSignal(source, higher, deep, trend)?.type, 'T1');
+      assert.equal(findGoldScalpingCandleSignal({ ...source, active: false }, higher, deep, trend), undefined);
+    }
+    assert.equal(goldScalpingRiskAllocation(zone({ name, category: 'internal' })), .5);
+    assert.equal(goldScalpingRiskAllocation(zone({ name, category: 'internal', fibStatus: 'a-plus', fibBand: 'deep' })), 1);
+  }
+});
+
 test('T2 and T3 retain their existing pattern definitions', () => {
   const t2 = [bar(60, 112, 113, 109, 110), bar(120, 110, 112, 108, 111),
     bar(180, 109, 114, 108.5, 113.5)];

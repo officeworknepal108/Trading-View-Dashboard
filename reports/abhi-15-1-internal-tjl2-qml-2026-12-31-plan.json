@@ -1,0 +1,79 @@
+{
+  "createdUTC": "2026-12-31T15:23:01.568Z",
+  "source": "reports/gold-zone-market-data-2026-12-23.json",
+  "sourceSHA256": "5804c21b194fe105c3f7e7a81184117184bbf260470356a489ad0571e1a7a35a",
+  "sourceFiles": {
+    "src/services/goldScalping.ts": "1b1a4c62bcb3758f450143dbec2b9b8a74d0c02aa8c43fd68f0bf352bc6f85fa",
+    "src/services/mtf.ts": "3efd647f4cab9f08ccb8adfb1b3a71d83baac3e32d806fce852cb0586edd78f3",
+    "src/services/marketStructure.ts": "cf0af48cdbe9bfbef8303e1ff40494e23b1fd73b57da9cac921ca84ea974acb0",
+    "src/services/tradeLevels.ts": "3059204674104f5ecc4c42f324a13501c5289fa76823f22c83a2d38e2bb697f7",
+    "src/services/goldCountertrend.ts": "1355f485986bd777a4fd7258ddbfa91f214f1edd4283167e561442bdf10fca30"
+  },
+  "periodNepal": "2026-09-23 inclusive through 2026-12-23 exclusive; last full Nepal day December 22",
+  "fromUTC": "2026-09-22T18:15:00.000Z",
+  "untilExclusiveUTC": "2026-12-22T18:15:00.000Z",
+  "fullRiskUSD": 50,
+  "halfRiskUSD": 25,
+  "sizing": "Fixed USD setup risk, no compounding. Continuous fractional lots; broker volume-step constraints not simulated.",
+  "modes": {
+    "BASELINE": "Existing external-zone rules, midpoint retained",
+    "INTERNAL": "Existing external zones plus Internal TJL2 and Internal QML/QML A+/QML A++; midpoint retained"
+  },
+  "targetHistory": "Current production target function: M15 opposing zone beyond 3R preferred, confirmed M15 turning level fallback; original nearest-zone qualification still required. H1/M5 uses H1 opposing zone.",
+  "qualification": "Fresh chronological qualification; external zones unchanged, internal source and CHoCH-retest zones restricted to TJL2 and QML family. Source midpoint, derived retest, H1 direction/overlap, stops, targets, risk and one-slot rules unchanged.",
+  "structure": "Rolling 1500 completed native bars and archived VIP/Fib mappings, using current read-only production structure functions. No future candles.",
+  "exits": "Original risk fractions: 50% at 1R then break-even stop, another 30% at 3R, final 20% at frozen TP2. RF/BE final exits are neutral classifications but partial cash profits remain included.",
+  "portfolio": "Each scenario independently schedules one connected position/pending reservation across its selected route scope, with H1-first then zone-ID tie breaks. One attempt per zone; no outcome-based selection.",
+  "execution": "Native observed M1 bid OHLC, separate O-H-L-C and O-L-H-C scenario paths. LIMIT entries cannot fill after expiry/session. Adverse opening-stop gaps use observed opening price.",
+  "gaps": "OBSERVED_BARS carries through missing periods and flags exposure. STRICT_GAP_STOP keeps first-gap outcomes unresolved and reserves portfolio to study end. Neither invents missing ticks.",
+  "costs": "Gross USD before actual spread/commission/slippage. Separate assumed 0.20 and 0.50 price-unit round-trip cost scenarios, charged on filled notional. These are sensitivities, not measured broker costs.",
+  "limits": "Reused three-month sample, no independent holdout. Archive broker-to-UTC conversion not independently checked for historical DST. Historical news, daily loss limits, spread/freshness, broker fills/volume steps and all live guards are not replicated.",
+  "coverage": {
+    "M1": {
+      "bars": 98886,
+      "firstUTC": "2026-09-11T20:10:00.000Z",
+      "lastUTC": "2026-12-22T18:14:00.000Z"
+    },
+    "M5": {
+      "bars": 34977,
+      "firstUTC": "2026-06-26T11:05:00.000Z",
+      "lastUTC": "2026-12-22T18:10:00.000Z"
+    },
+    "M15": {
+      "bars": 19992,
+      "firstUTC": "2026-02-18T16:30:00.000Z",
+      "lastUTC": "2026-12-22T18:00:00.000Z"
+    },
+    "M30": {
+      "bars": 11995,
+      "firstUTC": "2025-12-16T21:00:00.000Z",
+      "lastUTC": "2026-12-22T17:30:00.000Z"
+    },
+    "H1": {
+      "bars": 14997,
+      "firstUTC": "2024-06-11T11:00:00.000Z",
+      "lastUTC": "2026-12-22T17:00:00.000Z"
+    },
+    "H4": {
+      "bars": 5999,
+      "firstUTC": "2023-02-07T10:00:00.000Z",
+      "lastUTC": "2026-12-22T14:00:00.000Z"
+    },
+    "D": {
+      "bars": 1806,
+      "firstUTC": "2019-12-22T22:00:00.000Z",
+      "lastUTC": "2026-12-20T22:00:00.000Z"
+    }
+  },
+  "scope": "Separate M15/M1, H1/M5 and combined one-slot portfolios.",
+  "midpointBoundary": "Existing restriction starts at 60 pips inclusive. Variants remove source-zone depth only; derived CHoCH-zone midpoint retest remains required.",
+  "strategyFilesUnmodified": true,
+  "executionSafety": "No server, account API, bridge or order submission used.",
+  "harnessSHA256": "ac91cef4da8631328d42cd04b57f3cc3c20b02d294e14cef30976e73d1e36659",
+  "internalWhitelist": [
+    "Internal TJL2",
+    "Internal QML",
+    "Internal QML A+",
+    "Internal QML A++"
+  ]
+}

@@ -51,28 +51,49 @@ function wideChochFixture(sell = false, higher: 'M15' | 'H1' = 'M15') {
   return { zone, lower, qml, candles, step, trend, higher, opposing };
 }
 
-test('Internal parent zones and CHOCH retest zones cannot open either Gold route', () => {
+test('unapproved Internal parent zones and CHOCH retest zones cannot open either Gold route', () => {
   for (const higher of ['M15', 'H1'] as const) for (const sell of [false, true]) {
     const f = wideChochFixture(sell, higher);
     const signal = findGoldZoneEntrySignal(f.zone, higher, f.candles, f.lower, f.trend)!;
     assert.ok(signal, 'structural CHOCH confirmation remains eligible');
     const internalParents: StructureZone[] = [
       { ...f.zone, category: 'internal' },
-      { ...f.zone, name: 'Internal QML' },
+      { ...f.zone, name: 'Internal DB' },
     ];
     for (const parent of internalParents) {
       assert.equal(findGoldZoneEntrySignal(parent, higher, f.candles, f.lower, f.trend), undefined);
       assert.equal(goldScalpingEntryLevels(parent, higher, f.candles, signal), undefined);
     }
+    assert.equal(goldScalpingEntryLevels(f.zone, higher, f.candles,
+      { ...signal, choch: { ...signal.choch!, zoneName: 'Internal RBS' } }), undefined);
+  }
+  for (const name of ['Internal TJL1', 'Internal DB', 'Internal DT', 'Internal SBR',
+    'Internal RBS', 'Internal DBD', 'Internal DTD', 'Internal Unknown', 'internal qml', 'Internal QML extra']) {
+    assert.equal(isGoldScalpingEntryZoneAllowed({ name }), false, name);
+  }
+  assert.equal(isGoldScalpingEntryZoneAllowed({ name: 'QML', category: 'internal' }), false);
+});
+
+test('only Internal TJL2 and the QML family admit parent entries and Internal QML CHOCH retests', () => {
+  for (const higher of ['M15', 'H1'] as const) for (const sell of [false, true]) {
+    const f = wideChochFixture(sell, higher);
+    for (const name of ['Internal TJL2', 'Internal QML', 'Internal QML A+', 'Internal QML A++'] as const) {
+      const parent = { ...f.zone, name, category: 'internal' as const };
+      assert.equal(isGoldScalpingEntryZoneAllowed(parent), true);
+      const signal = findGoldZoneEntrySignal(parent, higher, f.candles, f.lower, f.trend);
+      assert.ok(signal, `${higher} ${name} ${sell ? 'SELL' : 'BUY'}`);
+      assert.ok(goldScalpingEntryLevels(parent, higher, f.candles, signal));
+      assert.equal(findGoldZoneEntrySignal(parent, higher, f.candles, f.lower,
+        () => sell ? 'bullish' : 'bearish'), undefined, 'Internal entries still require H1 agreement');
+    }
     const internalLower = f.lower.map(z => ({ ...z, category: 'internal' as const,
       name: `Internal ${z.name}` as StructureZone['name'] }));
-    assert.equal(findGoldZoneEntrySignal(f.zone, higher, f.candles, internalLower, f.trend), undefined);
-    assert.equal(goldScalpingEntryLevels(f.zone, higher, f.candles,
-      { ...signal, choch: { ...signal.choch!, zoneName: 'Internal QML' } }), undefined);
-  }
-  for (const name of ['Internal TJL1', 'Internal TJL2', 'Internal QML', 'Internal DB', 'Internal DT',
-    'Internal SBR', 'Internal RBS', 'Internal DBD', 'Internal DTD']) {
-    assert.equal(isGoldScalpingEntryZoneAllowed({ name }), false, name);
+    const signal = findGoldZoneEntrySignal(f.zone, higher, f.candles, internalLower, f.trend);
+    assert.equal(signal?.choch?.zoneName, 'Internal QML');
+    assert.ok(signal && goldScalpingEntryLevels(f.zone, higher, f.candles, signal));
+    assert.equal(findGoldZoneEntrySignal(f.zone, higher, f.candles,
+      internalLower.map(z => z.name === 'Internal QML' ? { ...z, tradeable: false } : z), f.trend), undefined,
+    'a disabled Internal QML cannot fall back to an unapproved Internal RBS/SBR');
   }
 });
 

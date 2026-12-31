@@ -11282,7 +11282,7 @@ export const OandaProChart: React.FC<{
                         </div>
                       </div>;
                     })}
-                    <p className="text-[8px] text-slate-500">{ABHI_15_1_STRATEGY_NAME}: M15 structure with M1 entry or H1 structure with M5 entry. The entry-timeframe stop buffer is 5 pips for M1 and 8 pips for M5. Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. TJL2, QML grades, ISS L4 or valid Fib use full risk; other zones use half.</p>
+                    <p className="text-[8px] text-slate-500">{ABHI_15_1_STRATEGY_NAME}: M15 structure with M1 entry or H1 structure with M5 entry. Internal entries are limited to TJL2 and QML, QML A+, QML A++; external zones keep their existing rules. Zones 60 pips or wider still require midpoint or deeper contact. The entry-timeframe stop buffer is 5 pips for M1 and 8 pips for M5. Maximum entry-to-SL distance 50 pips; larger patterns use a limit. Overlapping H1 zones take priority. External TJL2, QML grades and ISS L4 use full risk; other zones, including allowed Internal zones, use full risk with valid Fib and half otherwise.</p>
                     <p className="text-[9px] font-bold text-indigo-800">Abhi 15/1 exits: 50% at 1R with break-even protection, another 30% at 3R, then the final 20% at the nearest confirmed M15 turning low/high or opposing zone beyond 3R. A later completed M15 close must confirm the turn before entry. The original opposing-zone entry qualification still applies.</p>
                   </fieldset>}
 

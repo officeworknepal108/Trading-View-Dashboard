@@ -91,14 +91,53 @@ class StrategyRiskTests(BridgeTestCase):
             bridge.validate_zone_engulfing(signal, {'zoneEngulfingExitMode': 'FULL_3R'})
             for changes in [{'zoneRiskMultiplier': .5}, {'stopLoss': 99.5}, {'takeProfit': 110},
                             {'engulfingType': 'T4'}, {'calculatedAt': epoch + 240},
-                            {'zoneName': 'Internal QML'},
+                            {'zoneName': 'Internal DB'},
                             {'zoneEntry': {'name': 'Internal TJL1'}},
                             {'zoneEntry': {'name': 'QML', 'category': 'internal'}},
-                            {'zoneEntry': {'name': 'TJL2', 'choch': {'zoneName': 'Internal QML'}}}]:
+                            {'zoneEntry': {'name': 'TJL2', 'choch': {'zoneName': 'Internal RBS'}}}]:
                 with self.assertRaises(RuntimeError):
                     bridge.validate_zone_engulfing({**signal, **changes}, {'zoneEngulfingExitMode': 'FULL_3R'})
             with self.assertRaises(RuntimeError):
                 bridge.validate_zone_engulfing(signal, {})
+
+    def test_gold_internal_whitelist_applies_to_source_metadata_and_choch_on_both_routes(self):
+        epoch = 1800000000
+        allowed = ('Internal TJL2', 'Internal QML', 'Internal QML A+', 'Internal QML A++')
+        blocked = ('Internal TJL1', 'Internal DB', 'Internal DT', 'Internal RBS', 'Internal SBR',
+                   'Internal DBD', 'Internal DTD', 'Internal Unknown', 'internal qml', 'Internal QML extra')
+        for zone_tf, entry_tf, step, buffer in [('M15', 'M1', 60, .5), ('H1', 'M5', 300, .8)]:
+            for sell in (False, True):
+                price = lambda p: 203 - p if sell else p
+                bars = [dict(time=epoch + step, open=price(102), close=price(101),
+                             high=price(100.5 if sell else 102.2), low=price(102.2 if sell else 100.5)),
+                        dict(time=epoch + 2 * step, open=price(100.9), close=price(102.9),
+                             high=price(100.7 if sell else 103.1), low=price(103.1 if sell else 100.7))]
+                for name in allowed:
+                    context = {'biasAtEntry': {'H1': 'bearish' if sell else 'bullish'}, 'entrySnapshotCandles': bars}
+                    signal = {'tradeStyle': 'SCALPING', 'source': 'ENGULFING', 'zoneTimeframe': zone_tf,
+                              'signalTimeframe': entry_tf, 'zoneName': name, 'zoneRiskMultiplier': .5,
+                              'zoneExitMode': 'STAGED_1R_3R_ZONE', 'engulfingType': 'T1', 'orderType': 'MARKET',
+                              'direction': 'SELL' if sell else 'BUY', 'signalAt': epoch + 2 * step,
+                              'calculatedAt': epoch + 3 * step, 'entry': price(103),
+                              'stopLoss': price(100.5 - buffer), 'takeProfit': price(130),
+                              'zoneEntry': {'name': name, 'category': 'internal', 'choch': {'zoneName': name}},
+                              'zoneTarget': {'id': 'target', 'timeframe': zone_tf,
+                                             'bottom': price(132 if sell else 130), 'top': price(130 if sell else 132),
+                                             'price': price(130), 'knownAt': epoch + 3 * step},
+                              'journalContext': context}
+                    config = {'zoneEngulfingExitMode': 'STAGED_1R_3R_ZONE'}
+                    with patch.object(bridge, 'is_nepal_trading_time', return_value=True):
+                        bridge.validate_zone_engulfing(signal, config)
+                        bridge.validate_zone_engulfing({**signal, 'zoneRiskMultiplier': 1,
+                            'journalContext': {**context, 'fibSource': 'ZONE FIB'}}, config)
+                        for disallowed in blocked:
+                            for update in ({'zoneName': disallowed},
+                                           {'zoneEntry': {**signal['zoneEntry'], 'name': disallowed}},
+                                           {'zoneEntry': {**signal['zoneEntry'], 'choch': {'zoneName': disallowed}}}):
+                                with self.assertRaisesRegex(RuntimeError, 'Only Internal TJL2'):
+                                    bridge.validate_zone_engulfing({**signal, **update}, config)
+                        with self.assertRaisesRegex(RuntimeError, 'Only Internal TJL2'):
+                            bridge.validate_zone_engulfing({**signal, 'zoneEntry': {'name': 'QML', 'category': 'internal'}}, config)
 
     def test_new_zone_rule_validates_limits_zone_target_and_iss_l4_risk(self):
         epoch = 1800000000

@@ -1,0 +1,14 @@
+{
+  "productionFilesUnchanged": true,
+  "baselineCandidateUniverseReproduced": true,
+  "baselineM15Candidates": 11,
+  "controlSignalChecks": 168,
+  "elapsedSeconds": 337,
+  "completedUTC": "2026-12-31T15:28:38.862Z",
+  "independentNumericReplayPassed": true,
+  "independentlyCheckedCandidates": 39,
+  "independentlyReplayedPortfolioRows": 236,
+  "sourceDataChecksumVerified": true,
+  "productionGitDiffEmpty": true,
+  "previousFullBaselineReproduced": true
+}

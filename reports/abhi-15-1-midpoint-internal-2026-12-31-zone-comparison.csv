@@ -1,0 +1,13 @@
+zone,existingTrades,existingGrossUSD,internalAllowedTrades,internalAllowedGrossUSD,TP2,TP1ThenBE,oneRThenBE,SL,gapExposed,changeUSD
+DEMAND,1,12.5,1,12.5,0,0,1,0,False,0.0
+ISS L3,1,12.5,1,12.5,0,0,1,0,False,0.0
+QML,1,136.74948240165781,1,136.74948240165781,1,0,0,0,False,0.0
+QML A+,1,70,1,70,0,1,0,0,False,0
+SBR,2,77.84000000000013,2,77.84000000000013,1,0,0,1,False,0.0
+TJL1,4,130.0,4,130.0,0,2,2,0,False,0.0
+TJL2,4,165.85999999999967,3,140.85999999999967,1,0,1,1,False,-25.0
+Internal DT,0,0,1,12.5,0,0,1,0,False,12.5
+Internal QML,0,0,1,175.6800000000003,1,0,0,0,True,175.6800000000003
+Internal RBS,0,0,2,-15,0,1,0,1,False,-15
+Internal SBR,0,0,1,-50,0,0,0,1,False,-50
+Internal TJL1,0,0,2,0,0,0,1,1,False,0

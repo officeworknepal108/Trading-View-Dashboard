@@ -964,13 +964,19 @@ def check_bollinger_position_isolation(signal: dict[str, Any], account: Any, sym
         raise RuntimeError('Bollinger M5 cannot merge into an existing netting-account position; independent exits are required.')
 
 
+def gold_zone_entry_allowed(name: Any, category: Any = None) -> bool:
+    name = str(name or '').strip()
+    internal = category == 'internal' or name.lower().split(maxsplit=1)[:1] == ['internal']
+    return not internal or name in ('Internal TJL2', 'Internal QML', 'Internal QML A+', 'Internal QML A++')
+
+
 def validate_zone_engulfing(signal: dict[str, Any], config: dict[str, Any]) -> None:
     entry_zone = signal.get('zoneEntry') or {}
     choch = entry_zone.get('choch') or {}
-    names = [signal.get('zoneName', ''), entry_zone.get('name', ''), choch.get('zoneName', '')]
-    if entry_zone.get('category') == 'internal' or any(
-            str(name).strip().lower().split(maxsplit=1)[:1] == ['internal'] for name in names):
-        raise RuntimeError('Internal zones are disabled for Gold zone entries, including CHOCH retests.')
+    if (not gold_zone_entry_allowed(signal.get('zoneName'))
+            or not gold_zone_entry_allowed(entry_zone.get('name'), entry_zone.get('category'))
+            or not gold_zone_entry_allowed(choch.get('zoneName'))):
+        raise RuntimeError('Only Internal TJL2 and the Internal QML family are allowed for Gold internal entries and CHOCH retests.')
     mode = signal.get('zoneExitMode')
     pair = (signal.get('zoneTimeframe'), signal.get('signalTimeframe'))
     if (signal.get('tradeStyle') != 'SCALPING' or signal.get('source') != 'ENGULFING'

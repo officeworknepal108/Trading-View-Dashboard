@@ -170,9 +170,15 @@ export function isGoldTradeRecordRoute(record: {
       || isGoldIntradayCandleRoute(record.zoneTimeframe, record.signalTimeframe));
 }
 
-/** Entry policy only. Internal opposing zones remain eligible for targets. */
+const GOLD_INTERNAL_ENTRY_ZONES = new Set([
+  'Internal TJL2', 'Internal QML', 'Internal QML A+', 'Internal QML A++',
+]);
+
+/** Entry policy only. Other Internal zones remain eligible as opposing targets. */
 export function isGoldScalpingEntryZoneAllowed(zone: { name: string; category?: string }): boolean {
-  return zone.category !== 'internal' && !/^internal(?:\s|$)/i.test(zone.name.trim());
+  const name = zone.name.trim();
+  const internal = zone.category === 'internal' || /^internal(?:\s|$)/i.test(name);
+  return !internal || GOLD_INTERNAL_ENTRY_ZONES.has(name);
 }
 
 export function findGoldScalpingCandleSignal(

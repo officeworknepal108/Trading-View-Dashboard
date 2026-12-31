@@ -740,7 +740,7 @@ async function enqueueMt5Signal(
     !isGoldScalpingEntryZoneAllowed({ name: candidate.zoneName })
     || candidate.zoneEntry && !isGoldScalpingEntryZoneAllowed(candidate.zoneEntry)
     || candidate.zoneEntry?.choch && !isGoldScalpingEntryZoneAllowed({ name: candidate.zoneEntry.choch.zoneName })
-  )) throw new Error('Internal zones are disabled for Gold zone entries, including CHOCH retests.');
+  )) throw new Error('Only Internal TJL2 and the Internal QML family are allowed for Gold internal entries and CHOCH retests.');
   if (candidate.intradayEntry && !scannerQualified) {
     throw new Error('Intraday pullback signals must be qualified by the server strategy scanner.');
   }
