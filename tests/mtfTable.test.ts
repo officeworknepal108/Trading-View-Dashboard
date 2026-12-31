@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { chartSignalFromRecord } from '../src/services/pullbackChartSetup';
 import { MultiTimeframeEntryTable, mtfTableHitExpired, isSlTpTradeDisplayFinished,
   tradeDisplayExpired, tradeDrawingExpired, tradeDrawingFromRecord, resolveArrowTradeZones,
   completedTradeLabel, CompletedTradeRow, resolveRetainedTrade, zoneTableTradeExpired, internalSbrTableSourceVisible,
@@ -1142,6 +1143,81 @@ function reloadMtfProps(): React.ComponentProps<typeof MultiTimeframeEntryTable>
 const renderReloadTable = (props: React.ComponentProps<typeof MultiTimeframeEntryTable>) =>
   renderToStaticMarkup(React.createElement(MultiTimeframeEntryTable, props));
 
+function mtfPullbackRecord(leg: 10 | 25, overrides: Partial<JournalTradeRecord> = {}): JournalTradeRecord {
+  const entry = leg === 10 ? 99 : 97.5;
+  return { id: `mtf-pullback:P${leg}`, setupId: `MTF:shared:P${leg}`, source: 'MTF',
+    symbol: 'XAUUSD', tradeStyle: 'INTRADAY', zoneId: 'QML-9000-90', zoneName: 'RBS',
+    zoneTimeframe: 'H4', signalTimeframe: 'M15', direction: 'bullish', engulfingType: 'T3',
+    signalAt: 9000, openedAt: 9900, completedAt: 10800, result: 'open',
+    entry, stopLoss: 90, takeProfit: 130, rewardRisk: (130 - entry) / (entry - 90), riskPips: (entry - 90) * 10,
+    intradayEntry: { version: 3, leg, riskShare: leg === 10 ? .6 : .4,
+      referenceEntry: 100, nextOpen: 100, confirmationBody: 10, setupKey: 'MTF:shared:M15:9000:BUY' },
+    ...overrides };
+}
+
+test('MTF pullback entries share one setup and tick independently after each chart fill', () => {
+  const first = mtfPullbackRecord(10), second = mtfPullbackRecord(25, { openedAt: 10800 });
+  const render = (records: JournalTradeRecord[], asOf = 10800) => renderReloadTable({
+    ...reloadMtfProps(), records, asOf, intradayPullbacks: true });
+  const tickCount = (html: string) => (html.match(/aria-label="Entry filled"/g) ?? []).length;
+  const waiting = render([mtfPullbackRecord(10, { openedAt: undefined })]);
+  assert.equal(tickCount(waiting), 0, 'a planned entry never implies a fill');
+  const partial = render([first]);
+  assert.equal((partial.match(/MTF TRADE/g) ?? []).length, 1);
+  assert.ok(partial.includes('1st ENTRY'));
+  assert.ok(partial.includes('2nd ENTRY'));
+  assert.ok(partial.includes('99.000') && partial.includes('97.500'));
+  assert.equal(tickCount(partial), 1, 'the missing sibling retains its original planned price without a tick');
+  assert.ok(partial.includes('2nd: WAITING ENTRY'));
+  assert.equal(tickCount(render([first, second])), 1, 'second fill evidence is not visible before its bar closes');
+  const filled = render([second, first], 11700);
+  assert.equal((filled.match(/MTF TRADE/g) ?? []).length, 1, 'record ordering cannot split a setup');
+  assert.equal(tickCount(filled), 2);
+  assert.ok(filled.includes('colSpan="7"') || filled.includes('colspan="7"'));
+  assert.equal(tickCount(render([first, second], 9800)), 0, 'replay rewind cannot reveal future fills');
+});
+
+test('MTF grouping preserves independent setups and fixed exits', () => {
+  const first = mtfPullbackRecord(10), second = mtfPullbackRecord(25);
+  const other = mtfPullbackRecord(10, { id: 'other', setupId: 'MTF:other:P10',
+    intradayEntry: { ...first.intradayEntry!, setupKey: 'MTF:other:M15:9000:BUY' } });
+  const changedExits = mtfPullbackRecord(25, { id: 'changed-exits', stopLoss: 89 });
+  const html = renderReloadTable({ ...reloadMtfProps(), records: [first, second, other, changedExits], asOf: 11700 });
+  assert.equal((html.match(/MTF TRADE/g) ?? []).length, 3, 'only sibling entries with the same setup and original exits combine');
+});
+
+test('MTF live positions and pending siblings share a row without premature broker ticks', () => {
+  const first = mtfPullbackRecord(10, { id: 'MT5:123', brokerTicket: 123, mt5Managed: true });
+  const signal = { ...chartSignalFromRecord(first)!, account: 'account-1', server: 'server-1', brokerSymbol: 'XAUUSD' };
+  const pending = { ...signal, ...chartSignalFromRecord(mtfPullbackRecord(25, { openedAt: undefined }))!,
+    id: 'pending-second', preview: false, status: 'PLACED' as const };
+  const position: Mt5AutomationStatus['positions'][number] = {
+    ticket: 123, symbol: 'XAUUSD', direction: 'BUY', volume: 1, priceOpen: 99, priceCurrent: 100,
+    stopLoss: 90, takeProfit: 130, profit: 1, swap: 0, openedAt: 9900, source: 'MTF',
+    zoneTimeframe: 'H4', signalTimeframe: 'M15', setupId: first.setupId,
+  };
+  const props: React.ComponentProps<typeof MultiTimeframeEntryTable> = { ...reloadMtfProps(), asOf: 10800,
+    records: [first], liveTrades: [{ position, signal, trade: tradeDrawingFromRecord(first) }],
+    fillEvidence: { asOf: 10800, replay: false, signals: [signal, pending], positions: [position] } };
+  const partial = renderReloadTable(props);
+  assert.equal((partial.match(/aria-label="Entry filled"/g) ?? []).length, 1);
+  assert.equal((partial.match(/1st ENTRY/g) ?? []).length, 1, 'journal and live position do not duplicate the first leg');
+  assert.equal((partial.match(/2nd ENTRY/g) ?? []).length, 1);
+  assert.ok(partial.includes('2nd: WAITING ENTRY'));
+  const second = mtfPullbackRecord(25, { id: 'MT5:124', brokerTicket: 124, mt5Managed: true, openedAt: 10800 });
+  const secondSignal = { ...pending, ...chartSignalFromRecord(second)!, preview: false };
+  const secondPosition = { ...position, ticket: 124, priceOpen: 97.5, openedAt: 10800, setupId: second.setupId };
+  const filled = renderReloadTable({ ...props, records: [first, second],
+    liveTrades: [...props.liveTrades, { position: secondPosition, signal: secondSignal, trade: tradeDrawingFromRecord(second) }],
+    fillEvidence: { ...props.fillEvidence!, signals: [signal, secondSignal], positions: [position, secondPosition] } });
+  assert.equal((filled.match(/aria-label="Entry filled"/g) ?? []).length, 2);
+  assert.equal((filled.match(/1st ENTRY/g) ?? []).length, 1);
+  assert.equal((filled.match(/2nd ENTRY/g) ?? []).length, 1);
+  const replay = renderReloadTable({ ...props, records: [mtfPullbackRecord(10, { openedAt: undefined })], liveTrades: [],
+    fillEvidence: { ...props.fillEvidence!, replay: true } });
+  assert.equal((replay.match(/aria-label="Entry filled"/g) ?? []).length, 0, 'live account fills cannot leak into replay');
+});
+
 test('reload with delayed entry candles never flashes old SL, TP or RF records', () => {
   for (const result of ['sl', 'tp', 'rf'] as const) {
     const record = reloadMtfRecord(result);
@@ -1187,11 +1263,12 @@ test('initial MTF loading and failed feeds show status with retry instead of a f
 });
 
 test('open and risk-free positions remain visible alongside loading or failure status', () => {
+  const visibleText = (html: string) => html.replace(/<[^>]*>/g, '');
   for (const result of ['open','risk-free'] as const) {
     const record = reloadMtfRecord(result);
     const props = { ...reloadMtfProps(), records: [record], requiredTimeframes: ['M1'] as const };
-    assert.ok(renderReloadTable(props).includes('ENTRY 100.000'), result);
-    assert.ok(renderReloadTable({ ...props, candleErrors: { M1: 'Missing feed' } }).includes('ENTRY 100.000'), result);
+    assert.ok(visibleText(renderReloadTable(props)).includes('ENTRY 100.000'), result);
+    assert.ok(visibleText(renderReloadTable({ ...props, candleErrors: { M1: 'Missing feed' } })).includes('ENTRY 100.000'), result);
     const trade = { ...tradeDrawingFromRecord(record), status: result === 'open' ? 'active' as const : 'risk-free' as const };
     const live: React.ComponentProps<typeof MultiTimeframeEntryTable>['liveTrades'] = [{ trade,
       position: { ticket: 12345, symbol: 'XAUUSD', direction: 'BUY', volume: 1,

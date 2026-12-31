@@ -20,6 +20,7 @@ import { buildPullbackChartSetups, buildLiveScalpTableSignals, chartSignalFromRe
 import { pullbackTelegramAlerts } from '../services/pullbackTelegram';
 import { chartExecutionStatus, chartPullbackState, confirmedPullbackFill, currentPullbackDisplay, filledPullbackLegs, groupPullbackTableSignals, scalpReplayTableSignals, type PullbackFillEvidence, type PullbackTableSignal } from '../services/pullbackEntryDisplay';
 import { LatestWorkerTask } from '../services/latestWorkerTask';
+import { startResumableRefresh } from '../services/dashboardRecovery';
 import { abhi15OneDrawingLevels } from '../services/minimalTradeDrawing';
 import { h1ZoneNoEntryExpired } from '../services/h1ZoneTouchVisibility';
 import { scalpHistoryReady, ScalpHistoryPublication, type ScalpHistorySnapshot } from '../services/scalpHistoryPublication';
@@ -1050,14 +1051,14 @@ export const ZonePullbackTradeStatus: React.FC<{ setup: PullbackChartSetup }> = 
   </span>
 );
 
-export const ZonePullbackDetailsRow: React.FC<{ setup: PullbackChartSetup }> = ({ setup }) => {
+export const ZonePullbackDetailsRow: React.FC<{ setup: PullbackChartSetup; colSpan?: number; brokerFillTicks?: boolean }> = ({ setup, colSpan = 5, brokerFillTicks = false }) => {
   if (isSlTpTradeDisplayFinished(setup.trade)) return null;
-  return <tr className="border-t border-indigo-100 bg-indigo-50/70"><td colSpan={5} className="px-2 py-1">
+  return <tr className="border-t border-indigo-100 bg-indigo-50/70"><td colSpan={colSpan} className="px-2 py-1">
     <div className="flex flex-nowrap items-baseline gap-x-3 whitespace-nowrap text-[9px] font-black text-slate-700">
       {setup.legs.map((leg, index) => <React.Fragment key={leg.leg}>
         {index > 0 && <span aria-hidden="true">|</span>}
         <span className="text-blue-700">{leg.leg === 10 ? '1st' : '2nd'} ENTRY
-          <EntryFillTick filled={leg.chartConfirmed === true && !(setup.secondOnly && leg.leg === 10)} />{' '}
+          <EntryFillTick filled={(leg.chartConfirmed === true || brokerFillTicks && leg.executed) && !(setup.secondOnly && leg.leg === 10)} />{' '}
           <span className="tabular-nums font-bold text-slate-700">{setup.secondOnly && leg.leg === 10 ? 'SKIPPED' : formatPrice(leg.entry)}</span>
         </span>
         {!(setup.secondOnly && leg.leg === 10) && <span className="tabular-nums">SL {leg.riskPips.toFixed(2)} PIPS</span>}
@@ -2522,6 +2523,47 @@ export const MultiTimeframeEntryTable: React.FC<{
   const savedRows = records.filter(record => hasExpiryData(record) && !expired(record) && !liveTrades.some(({ position }) => (
     position.ticket === record.brokerTicket || position.setupId === record.setupId && record.setupId !== undefined
   )));
+  // Use the Zone Table's fixed-exit setup projection for retained MTF pullbacks too.
+  // A saved fill and its still-pending sibling must remain in one two-entry row.
+  const brokerSignals = fillEvidence?.replay ? []
+    : [...liveTrades.flatMap(item => item.signal ? [item.signal] : []), ...(fillEvidence?.signals ?? [])];
+  const recordSignals = records.flatMap(record => {
+    if (record.source !== 'MTF' || !record.intradayEntry || record.tradeStyle !== 'INTRADAY'
+      || (record.symbol ?? 'XAUUSD') !== 'XAUUSD') return [];
+    const signal = chartSignalFromRecord(record);
+    if (!signal) return [];
+    const broker = brokerSignals.find(candidate => candidate.id === record.mt5SignalId
+      || record.brokerTicket !== undefined && (candidate.brokerTicket === record.brokerTicket
+        || candidate.brokerPosition === record.brokerTicket))
+      ?? brokerSignals.find(candidate => candidate.intradayEntry?.setupKey === record.intradayEntry!.setupKey
+        && candidate.symbol === (record.symbol ?? 'XAUUSD') && candidate.signalAt === record.signalAt
+        && candidate.zoneTimeframe === record.zoneTimeframe && candidate.signalTimeframe === record.signalTimeframe
+        && candidate.direction === (record.direction === 'bullish' ? 'BUY' : 'SELL'));
+    return [{ ...signal, account: broker?.account, server: broker?.server, brokerSymbol: broker?.brokerSymbol,
+      status: record.openedAt === undefined || record.openedAt > asOf ? 'PLACED' as const
+        : record.result === 'risk-free' ? 'RISK_FREE' as const : record.result === 'rf' ? 'RF' as const : signal.status,
+      journalContext: broker?.journalContext }];
+  });
+  const livePullbackSignals = (fillEvidence?.replay ? [] : visibleLiveTrades).flatMap(({ position, signal }) => {
+    const saved = recordSignals.find(record => record.brokerTicket === position.ticket);
+    const entry = signal?.intradayEntry ? signal : saved;
+    return entry?.intradayEntry && entry.symbol === 'XAUUSD' && entry.tradeStyle === 'INTRADAY'
+      ? [{ ...entry, openedAt: position.openedAt, updatedAt: asOf,
+        brokerTicket: position.ticket, brokerSymbol: position.symbol,
+        status: signal?.status === 'RISK_FREE' ? 'RISK_FREE' as const : 'ACTIVE' as const, preview: false }] : [];
+  });
+  const groupKey = (signal: PullbackTableSignal) => groupPullbackTableSignals([signal])[0]?.key;
+  const activePullbackKeys = new Set([
+    ...recordSignals.filter(signal => savedRows.some(record => record.id === signal.id)), ...livePullbackSignals,
+  ].map(groupKey));
+  const pullbackGroups = groupPullbackTableSignals([
+    ...recordSignals, ...brokerSignals.filter(signal => signal.source === 'MTF' && !!signal.intradayEntry
+      && signal.symbol === 'XAUUSD' && signal.tradeStyle === 'INTRADAY'),
+    ...livePullbackSignals,
+  ].filter(signal => signal.calculatedAt <= asOf)).filter(group => activePullbackKeys.has(group.key));
+  const groupedRecordIds = new Set(recordSignals.filter(signal => activePullbackKeys.has(groupKey(signal))).map(signal => signal.id));
+  const groupedLiveTickets = new Set(livePullbackSignals.filter(signal => activePullbackKeys.has(groupKey(signal))).map(signal => signal.brokerTicket));
+  const pullbackPositions = [...(fillEvidence?.positions ?? []), ...visibleLiveTrades.map(item => item.position)];
   const displayRows = rows.filter((row) => hasExpiryData(row.trade ?? row.previewTrade)
     && !expired(row.trade ?? row.previewTrade) && !liveTrades.some(({ position }) => (
     liveMtfPositionMatchesChartRow(position, row)
@@ -2562,7 +2604,41 @@ export const MultiTimeframeEntryTable: React.FC<{
             </tr>
           </thead>
           <tbody>
-            {visibleLiveTrades.map(({ position, trade, signal }) => {
+            {pullbackGroups.map(group => {
+              const setup = buildPullbackChartSetups({ signals: group.entries, asOf, candles: entryCandles,
+                positions: pullbackPositions })[0];
+              if (!setup) return null;
+              const signal = group.entries[0], bullish = signal.direction === 'BUY';
+              const mtfContext = signal.journalContext?.mtfContext
+                ?? records.find(record => group.entries.some(entry => entry.id === record.id))?.mtfContext;
+              const settled = group.entries.every(entry => ['TP', 'SL', 'RF', 'CLOSED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(entry.status)
+                && (entry.closedAt ?? entry.updatedAt) <= asOf)
+                && (group.entries.length === 2 || asOf >= signal.expiresAt);
+              if (settled && isSlTpTradeDisplayFinished(setup.trade)) return <CompletedTradeRow key={group.key}
+                name={`${formatTradeTimeframe(signal.zoneTimeframe)} ${signal.zoneName}`} trade={setup.trade}
+                candles={entryCandles[signal.signalTimeframe] ?? []} asOf={asOf} colSpan={7} />;
+              const details = { ...setup, trade: { ...setup.trade, result: undefined, status: 'active' as const } };
+              const tickets = [...new Set(group.entries.flatMap(entry => entry.brokerTicket === undefined ? [] : [entry.brokerTicket]))];
+              return <React.Fragment key={group.key}>
+                <tr className={`border-t ${bullish ? 'border-emerald-100 bg-emerald-50/50 text-emerald-700' : 'border-rose-100 bg-rose-50/50 text-rose-700'}`}>
+                  <td className="whitespace-nowrap px-2 py-1 font-black text-indigo-700" title={tickets.map(ticket => `MT5 #${ticket}`).join(' · ')}>{tickets.length ? `MT5 #${tickets[0]}` : 'MTF TRADE'}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black text-slate-700">{formatTradeTimeframe(signal.zoneTimeframe)} → {formatTradeTimeframe(signal.signalTimeframe)}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black">{bullish ? 'BUY' : 'SELL'} · {signal.engulfingType}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black">{mtfContext?.higherTimeframeZone ?? signal.zoneId?.replace(/-\d{9,}-.+$/, '') ?? 'Recorded HTF zone'}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-bold">{signal.signalTimeframe} {mtfContext?.entryZone?.name ?? signal.zoneName}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black">{setup.legs.map((leg, index) => {
+                    const saved = group.entries.find(entry => entry.intradayEntry?.leg === leg.leg);
+                    const closed = saved && (saved.closedAt ?? saved.updatedAt) <= asOf && ['TP', 'SL', 'RF', 'CLOSED'].includes(saved.status);
+                    return <div key={leg.leg}>{index === 0 ? '1st' : '2nd'}: {setup.secondOnly && leg.leg === 10 ? 'SKIPPED'
+                      : closed ? saved.status === 'CLOSED' ? 'CLOSED' : saved.status === 'RF' ? 'RISK FREE CLOSED' : `${saved.status} HIT`
+                      : leg.outcome ? `${leg.outcome.toUpperCase()} HIT` : leg.filled ? 'OPEN' : asOf >= signal.expiresAt ? 'ENTRY EXPIRED' : 'WAITING ENTRY'}</div>;
+                  })}</td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right font-bold text-slate-500">{formatChartTime(signal.signalAt as UTCTimestamp, timeZone)}</td>
+                </tr>
+                <ZonePullbackDetailsRow setup={details} colSpan={7} brokerFillTicks />
+              </React.Fragment>;
+            })}
+            {visibleLiveTrades.filter(({ position }) => !groupedLiveTickets.has(position.ticket)).map(({ position, trade, signal }) => {
               const bullish = position.direction === 'BUY';
               return (
                 <React.Fragment key={`live-mt5-${position.ticket}`}>
@@ -2649,26 +2725,33 @@ export const MultiTimeframeEntryTable: React.FC<{
                 </React.Fragment>
               );
             })}
-            {savedRows.map(record => isSlTpTradeDisplayFinished(record) ? (
+            {savedRows.filter(record => !groupedRecordIds.has(record.id)).map(record => isSlTpTradeDisplayFinished(record) ? (
               <CompletedTradeRow key={record.id} name={`${formatTradeTimeframe(record.zoneTimeframe)} ${record.zoneName}`}
                 trade={record} candles={entryCandles[record.signalTimeframe] ?? []} asOf={asOf} colSpan={7} />
             ) : (
               <React.Fragment key={record.id}>
-                <tr className="border-t border-slate-200 bg-slate-50">
-                  <td className="px-2 py-1 font-bold">{record.brokerTicket ? `MT5 #${record.brokerTicket}` : 'MTF TRADE'}</td>
-                  <td className="px-2 py-1 font-bold">{formatTradeTimeframe(record.zoneTimeframe)} → {formatTradeTimeframe(record.signalTimeframe)}</td>
-                  <td className="px-2 py-1">{record.direction === 'bullish' ? 'BUY' : 'SELL'} · {record.engulfingType}</td>
-                  <td className="px-2 py-1">{record.mtfContext?.higherTimeframeZone ?? record.zoneId?.replace(/-\d{9,}-.+$/, '') ?? 'Recorded HTF zone'}</td>
-                  <td className="px-2 py-1">{record.signalTimeframe} {record.mtfContext?.entryZone?.name ?? record.zoneName}</td>
-                  <td className="px-2 py-1 font-bold">{reconciledRecords.find(resolved => resolved.record.id === record.id)?.verified === false
+                <tr className={`border-t ${record.direction === 'bullish' ? 'border-emerald-100 bg-emerald-50/50 text-emerald-700' : 'border-rose-100 bg-rose-50/50 text-rose-700'}`}>
+                  <td className="whitespace-nowrap px-2 py-1 font-black text-indigo-700">{record.brokerTicket ? `MT5 #${record.brokerTicket}` : 'MTF TRADE'}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black text-slate-700">{formatTradeTimeframe(record.zoneTimeframe)} → {formatTradeTimeframe(record.signalTimeframe)}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black">{record.direction === 'bullish' ? 'BUY' : 'SELL'} · {record.engulfingType}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black">{record.mtfContext?.higherTimeframeZone ?? record.zoneId?.replace(/-\d{9,}-.+$/, '') ?? 'Recorded HTF zone'}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-bold">{record.signalTimeframe} {record.mtfContext?.entryZone?.name ?? record.zoneName}</td>
+                  <td className="whitespace-nowrap px-2 py-1 font-black">{reconciledRecords.find(resolved => resolved.record.id === record.id)?.verified === false
                     ? 'STATUS UNKNOWN'
                     : record.result === 'sl' ? 'SL HIT' : record.result === 'tp' ? 'TP HIT' : record.result === 'rf' ? 'RISK FREE CLOSED' : record.result === 'risk-free' ? 'RISK FREE' : 'OPEN'}</td>
-                  <td className="px-2 py-1">{formatChartTime(record.openedAt ?? record.signalAt ?? record.completedAt, timeZone)}</td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right font-bold text-slate-500">{formatChartTime(record.openedAt ?? record.signalAt ?? record.completedAt, timeZone)}</td>
                 </tr>
-                <tr className="border-b border-slate-200 bg-white">
+                <tr className="border-t border-indigo-100 bg-indigo-50/70">
                   <td colSpan={7} className="px-2 py-1">
-                    ENTRY {formatPrice(record.entry)} · SL {formatPrice(record.stopLoss)} · TP {formatPrice(record.takeProfit)}
-                    {!record.mtfContext?.entryZone && ' · Original entry-zone drawing not saved'}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap text-[9px] font-black text-slate-700">
+                      <span className="rounded bg-indigo-100 px-1 py-0.5 text-indigo-700">MTF</span>
+                      <span className="text-blue-700">ENTRY <span className="tabular-nums font-bold text-slate-700">{formatPrice(record.entry)}</span></span>
+                      <span className="text-rose-700">SL <span className="tabular-nums font-bold text-slate-700">{formatPrice(record.stopLoss)}</span></span>
+                      <span className="text-emerald-700">TP <span className="tabular-nums font-bold text-slate-700">{formatPrice(record.takeProfit)}</span></span>
+                      <span>R:R 1:{record.rewardRisk}</span>
+                      <span>SL {record.riskPips} PIPS</span>
+                      {!record.mtfContext?.entryZone && <span className="font-bold text-slate-500">Original entry-zone drawing not saved</span>}
+                    </div>
                   </td>
                 </tr>
               </React.Fragment>
@@ -9032,7 +9115,7 @@ export const OandaProChart: React.FC<{
       if (!await loadAuxiliaryBatch(priorityGranularities)) return;
       await loadAuxiliaryBatch(remainingGranularities);
     } catch (loadError) {
-      if ((loadError as Error).name !== 'AbortError') {
+      if (!signal?.aborted && requestId === loadRequestIdRef.current && (loadError as Error).name !== 'AbortError') {
         setError(loadError instanceof Error ? loadError.message : 'Unable to load market candles.');
         if (requestId === loadRequestIdRef.current && replayTime !== null) {
           pendingReplayViewportRef.current = null;
@@ -9047,25 +9130,13 @@ export const OandaProChart: React.FC<{
   }, [auxiliaryGranularities, granularity, liveChartDataSource, marketConfig.mt5AutomationEnabled, marketSymbol, mtfLowerGranularities, prepareChartAnalysis]);
 
   useEffect(() => {
-    const controller = new AbortController();
     hasFittedRef.current = false;
-    let timer: number | undefined;
     // Schedule after completion so slow feeds/analysis cannot build a backlog
-    // of fetches, cloned candle snapshots, and worker messages.
-    const refresh = async () => {
-      try {
-        if (!controller.signal.aborted) await loadCandles(controller.signal);
-      } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(() => {
-          if (replayTimeRef.current === null) void refresh();
-        }, 15_000);
-      }
-    };
-    void refresh();
+    // of fetches. After sleep, abort a stale request and resume the live feed.
+    const stop = startResumableRefresh({ load: loadCandles, isLive: () => replayTimeRef.current === null });
     return () => {
-      controller.abort();
+      stop();
       loadRequestIdRef.current += 1;
-      window.clearTimeout(timer);
     };
   }, [loadCandles, refreshKey]);
 

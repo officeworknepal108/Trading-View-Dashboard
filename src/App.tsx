@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LayoutDashboard, LogOut, UserRound, Users } from 'lucide-react';
 import { OandaProChart } from './components/OandaProChart';
+import { DashboardErrorBoundary } from './components/DashboardErrorBoundary';
 import { LoginPanel, UserManagement, authRequest } from './components/Authentication';
 import type { DashboardUser } from './services/authTypes';
 import { selectUserStorage } from './services/userStorage';
@@ -100,8 +101,10 @@ export default function App() {
       </div>
     </header>
     <main className="auth-workspace min-h-0 w-full">
+      <DashboardErrorBoundary resetKey={`${user.id}:${terminalId}:${page}`}>
       {page === 'users' && user.role !== 'client' ? <UserManagement user={user} />
         : <OandaProChart key={`${user.id}:${terminalId}`} terminalId={terminalId} onTerminalChange={setTerminalId} userRole={user.role} />}
+      </DashboardErrorBoundary>
     </main>
   </div>;
 }
