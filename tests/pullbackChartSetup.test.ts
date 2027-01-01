@@ -373,6 +373,56 @@ test('saved simulation remains chart only and a future close does not leak into 
   assert.equal(setup.markerText, ''); assert.equal(setup.drawing, false, 'old fill proof cannot establish a currently running trade without candles');
 });
 
+test('Abhi 3572.665 retains bounded SL/TP references through gaps without claiming execution or an exit', () => {
+  const start = Date.parse('2026-12-31T21:00:00Z') / 1000;
+  const signals: PullbackTableSignal[] = [first, second].map((s, i) => ({ ...s,
+    tradeStyle: 'SCALP_1_1', intradayEntry: undefined, direction: 'SELL',
+    signalAt: start - 900, calculatedAt: start, expiresAt: start + 3600,
+    createdAt: start, updatedAt: start,
+    entry: i === 0 ? 3573.189 : 3573.998, stopLoss: 3582.025,
+    takeProfit: i === 0 ? 3562.144 : 3563.963,
+    scalpEntry: { version: 4, leg: i === 0 ? 10 : 25, riskShare: i === 0 ? .4 : .6,
+      referenceEntry: 3572.665, nextOpen: 3572.65, confirmationClose: 3572.65,
+      confirmationBody: 5.395, confirmationRange: 7, setupKey: 'ABHI_SCALP:3572.665' },
+  }));
+  const bar: StructureCandle = { time: start, open: 3572.665, high: 3574.5,
+    low: 3571, close: 3572.8, complete: true };
+  const before = JSON.stringify(signals);
+  for (const bars of [[bar], [bar, { ...bar, time: start + 1800 }]]) {
+    const [setup] = build(signals, bars, start + 21600);
+    assert.equal(setup.drawing, true);
+    assert.equal(setup.drawingEndAt, start, 'stop at the last candle before missing history');
+    assert.equal(setup.referenceOnly, true);
+    assert.equal(setup.alwaysVisible, false);
+    assert.match(setup.label, /OUTCOME UNCONFIRMED/);
+    assert.equal(setup.trade.result, undefined);
+    assert.equal(setup.trade.resolvedAt, undefined, 'the drawing boundary is not an exit');
+    assert.deepEqual(setup.legs.map(s => s.executed), [false, false]);
+    assert.deepEqual(setup.legs.map(s => s.filled), [true, true]);
+    assert.deepEqual(setup.legs.map(s => s.takeProfit), [3562.144, 3563.963]);
+    const [retained] = retireFibExitedPullbackSetups([setup], createFibExitDisplayGate({
+      signals: [], positions: [], connection: {}, asOf: start + 21600,
+    }));
+    assert.equal(retained.drawingEndAt, start);
+  }
+  const history = signals.map(s => ({ ...s, preview: true, simulatedFill: true, openedAt: start,
+    chartEvidence: { observedAt: start + 900, outcome: 'uncertain' as const } }));
+  const [historyOnly] = build(history, [], start + 21600);
+  assert.equal(historyOnly.drawing, true, 'saved chart fill evidence keeps its original levels visible');
+  assert.equal(historyOnly.drawingEndAt, start);
+  assert.equal(historyOnly.referenceOnly, true);
+  assert.ok(historyOnly.legs.every(leg => !leg.executed && leg.outcome === undefined));
+  const [resumed] = build(signals, [bar, { ...bar, time: start + 900 }], start + 1800);
+  assert.equal(resumed.drawing, true);
+  assert.equal(resumed.drawingEndAt, undefined);
+  assert.equal(resumed.referenceOnly, false);
+  const [closed] = build(signals, [bar, { ...bar, time: start + 900, low: 3561 }], start + 1800);
+  assert.equal(closed.trade.result, 'tp');
+  assert.equal(closed.drawing, false);
+  assert.equal(closed.drawingEndAt, undefined);
+  assert.equal(JSON.stringify(signals), before);
+});
+
 test('old fills survive data gaps as arrows without creating chart-wide active boxes', () => {
   const gap = [candle(1800, 3007), candle(5400, 3007)];
   const [missingMiddle] = build([first, second], gap, 6300);

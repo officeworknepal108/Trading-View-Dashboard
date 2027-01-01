@@ -36,6 +36,8 @@ export interface PullbackChartSetup {
   chartTimeframe: TradeTimeframe; zoneTimeframe: TradeTimeframe;
   referenceOnly: boolean; chartFilled: boolean; alwaysVisible: boolean;
   drawing: boolean; markerTime?: number; markerText: string; label: string;
+  /** Last verified candle for an unresolved historical drawing, not an exit. */
+  drawingEndAt?: number;
   memberIds: string[];
 }
 
@@ -193,6 +195,7 @@ export function buildPullbackChartSetups(options: {
         outcome: chartOutcome ?? brokerExit,
         resolvedAt: historyOutcome ? visibleEvidence?.resolvedAt : chart.outcome?.at ?? (brokerExit ? saved?.closedAt : undefined),
         chartRunning: !historyOutcome && chart.status === 'filled' && !chart.outcome && !chart.continuityLost && (chart.observedThrough ?? 0) >= asOf,
+        observedThrough: chart.observedThrough,
         historyUncertain: visibleEvidence?.outcome === 'uncertain'
           && (visibleEvidence.outcomeObservedAt === undefined || visibleEvidence.outcomeObservedAt <= asOf),
         brokerRunning: !!saved && positions.some(p => p.openedAt <= asOf && p.volume > 0
@@ -205,6 +208,12 @@ export function buildPullbackChartSetups(options: {
     const exits = filled.filter(s => s.outcome);
     const running = filled.some(s => s.brokerRunning || s.chartRunning && !s.historyUncertain);
     const brokerRunning = filled.some(s => s.brokerRunning);
+    // Keep Abhi's known levels inspectable when history cannot prove an exit.
+    // A bounded reference must not look like a currently running broker trade.
+    const historical = abhi && !running && !brokerRunning && filled.some(s => !s.outcome);
+    const drawingEndAt = historical ? Math.max(...filled.filter(s => !s.outcome).map(s =>
+      Math.max(s.filledAt ?? base.calculatedAt,
+        (s.observedThrough ?? s.filledAt ?? base.calculatedAt) - entryTimeframeSeconds(base.signalTimeframe)))) : undefined;
     const netReturnR = abhi && filled.length && exits.length === filled.length && exits.every(s => s.outcome === 'tp' || s.outcome === 'sl' || s.outcome === 'closed')
       ? exits.reduce((sum,s)=>sum+(secondOnly ? 1 : s.riskShare)*(s.realizedReturnR ?? (s.outcome==='tp'?1.25:-1)),0) : undefined;
     const fibClosed = exits.some(s => s.outcome === 'closed');
@@ -225,10 +234,11 @@ export function buildPullbackChartSetups(options: {
         s.brokerTicket === undefined ? undefined : `MT5:${s.brokerTicket}`,
         s.brokerPosition === undefined ? undefined : `MT5:${s.brokerPosition}`].filter((id): id is string => !!id)),
       setupId: base.setupId, zoneId: base.zoneId, legs: states, chartTimeframe: base.signalTimeframe, zoneTimeframe: base.zoneTimeframe,
-      referenceOnly: !filled.length, chartFilled: !!filled.length, alwaysVisible: running && (abhi || !exits.length),
-      drawing: (abhi ? exits.length < filled.length || !filled.length || states.some(s=>!s.filled&&!s.expired&&asOf<base.expiresAt) : !exits.length) && (brokerRunning || !states.some(s => s.historyUncertain)
+      referenceOnly: historical || !filled.length, chartFilled: !!filled.length, alwaysVisible: running && (abhi || !exits.length),
+      drawingEndAt,
+      drawing: historical || (abhi ? exits.length < filled.length || !filled.length || states.some(s=>!s.filled&&!s.expired&&asOf<base.expiresAt) : !exits.length) && (brokerRunning || !states.some(s => s.historyUncertain)
         && (running || !filled.length && asOf < base.expiresAt && states.some(s => !s.expired))),
-      markerTime, markerText: result === 'closed' ? 'FIB EXIT' : result?.toUpperCase() ?? '', label: abhi ? 'ABHI SCALP LOGIC'
+      markerTime, markerText: result === 'closed' ? 'FIB EXIT' : result?.toUpperCase() ?? '', label: abhi ? historical ? 'ABHI SCALP LOGIC · OUTCOME UNCONFIRMED' : 'ABHI SCALP LOGIC'
         : controlledTradeStyle(base) === 'SCALPING' ? 'SCALPING · MTF' : '',
       trade: { ...(result === 'closed' ? { exitReason: 'FIB_ENGULFING' as const, realizedReturnR: netReturnR,
         exitZone: exits.find(s => s.outcome === 'closed')?.exitZone } : {}),

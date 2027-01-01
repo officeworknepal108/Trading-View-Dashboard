@@ -8498,7 +8498,7 @@ export const OandaProChart: React.FC<{
         const targetY = series.priceToCoordinate(trade.takeProfit);
         if (rawLeft === null || entryY === null || stopY === null || targetY === null) continue;
         const left = Math.max(0, rawLeft);
-        const resolutionTime = completedReplayReference ? trade.resolvedAt : undefined;
+        const resolutionTime = completedReplayReference ? trade.resolvedAt : overlay.pullbackSetup?.drawingEndAt;
         const latestTradeCandle = resolutionTime === undefined
           ? displayCandles[displayCandles.length - 1]
           : candleContainingTime(resolutionTime) ?? displayCandles[displayCandles.length - 1];
@@ -8604,7 +8604,7 @@ export const OandaProChart: React.FC<{
         }
         if (overlay.pullbackSetup) {
           const primary = overlay.pullbackSetup.legs.find(leg => Math.abs(leg.entry - trade.entry) < 1e-6);
-          makeLevelLine(entryY, '#1e40af', `${primary?.leg === 25 ? '2nd' : '1st'} Entry ${formatPrice(trade.entry)}`, false, true);
+          makeLevelLine(entryY, '#1e40af', `${primary?.leg === 25 ? '2nd' : '1st'} Entry ${formatPrice(trade.entry)}${overlay.pullbackSetup.drawingEndAt !== undefined ? ' · OUTCOME UNCONFIRMED' : ''}`, false, true);
           const second = overlay.pullbackSetup.legs.find(leg => leg.leg === 25);
           const secondY = second ? series.priceToCoordinate(second.entry) : null;
           if (secondY !== null && overlay.pullbackSetup.legs.length > 1 && !overlay.pullbackSetup.secondOnly)
